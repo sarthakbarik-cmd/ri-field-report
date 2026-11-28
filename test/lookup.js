@@ -72,12 +72,28 @@ form.addEventListener('submit', async event => {
   button.disabled = true;
   status.textContent = 'Looking up the plot…';
   try {
-    const record = await read('plot', { levels: locations.map(select => select.value).join(','), plot }, activeRequest.signal);
+    const codes = locations.map(select => select.value);
+    const record = await read('plot', { levels: codes.join(','), plot }, activeRequest.signal);
     if (current !== operation || plot !== document.querySelector('#plot').value.trim()) return;
     document.querySelector('#occupiedArea').value = '';
-    for (const key of ['khata', 'kisam', 'fullArea']) document.getElementById(key).value = record[key];
+    document.querySelector('#kisam').value = '';
+    document.querySelector('#khata').value = record.khata ?? '';
+    document.querySelector('#fullArea').value = record.fullArea ?? '';
+    // The existing callable returns the BhuNaksha details under the legacy key.
+    document.querySelector('#tenantDetails').value = record.kisam || 'No details returned.';
+    const [DistCode, TehCode, , VillCode] = codes;
+    for (const [id, type] of [['rorFront', 'front'], ['rorBack', 'back']]) {
+      const link = document.getElementById(id);
+      link.hidden = !record.khata;
+      link.removeAttribute('href');
+      if (record.khata) {
+        const query = new URLSearchParams({ DistCode, TehCode, VillCode, KhataNo: record.khata, type });
+        link.href = `https://bhulekh.ori.nic.in/ViewRoR.aspx?${query}`;
+      }
+    }
+    document.querySelector('#rorUnavailable').hidden = Boolean(record.khata);
     particulars.hidden = false;
-    status.textContent = 'Review the returned particulars. Enter the occupied area from your field inspection.';
+    status.textContent = 'Review the fetched particulars, then use Bhulekh RoR to verify the kisam.';
   } catch (error) {
     if (current === operation) status.textContent = error.message;
   } finally {

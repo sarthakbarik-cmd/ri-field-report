@@ -23,7 +23,7 @@
     [hidden] { display: none !important; }
     .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .85rem; }
     label { display: grid; gap: .25rem; }
-    input, select, button { font: inherit; border: 1px solid #cbdad3; border-radius: .45rem; padding: .45rem; min-width: 0; }
+    input, select, textarea, button { font: inherit; border: 1px solid #cbdad3; border-radius: .45rem; padding: .45rem; min-width: 0; }
     button { margin-top: 1rem; cursor: pointer; }
     button:disabled { opacity: .55; }
     form { margin-bottom: 1rem; }
@@ -47,11 +47,24 @@
         </div>
         <button class="primary" disabled>Fetch particulars</button>
         <p id="status" role="status">Loading official locations…</p>
-        <div class="fields" id="particulars" hidden>
-          <label>Khata<input id="khata"></label>
-          <label>Kisam<input id="kisam"></label>
-          <label>Recorded plot area (acres)<input id="fullArea" inputmode="decimal"></label>
-          <label>Field-measured occupied area (acres)<input id="occupiedArea" inputmode="decimal"></label>
+        <div id="particulars" hidden>
+          <h3>BhuNaksha lookup</h3>
+          <div class="fields">
+            <label>Khata<input id="khata"></label>
+            <label>Recorded plot area (acres)<input id="fullArea" inputmode="decimal"></label>
+            <label>Tenant / RT details (BhuNaksha)<textarea id="tenantDetails" rows="3" readonly></textarea></label>
+          </div>
+          <p>Verify tenant and land particulars against the Bhulekh RoR. The BhuNaksha text can vary by plot.</p>
+          <div class="links">
+            <a id="rorFront" target="_blank" rel="noopener">Open Bhulekh RoR front page</a>
+            <a id="rorBack" target="_blank" rel="noopener">Open Bhulekh RoR back page</a>
+          </div>
+          <p id="rorUnavailable" hidden>No khata number was returned for a direct RoR link. <a href="https://bhulekh.ori.nic.in/" target="_blank" rel="noopener">Search Bhulekh manually</a>.</p>
+          <h3>Complete the G Form particulars</h3>
+          <div class="fields">
+            <label>Kisam (verify in RoR)<input id="kisam"></label>
+            <label>Field-measured occupied area (acres)<input id="occupiedArea" inputmode="decimal"></label>
+          </div>
         </div>
       </section>
     </form>
