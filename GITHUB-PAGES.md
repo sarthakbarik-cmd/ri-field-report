@@ -31,3 +31,20 @@ account credentials.
 To roll back the domain, restore the `revenue` CNAME to
 `custom-domains.chatgpt.site` while the original Site and its custom domain
 are still configured.
+
+## BhuNaksha test page
+
+The live test at `/test/` uses the existing Firebase Google sign-in and calls
+`bhunakshaLookup` in `asia-south1`. Deploy the function to the app's Firebase
+project before publishing this version of the page:
+
+```sh
+npm ci --prefix functions
+npx -y firebase-tools@latest deploy --only functions:bhunakshaLookup --project osrfoa-b23ae
+```
+
+After the Pages deployment, sign in and verify Panasadiha, Anandapur,
+Kendujhar, sheet 01, plot 494. The expected result is Khata 160 and 35.53 acres.
+The test uses no Firestore writes. The function needs outbound HTTPS access to
+the official BhuNaksha server. To work locally with the development endpoint,
+run `npm run dev` and open `/test/`.
