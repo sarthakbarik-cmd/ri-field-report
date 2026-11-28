@@ -56,10 +56,29 @@
           </div>
           <p>Verify tenant and land particulars against the Bhulekh RoR. The BhuNaksha text can vary by plot.</p>
           <div class="links">
-            <a id="rorFront" target="_blank" rel="noopener">Open Bhulekh RoR front page</a>
-            <a id="rorBack" target="_blank" rel="noopener">Open Bhulekh RoR back page</a>
+            <a id="rorFront" target="_blank" rel="noopener">Open Bhulekh RoR</a>
+            <button type="button" id="verifyRor">Verify with Bhulekh RoR</button>
           </div>
           <p id="rorUnavailable" hidden>No khata number was returned for a direct RoR link. <a href="https://bhulekh.ori.nic.in/" target="_blank" rel="noopener">Search Bhulekh manually</a>.</p>
+          <p id="rorStatus" role="status"></p>
+          <div id="rorComparison" hidden>
+            <h3>RoR verification</h3>
+            <dl>
+              <div><dt>BhuNaksha khata</dt><dd id="mapKhata"></dd></div>
+              <div><dt>RoR khata</dt><dd id="verifiedKhata"></dd></div>
+              <div><dt>BhuNaksha area (acres)</dt><dd id="mapArea"></dd></div>
+              <div><dt>RoR plot area (acres)</dt><dd id="verifiedArea"></dd></div>
+              <div><dt>RoR kisam</dt><dd id="verifiedKisam"></dd></div>
+            </dl>
+            <button type="button" id="applyKisam" disabled>Apply RoR kisam</button>
+          </div>
+          <details id="rorImport">
+            <summary>Enter or paste RoR rows</summary>
+            <p>Open Bhulekh and enter the khata shown there. Paste or enter one row per plot as Plot | Kisam | Area in acres. Tabs between columns also work.</p>
+            <label>Khata shown in RoR<input id="importKhata"></label>
+            <label>RoR plot rows<textarea id="importRows" rows="4"></textarea></label>
+            <button type="button" id="importRor">Verify pasted rows</button>
+          </details>
           <h3>Complete the G Form particulars</h3>
           <div class="fields">
             <label>Kisam (verify in RoR)<input id="kisam"></label>
@@ -68,20 +87,6 @@
         </div>
       </section>
     </form>
-    <section aria-labelledby="sample">
-      <h2 id="sample">Sample plot particulars</h2>
-      <dl>
-        <div><dt>Map sheet</dt><dd>01</dd></div>
-        <div><dt>Plot number</dt><dd>494</dd></div>
-        <div><dt>Khata number</dt><dd>160</dd></div>
-        <div><dt>Land class</dt><dd lang="or">ଆବାଦ ଯୋଗ୍ୟ ଅନାବାଦୀ</dd></div>
-        <div><dt>Recorded plot area</dt><dd>35.53 acres</dd></div>
-      </dl>
-      <div class="links">
-        <a class="primary" href="https://app4bhunakshaodisha.nic.in/bhunaksha/ScalarDatahandler?OP=5&amp;state=21&amp;levels=7,1,1,1,01,&amp;plotno=494" target="_blank" rel="noopener">Open live BhuNaksha response</a>
-        <a href="https://bhulekh.ori.nic.in/ViewRoR.aspx?DistCode=7&amp;TehCode=1&amp;VillCode=1&amp;KhataNo=160&amp;type=front" target="_blank" rel="noopener">Open Bhulekh RoR</a>
-      </div>
-    </section>
   </main>
   <script type="module" src="./lookup.js"></script>
 </body>

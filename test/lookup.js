@@ -1,3 +1,4 @@
+import { resetRoR, selectRoR } from './verify-ror.js';
 import { onAuthStateChanged, signInWithPopup } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, googleProvider } from '../src/lib/firebase';
@@ -31,6 +32,7 @@ async function loadLocations(start, useDefaults = false) {
   const { signal } = activeRequest;
   const current = ++operation;
   particulars.hidden = true;
+  resetRoR();
   button.disabled = true;
   locations.slice(start).forEach(select => {
     select.replaceChildren(new Option('Select…', ''));
@@ -60,6 +62,7 @@ async function loadLocations(start, useDefaults = false) {
 locations.forEach((select, index) => select.addEventListener('change', () => loadLocations(index + 1)));
 document.querySelector('#plot').addEventListener('input', () => {
   particulars.hidden = true;
+  resetRoR();
 });
 
 form.addEventListener('submit', async event => {
@@ -69,6 +72,7 @@ form.addEventListener('submit', async event => {
   const current = ++operation;
   const plot = document.querySelector('#plot').value.trim();
   particulars.hidden = true;
+  resetRoR();
   button.disabled = true;
   status.textContent = 'Looking up the plot…';
   try {
@@ -81,17 +85,7 @@ form.addEventListener('submit', async event => {
     document.querySelector('#fullArea').value = record.fullArea ?? '';
     // The existing callable returns the BhuNaksha details under the legacy key.
     document.querySelector('#tenantDetails').value = record.kisam || 'No details returned.';
-    const [DistCode, TehCode, , VillCode] = codes;
-    for (const [id, type] of [['rorFront', 'front'], ['rorBack', 'back']]) {
-      const link = document.getElementById(id);
-      link.hidden = !record.khata;
-      link.removeAttribute('href');
-      if (record.khata) {
-        const query = new URLSearchParams({ DistCode, TehCode, VillCode, KhataNo: record.khata, type });
-        link.href = `https://bhulekh.ori.nic.in/ViewRoR.aspx?${query}`;
-      }
-    }
-    document.querySelector('#rorUnavailable').hidden = Boolean(record.khata);
+    selectRoR(record, codes, auth.currentUser?.uid ?? 'local-dev');
     particulars.hidden = false;
     status.textContent = 'Review the fetched particulars, then use Bhulekh RoR to verify the kisam.';
   } catch (error) {
@@ -108,6 +102,8 @@ if (import.meta.env.DEV) {
     signIn.hidden = Boolean(user);
     form.hidden = !user;
     activeRequest?.abort();
+    operation++;
+    resetRoR();
     if (user) loadLocations(0, true);
   });
   signIn.addEventListener('click', async () => {
