@@ -20,6 +20,13 @@
     dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
     .links { display: flex; flex-wrap: wrap; gap: .8rem 1.25rem; align-items: center; }
     .primary { display: inline-block; border-radius: .5rem; padding: .55rem .85rem; background: #12583f; color: white; }
+    [hidden] { display: none !important; }
+    .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .85rem; }
+    label { display: grid; gap: .25rem; }
+    input, select, button { font: inherit; border: 1px solid #cbdad3; border-radius: .45rem; padding: .45rem; min-width: 0; }
+    button { margin-top: 1rem; cursor: pointer; }
+    button:disabled { opacity: .55; }
+    form { margin-bottom: 1rem; }
   </style>
 </head>
 <body>
@@ -27,6 +34,27 @@
     <a href="/">← RI Field Report</a>
     <h1>BhuNaksha lookup test</h1>
     <p>Verified sample for Panasadiha, Anandapur tahasil, Kendujhar. Open the live response to compare it with the sample below.</p>
+    <form>
+      <section aria-labelledby="lookup">
+        <h2 id="lookup">G Form land particulars</h2>
+        <div class="fields" id="locations">
+          <label>District<select required></select></label>
+          <label>Tahasil<select required></select></label>
+          <label>RI circle<select required></select></label>
+          <label>Village / Mouza<select required></select></label>
+          <label>Map sheet<select required></select></label>
+          <label>Plot number<input id="plot" required maxlength="24" placeholder="e.g. 494"></label>
+        </div>
+        <button class="primary" disabled>Fetch particulars</button>
+        <p id="status" role="status">Loading official locations…</p>
+        <div class="fields" id="particulars" hidden>
+          <label>Khata<input id="khata"></label>
+          <label>Kisam<input id="kisam"></label>
+          <label>Recorded plot area (acres)<input id="fullArea" inputmode="decimal"></label>
+          <label>Field-measured occupied area (acres)<input id="occupiedArea" inputmode="decimal"></label>
+        </div>
+      </section>
+    </form>
     <section aria-labelledby="sample">
       <h2 id="sample">Sample plot particulars</h2>
       <dl>
@@ -42,5 +70,6 @@
       </div>
     </section>
   </main>
+  <script type="module" src="./lookup.js"></script>
 </body>
 </html>
