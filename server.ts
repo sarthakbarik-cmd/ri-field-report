@@ -7,6 +7,8 @@ import { createServer as createViteServer } from 'vite';
 import { rorPrompt, rorResponseSchema } from './sites-worker/ror-schema';
 import { createSampleRORPdf } from './sites-worker/sample-ror';
 
+import { bhunakshaLocations, bhunakshaPlot } from './functions/bhunaksha.js';
+
 dotenv.config();
 
 const app = express();
@@ -195,6 +197,28 @@ app.get('/api/sample-ror-pdf', (_req: Request, res: Response) => {
   // To ensure standard PDF rendering across browsers, we build a clean valid minimal PDF stream
   const samplePdfContent = Buffer.from(createSampleRORPdf());
   res.send(samplePdfContent);
+});
+
+// Read-only lookups for the separate G Form pilot.
+app.get('/api/test/bhunaksha/:action', async (req, res) => {
+  const { action } = req.params;
+  const codes = typeof req.query.levels === 'string' && req.query.levels ? req.query.levels.split(',') : [];
+  const plot = typeof req.query.plot === 'string' ? req.query.plot.trim() : '';
+  if (codes.some(code => !/^\d{1,8}$/.test(code)) ||
+    (action === 'locations' ? codes.length > 4 : action !== 'plot' || codes.length !== 5 || !/^\d+(?:\/\d+)*$/.test(plot) || plot.length > 24)) {
+    res.status(400).json({ error: 'Choose a valid location, sheet and plot number.' });
+    return;
+  }
+  try {
+    const data = action === 'locations' ? await bhunakshaLocations(codes) : await bhunakshaPlot(codes, plot);
+    if (data === null) {
+      res.status(404).json({ error: 'No matching plot was returned for this sheet.' });
+      return;
+    }
+    res.json(data);
+  } catch {
+    res.status(502).json({ error: 'The official BhuNaksha response is unavailable. Try again later.' });
+  }
 });
 
 // Vite / Production Static File Middleware
