@@ -6,24 +6,25 @@ export const bhunakshaLookup = onCall({
   cors: ['https://revenue.shopodisha.in'],
   maxInstances: 2,
   concurrency: 4,
-  timeoutSeconds: 20,
+  timeoutSeconds: 40,
 }, async ({ auth, data }) => {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in to look up a plot.');
 
   const { action, levels, plot } = data ?? {};
   const codes = typeof levels === 'string' && levels ? levels.split(',') : [];
   const validAction = action === 'locations' ? codes.length <= 4 :
-    action === 'plot' && codes.length === 5 && typeof plot === 'string' && plot.length <= 24 && /^\d+(?:\/\d+)*$/.test(plot);
+    action === 'plot' && [4, 5].includes(codes.length) && typeof plot === 'string' && plot.length <= 24 && /^\d+(?:\/\d+)*$/.test(plot);
   if (typeof levels !== 'string' || !validAction || codes.some(code => !/^\d{1,8}$/.test(code))) {
-    throw new HttpsError('invalid-argument', 'Choose a valid location, sheet and plot number.');
+    throw new HttpsError('invalid-argument', 'Choose a valid location and plot number.');
   }
 
   let result;
   try {
     result = action === 'locations' ? await bhunakshaLocations(codes) : await bhunakshaPlot(codes, plot);
-  } catch {
-    throw new HttpsError('unavailable', 'BhuNaksha is temporarily unavailable.');
+  } catch (error) {
+    console.warn('BhuNaksha upstream lookup failed', { action, reason: error.message });
+    throw new HttpsError('unavailable', 'The lookup server could not read the BhuNaksha response. Try again shortly.');
   }
-  if (result === null) throw new HttpsError('not-found', 'No matching plot was returned for this sheet.');
+  if (result === null) throw new HttpsError('not-found', 'No matching plot was returned for this village.');
   return result;
 });

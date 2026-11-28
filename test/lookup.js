@@ -3,7 +3,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, googleProvider } from '../src/lib/firebase';
 
 const signIn = document.querySelector('#signIn');
-const lookup = httpsCallable(getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 22000 });
+const lookup = httpsCallable(getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 42000 });
 const form = document.querySelector('form');
 const locations = Array.from(form.querySelectorAll('select'));
 const button = form.querySelector('button');
@@ -51,7 +51,7 @@ async function loadLocations(start, useDefaults = false) {
       if (!select.value) break;
     }
     button.disabled = locations.some(select => !select.value);
-    status.textContent = button.disabled ? 'Choose a location and map sheet.' : 'Enter a plot number to look up its particulars.';
+    status.textContent = button.disabled ? 'Choose a village.' : 'Enter a plot number to look up its particulars.';
   } catch (error) {
     if (current === operation) status.textContent = error.message;
   }
