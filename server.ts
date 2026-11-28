@@ -205,14 +205,14 @@ app.get('/api/test/bhunaksha/:action', async (req, res) => {
   const codes = typeof req.query.levels === 'string' && req.query.levels ? req.query.levels.split(',') : [];
   const plot = typeof req.query.plot === 'string' ? req.query.plot.trim() : '';
   if (codes.some(code => !/^\d{1,8}$/.test(code)) ||
-    (action === 'locations' ? codes.length > 4 : action !== 'plot' || codes.length !== 5 || !/^\d+(?:\/\d+)*$/.test(plot) || plot.length > 24)) {
-    res.status(400).json({ error: 'Choose a valid location, sheet and plot number.' });
+    (action === 'locations' ? codes.length > 4 : action !== 'plot' || ![4, 5].includes(codes.length) || !/^\d+(?:\/\d+)*$/.test(plot) || plot.length > 24)) {
+    res.status(400).json({ error: 'Choose a valid location and plot number.' });
     return;
   }
   try {
     const data = action === 'locations' ? await bhunakshaLocations(codes) : await bhunakshaPlot(codes, plot);
     if (data === null) {
-      res.status(404).json({ error: 'No matching plot was returned for this sheet.' });
+      res.status(404).json({ error: 'No matching plot was returned for this village.' });
       return;
     }
     res.json(data);
