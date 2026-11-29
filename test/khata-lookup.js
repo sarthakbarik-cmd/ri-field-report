@@ -1,4 +1,4 @@
-import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
+import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, parseRoR, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
 
 export function setupKhataLookup(getCodes, getUid) {
   const section = document.querySelector('#khataLookup');
@@ -10,6 +10,7 @@ export function setupKhataLookup(getCodes, getUid) {
   const link = section.querySelector('#khataSource');
   const table = section.querySelector('table');
   const body = table.querySelector('tbody');
+  const importFile = section.querySelector('#importKhataHtml');
   let request;
 
   function reset() {
@@ -48,14 +49,7 @@ export function setupKhataLookup(getCodes, getUid) {
       if (controller.signal.aborted) return;
       if (record.khata !== khata) throw new Error(`Bhulekh returned khata ${record.khata} for the requested khata ${khata}.`);
       if (!cached) cacheRoR(key, record);
-      for (const { plot, kisam, area } of record.rows) {
-        const row = body.insertRow();
-        for (const value of [plot, kisam || '—', area]) row.insertCell().textContent = value;
-      }
-      table.hidden = false;
-      const date = new Date(record.fetchedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-      status.textContent = `From Bhulekh RoR · Khata ${khata} · ${record.rows.length} plot rows · ${cached ? 'Saved in this browser · ' : ''}Retrieved ${date} IST.`;
-      if (!record.complete) status.textContent += ' Some rows could not be read. Check the official RoR.';
+      display(record, cached ? 'Saved in this browser' : 'Retrieved', record.fetchedAt);
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = `Could not read the requested khata. ${error.message} Open the official RoR to check it.`;
     } finally {
@@ -65,6 +59,35 @@ export function setupKhataLookup(getCodes, getUid) {
       }
     }
   }
+
+  function display(record, label, timestamp) {
+    for (const { plot, kisam, area } of record.rows) {
+      const row = body.insertRow();
+      for (const value of [plot, kisam || '—', area]) row.insertCell().textContent = value;
+    }
+    table.hidden = false;
+    const date = timestamp ? ` · ${new Date(timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST` : '';
+    status.textContent = `From Bhulekh RoR · Khata ${record.khata} · ${record.rows.length} plot rows · ${label}${date}.`;
+    if (!record.complete) status.textContent += ' Some rows could not be read. Check the official RoR.';
+  }
+
+  importFile.addEventListener('change', async () => {
+    const file = importFile.files?.[0];
+    importFile.value = '';
+    if (!file || !getUid()) return;
+    reset();
+    const controller = new AbortController();
+    request = controller;
+    status.textContent = 'Reading the saved RoR…';
+    try {
+      if (file.size > 15 * 1024 * 1024) throw new Error('The file exceeds 15 MB.');
+      const html = await file.text();
+      if (controller.signal.aborted) return;
+      display(parseRoR(html), 'Imported from saved HTML');
+    } catch (error) {
+      if (!controller.signal.aborted) status.textContent = `Could not read the saved RoR. ${error.message}`;
+    }
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();

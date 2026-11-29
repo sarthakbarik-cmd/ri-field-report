@@ -90,7 +90,10 @@
     </form>
     <section id="khataLookup" aria-labelledby="khataTitle" hidden>
       <h2 id="khataTitle">Bhulekh lookup by Khata</h2>
-      <p>Uses the location selected above.</p>
+      <p><a href="https://bhulekh.ori.nic.in/RoRView.aspx" target="_blank" rel="noopener">Open Bhulekh’s official lookup</a> to select any district, tahasil, and village.</p>
+      <p>Choose Khatiyan, then View RoR. Save the result as HTML and open that file here to see its plot table.</p>
+      <label>Open saved Bhulekh RoR HTML<input id="importKhataHtml" type="file" accept=".html,.htm,text/html"></label>
+      <p>For a direct khata search, use the location selected above.</p>
       <form id="khataSearch">
         <label>Khata number<input id="searchKhata" required maxlength="24" placeholder="e.g. 160"></label>
         <button class="primary">Find plots</button>
