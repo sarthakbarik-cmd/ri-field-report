@@ -2,7 +2,6 @@ import {
   collection,
   doc,
   setDoc,
-  getDoc,
   getDocs,
   deleteDoc,
 } from 'firebase/firestore';
@@ -10,7 +9,10 @@ import { db, auth } from '../lib/firebase';
 import { LegalHeir, FarmerHeirNode, SavedRtGenealogy, Column2CampHeir } from '../types';
 export type { SavedRtGenealogy };
 
-const STORAGE_KEY = 'offline_rt_genealogies_vault_v1';
+const STORAGE_KEY = 'offline_rt_genealogies_vault_v2';
+const vaultKey = (uid: string | null) => `${STORAGE_KEY}:${uid ?? 'guest'}`;
+const currentUid = () => auth.currentUser?.uid ?? null;
+const vaultCollection = (uid: string) => collection(db, 'users', uid, 'rtGenealogies');
 
 /**
  * Normalizes name / text for fuzzy and exact composite key matching
@@ -19,6 +21,7 @@ const STORAGE_KEY = 'offline_rt_genealogies_vault_v1';
 export function normalizeRtName(text: string | undefined | null): string {
   if (!text) return '';
   return text
+    .normalize('NFC')
     .toLowerCase()
     .replace(/\b(late|swargata|swargiya|shri|shree|sri|smt|smti|mr|mrs|ms|md|sk)\b/gi, '')
     .replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, '')
@@ -40,9 +43,9 @@ export function generateRtMatchKey(
 
 // ==================== LOCAL STORAGE HELPERS ====================
 
-function getLocalVault(): Record<string, SavedRtGenealogy> {
+function getLocalVault(uid: string | null): Record<string, SavedRtGenealogy> {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(vaultKey(uid));
     if (!raw) return {};
     return JSON.parse(raw);
   } catch (err) {
@@ -51,9 +54,9 @@ function getLocalVault(): Record<string, SavedRtGenealogy> {
   }
 }
 
-function setLocalVault(vault: Record<string, SavedRtGenealogy>) {
+function setLocalVault(uid: string | null, vault: Record<string, SavedRtGenealogy>) {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(vault));
+    localStorage.setItem(vaultKey(uid), JSON.stringify(vault));
   } catch (err) {
     console.error('Error writing RT Genealogy Vault to localStorage:', err);
   }
@@ -70,7 +73,11 @@ export async function saveRtGenealogy(
   }
 ): Promise<SavedRtGenealogy> {
   const matchKey = generateRtMatchKey(entry.rtName, entry.rtFatherOrHusbandName);
-  const id = entry.id || `rtgen_${matchKey.replace(/[^a-z0-9_]/gi, '_')}`;
+  const uid = currentUid();
+  const vault = getLocalVault(uid);
+  const id = entry.id || (entry.sourceCaseId
+    ? `case_${encodeURIComponent(JSON.stringify([entry.sourceModule, entry.sourceCaseId, entry.sourceTenantId ?? 'primary']))}`
+    : crypto.randomUUID());
   const now = new Date().toISOString();
 
   const totalHeirsCount = entry.heirs.length;
@@ -89,32 +96,21 @@ export async function saveRtGenealogy(
     totalHeirsCount,
     livingHeirsCount,
     sourceModule: entry.sourceModule,
-    createdAt: now,
+    sourceCaseId: entry.sourceCaseId,
+    sourceTenantId: entry.sourceTenantId,
+    createdAt: vault[id]?.createdAt ?? now,
     updatedAt: now,
   };
 
-  // 1. Save to localStorage
-  const vault = getLocalVault();
   vault[id] = savedRecord;
-  // Also index by matchKey for fast exact lookup
-  vault[matchKey] = savedRecord;
-  setLocalVault(vault);
+  setLocalVault(uid, vault);
 
-  // 2. Sync to Firestore if online
-  try {
-    const user = auth.currentUser;
-    const docRef = doc(db, 'rt_genealogies', id);
-    await setDoc(
-      docRef,
-      {
-        ...savedRecord,
-        syncedByUid: user?.uid || 'offline',
-        syncedAt: now,
-      },
-      { merge: true }
-    );
-  } catch (err) {
-    console.warn('Firestore offline sync for RT Genealogy deferred:', err);
+  if (uid && navigator.onLine) {
+    try {
+      await setDoc(doc(vaultCollection(uid), id), JSON.parse(JSON.stringify(savedRecord)));
+    } catch (err) {
+      console.warn('RT genealogy was saved on this device. Cloud sync failed:', err);
+    }
   }
 
   return savedRecord;
@@ -127,7 +123,7 @@ export async function saveRtGenealogyFromKhana2(
   rtName: string,
   rtFatherOrHusbandName: string,
   legalHeirs: LegalHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string }
 ): Promise<SavedRtGenealogy | null> {
   if (!rtName || legalHeirs.length === 0) return null;
 
@@ -153,6 +149,8 @@ export async function saveRtGenealogyFromKhana2(
     tahasil: meta?.tahasil,
     district: meta?.district,
     heirs: mappedHeirs,
+    sourceCaseId: meta?.sourceCaseId,
+    sourceTenantId: meta?.sourceTenantId,
     sourceModule: 'KHANA_2',
   });
 }
@@ -164,7 +162,7 @@ export async function saveRtGenealogyFromPpas(
   rtName: string,
   rtFatherOrHusbandName: string,
   farmerHeirs: FarmerHeirNode[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string }
 ): Promise<SavedRtGenealogy | null> {
   if (!rtName || farmerHeirs.length === 0) return null;
 
@@ -190,6 +188,8 @@ export async function saveRtGenealogyFromPpas(
     tahasil: meta?.tahasil,
     district: meta?.district,
     heirs: mappedHeirs,
+    sourceCaseId: meta?.sourceCaseId,
+    sourceTenantId: meta?.sourceTenantId,
     sourceModule: 'PPAS',
   });
 }
@@ -201,7 +201,7 @@ export async function saveRtGenealogyFromColumn2Camp(
   rtName: string,
   rtFatherOrHusbandName: string,
   campHeirs: Column2CampHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string }
 ): Promise<SavedRtGenealogy | null> {
   if (!rtName || campHeirs.length === 0) return null;
 
@@ -228,6 +228,8 @@ export async function saveRtGenealogyFromColumn2Camp(
     tahasil: meta?.tahasil,
     district: meta?.district,
     heirs: mappedHeirs,
+    sourceCaseId: meta?.sourceCaseId,
+    sourceTenantId: meta?.sourceTenantId,
     sourceModule: 'COLUMN_2_CAMP',
   });
 }
@@ -239,109 +241,49 @@ export async function findMatchingGenealogy(
   rtName: string,
   fatherOrHusbandName?: string
 ): Promise<SavedRtGenealogy | null> {
-  if (!rtName || rtName.trim().length === 0) return null;
-
-  const normTargetName = normalizeRtName(rtName);
-  const normTargetFather = normalizeRtName(fatherOrHusbandName);
-  const targetKey = generateRtMatchKey(rtName, fatherOrHusbandName);
-
-  // 1. Check Local Vault first
-  const vault = getLocalVault();
-  
-  // Exact match key
-  if (vault[targetKey]) {
-    return vault[targetKey];
-  }
-
-  // Linear scan for normalized match in local storage
-  const allLocal = Object.values(vault);
-  for (const item of allLocal) {
-    const itemNormName = normalizeRtName(item.rtName);
-    const itemNormFather = normalizeRtName(item.rtFatherOrHusbandName);
-
-    if (itemNormName === normTargetName) {
-      if (!normTargetFather || !itemNormFather || itemNormFather === normTargetFather) {
-        return item;
-      }
-    }
-  }
-
-  // 2. Check Firestore if not found locally
-  try {
-    const snap = await getDocs(collection(db, 'rt_genealogies'));
-    for (const docItem of snap.docs) {
-      const data = docItem.data() as SavedRtGenealogy;
-      const dataNormName = normalizeRtName(data.rtName);
-      const dataNormFather = normalizeRtName(data.rtFatherOrHusbandName);
-
-      if (dataNormName === normTargetName) {
-        if (!normTargetFather || !dataNormFather || dataNormFather === normTargetFather) {
-          // Cache into local vault for future instant offline access
-          vault[data.id] = data;
-          vault[data.matchKey] = data;
-          setLocalVault(vault);
-          return data;
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Firestore lookup for RT genealogy failed or offline:', err);
-  }
-
-  return null;
-}
-
-/**
- * Get all saved RT genealogies from local cache and cloud
- */
-export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
-  const vault = getLocalVault();
-  const map = new Map<string, SavedRtGenealogy>();
-
-  // Deduplicate by ID
-  Object.values(vault).forEach((item) => {
-    if (item && item.id && item.rtName) {
-      map.set(item.id, item);
-    }
+  const name = normalizeRtName(rtName);
+  if (!name) return null;
+  const relative = normalizeRtName(fatherOrHusbandName);
+  const records = await getAllSavedGenealogies();
+  const matches = records.filter(entry => {
+    const entryRelative = normalizeRtName(entry.rtFatherOrHusbandName);
+    return normalizeRtName(entry.rtName) === name &&
+      (!relative || !entryRelative || relative === entryRelative);
   });
-
-  // Try fetching cloud records to update local cache
-  try {
-    const snap = await getDocs(collection(db, 'rt_genealogies'));
-    snap.docs.forEach((d) => {
-      const data = d.data() as SavedRtGenealogy;
-      if (data && data.id) {
-        map.set(data.id, data);
-        vault[data.id] = data;
-      }
-    });
-    setLocalVault(vault);
-  } catch (err) {
-    console.warn('Could not fetch cloud RT genealogies (offline mode):', err);
-  }
-
-  return Array.from(map.values()).sort((a, b) =>
-    (b.updatedAt || '').localeCompare(a.updatedAt || '')
-  );
+  return matches.length === 1 ? matches[0] : null;
 }
 
-/**
- * Delete an RT genealogy from local vault and cloud
- */
-export async function deleteSavedGenealogy(id: string): Promise<void> {
-  const vault = getLocalVault();
-  const item = vault[id];
-  if (item && item.matchKey) {
-    delete vault[item.matchKey];
+export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
+  const uid = currentUid();
+  let vault = getLocalVault(uid);
+  if (uid && navigator.onLine) {
+    try {
+      const snapshot = await getDocs(vaultCollection(uid));
+      if (currentUid() !== uid) return [];
+      // Keep any newer local save made while the read was in flight.
+      vault = getLocalVault(uid);
+      for (const document of snapshot.docs) {
+        const record = document.data() as SavedRtGenealogy;
+        if (!record.id || !record.rtName) continue;
+        if (!vault[record.id] || record.updatedAt > vault[record.id].updatedAt) vault[record.id] = record;
+      }
+      setLocalVault(uid, vault);
+    } catch (err) {
+      console.warn('Could not fetch cloud RT genealogies:', err);
+    }
   }
-  delete vault[id];
-  setLocalVault(vault);
+  if (currentUid() !== uid) return [];
+  return Object.values(vault).filter(record => record.id && record.rtName)
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
 
-  try {
-    await deleteDoc(doc(db, 'rt_genealogies', id));
-  } catch (err) {
-    console.warn('Could not delete from Firestore:', err);
-  }
+export async function deleteSavedGenealogy(id: string): Promise<void> {
+  const uid = currentUid();
+  if (uid && !navigator.onLine) throw new Error('Reconnect to remove this family.');
+  if (uid) await deleteDoc(doc(vaultCollection(uid), id));
+  const vault = getLocalVault(uid);
+  delete vault[id];
+  setLocalVault(uid, vault);
 }
 
 // ==================== CONVERSION ADAPTERS ====================

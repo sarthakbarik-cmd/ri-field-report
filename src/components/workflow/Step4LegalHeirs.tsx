@@ -188,6 +188,8 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
       activeRT.fatherOrHusbandName || '',
       validHeirs,
       {
+        sourceCaseId: caseData.id,
+        sourceTenantId: activeRT.id,
         mouza: doc.mouza,
         village: doc.village,
         tahasil: doc.tahasil,

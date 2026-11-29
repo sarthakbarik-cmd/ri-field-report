@@ -159,6 +159,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       caseData.recordedTenantFather || '',
       caseData.heirs,
       {
+        sourceCaseId: caseData.id,
+        sourceTenantId: caseData.selectedRtId,
         mouza: caseData.mouza,
         village: caseData.village,
         tahasil: caseData.tahasil,
@@ -663,6 +665,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           caseData.recordedTenantFather || '',
           caseData.heirs,
           {
+            sourceCaseId: caseData.id,
+            sourceTenantId: caseData.selectedRtId,
             mouza: caseData.mouza,
             village: caseData.village,
             tahasil: caseData.tahasil,
@@ -672,7 +676,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       }
 
       setSavedSuccess(true);
-      setActionNotice({ type: 'success', message: 'Case & RT Genealogy successfully saved and synced!' });
+      setActionNotice({ type: 'success', message: 'Case saved. Available family details were saved to the Vault.' });
       refreshSavedCases();
       setTimeout(() => {
         setSavedSuccess(false);

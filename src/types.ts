@@ -207,6 +207,8 @@ export interface LegalHeir {
 
 // ==================== MASTER RT GENEALOGY VAULT / REGISTRY ====================
 export interface SavedRtGenealogy {
+  sourceCaseId?: string;
+  sourceTenantId?: string;
   id: string; // Unique identifier / slug
   matchKey: string; // Normalized key for searching (e.g. "rama_chandra_jena__late_balaram_jena")
   rtName: string;
@@ -661,6 +663,7 @@ export interface Column2CampDeceasedRtGroup {
 }
 
 export interface Column2CampRecord {
+  ppasSource?: { caseId: string; updatedAt: string; plotNos: string; share: string };
   id: string;
   userId?: string;
   recordNo: string; // e.g. CAMP/2026/01

@@ -3,6 +3,7 @@ import {
   getAllSavedGenealogies,
   deleteSavedGenealogy,
 } from '../../services/rtGenealogyRegistryService';
+import { useAuth } from '../../lib/AuthContext';
 import { SavedRtGenealogy } from '../../types';
 import {
   Users,
@@ -37,39 +38,38 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [selectedRecord, setSelectedRecord] = useState<SavedRtGenealogy | null>(null);
 
-  useEffect(() => {
-    if (isOpen) {
-      loadData();
-      if (currentRtName) {
-        setSearchQuery(currentRtName);
-      }
-    }
-  }, [isOpen, currentRtName]);
+  const { user } = useAuth();
+  const owner = user?.uid ?? 'guest';
+  const [loadedOwner, setLoadedOwner] = useState('');
+  const [error, setError] = useState('');
 
-  const loadData = async () => {
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setLoadedOwner('');
     setLoading(true);
-    try {
-      const data = await getAllSavedGenealogies();
+    setError('');
+    setSearchQuery(currentRtName ?? '');
+    void getAllSavedGenealogies().then(data => {
+      if (!active) return;
       setGenealogies(data);
-      if (data.length > 0) {
-        setSelectedRecord(data[0]);
-      }
-    } catch (err) {
-      console.error('Error loading genealogies:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+      setSelectedRecord(data[0] ?? null);
+      setLoadedOwner(owner);
+    }).catch(() => {
+      if (active) setError('Could not read the family Vault.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [isOpen, currentRtName, owner]);
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Are you sure you want to remove this saved RT genealogy from vault?')) {
-      return;
-    }
-    await deleteSavedGenealogy(id);
-    setGenealogies((prev) => prev.filter((g) => g.id !== id));
-    if (selectedRecord?.id === id) {
-      setSelectedRecord(null);
+    if (!window.confirm('Remove this saved RT genealogy from the Vault?')) return;
+    try {
+      await deleteSavedGenealogy(id);
+      setGenealogies(previous => previous.filter(record => record.id !== id));
+      setSelectedRecord(previous => previous?.id === id ? null : previous);
+    } catch {
+      setError('Could not remove the family from the Vault. Try again when connected.');
     }
   };
 
@@ -87,10 +87,17 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   });
 
   if (!isOpen) return null;
+  if (loadedOwner !== owner) return <div role="dialog" aria-label="Family Vault" className="fixed inset-0 z-50 grid place-items-center bg-slate-900/60">
+    <div className="rounded-lg bg-white p-4">
+      <p role="status">{error || 'Loading your family Vault…'}</p>
+      <button type="button" className="mt-2 text-indigo-800 underline" onClick={onClose}>Close</button>
+    </div>
+  </div>;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
+        {error && <p role="status" className="p-2 text-sm text-rose-800">{error}</p>}
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
           <div className="flex items-center space-x-3">

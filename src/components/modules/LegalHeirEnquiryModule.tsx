@@ -424,9 +424,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     }
 
     // Also offer/save genealogy tree to Master RT Vault if genealogyTree is populated
-    if (updated.deceasedName && updated.genealogyTree.length > 0) {
+    if (isReportGenerated && updated.deceasedName && updated.genealogyTree.length > 0) {
       try {
         await saveRtGenealogy({
+          sourceCaseId: updated.id,
           rtName: updated.deceasedName,
           rtFatherOrHusbandName: updated.deceasedFatherHusband,
           mouza: updated.mouza,

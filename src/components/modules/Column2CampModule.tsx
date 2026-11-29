@@ -1,3 +1,4 @@
+import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
@@ -825,6 +826,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       rtGroup.deceasedRtFatherName,
       valid,
       {
+        sourceCaseId: record.id,
+        sourceTenantId: rtGroup.id,
         mouza: record.mouza,
         village: record.mouza,
         tahasil: record.tahasil,
@@ -1598,6 +1601,16 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <SavedRiSignaturePicker uid={user.uid} defaultLanguage="or" applied={record.riSignatureDataUrl}
                   onApply={image => setRecord(previous => ({ ...previous, riSignatureDataUrl: image || undefined }))} />
               </div>}
+            {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
+              <div key={`ppas:${user.uid}:${record.id}`}><PpasCaseImport uid={user.uid} onImport={(fields, ppasSource) => {
+              setRecord(previous => ({ ...previous, ...fields, ppasSource }));
+              showNotice('success', 'Selected PPAS particulars added. Review them against the official RoR before saving.');
+            }} /></div>}
+            {record.ppasSource && <p className="text-xs text-slate-600">
+              PPAS reference: {record.ppasSource.caseId} · {record.ppasSource.updatedAt.slice(0, 10)}
+              {record.ppasSource.plotNos && ` · Plots: ${record.ppasSource.plotNos}`}
+              {record.ppasSource.share && ` · PPAS share: ${record.ppasSource.share}`}
+            </p>}
             {/* Quick Import Toolbar */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-slate-600">
