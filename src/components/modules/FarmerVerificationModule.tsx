@@ -1,3 +1,4 @@
+import { DirectHeirActions, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -548,15 +549,15 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   }, [savedCasesList, savedSearchQuery]);
 
   // Add a new Level-1 Direct Heir
-  const handleAddDirectHeir = () => {
-    const newId = 'heir_' + Date.now();
+  const handleAddDirectHeir = (deceased: boolean) => {
+    const newId = crypto.randomUUID();
     const newHeir: FarmerHeirNode = {
       id: newId,
       name: '',
       relationship: 'Son',
       fatherOrHusbandName: caseData.recordedTenantName,
-      isDeceased: false,
-      isApplicant: caseData.heirs.length === 0,
+      isDeceased: deceased,
+      isApplicant: !deceased && !caseData.heirs.some(heir => !heir.isDeceased),
     };
     setCaseData((prev) => ({
       ...prev,
@@ -966,49 +967,11 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               </button>
             )}
 
-            {/* Add Sub-heir / Wife buttons (available for any deceased node to branch into 2nd, 3rd, 4th generation) */}
-            {node.isDeceased && (
-              <div className="flex items-center space-x-1">
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleAddSubHeir(
-                      node.id,
-                      node.name,
-                      level,
-                      level === 1
-                        ? 'Daughter-in-law'
-                        : level === 2
-                        ? 'Granddaughter-in-law'
-                        : 'Great-Granddaughter-in-law'
-                    )
-                  }
-                  className="px-2 py-1 bg-pink-600 hover:bg-pink-700 text-white rounded text-xs font-semibold flex items-center space-x-1 whitespace-nowrap shadow-sm"
-                  title={`Add surviving Wife/Widow under ${node.name || 'this deceased node'}`}
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>
-                    {level === 1
-                      ? '+ ସ୍ତ୍ରୀ/ବୋହୂ (Wife)'
-                      : level === 2
-                      ? '+ ନାତି ବୋହୂ (Wife)'
-                      : '+ ପଣନାତି ବୋହୂ (Wife)'}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleAddSubHeir(node.id, node.name, level)}
-                  className="px-2 py-1 bg-purple-600 hover:bg-purple-700 text-white rounded text-xs font-semibold flex items-center space-x-1 whitespace-nowrap shadow-sm"
-                  title={`Add child under ${node.name || 'this deceased node'}`}
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>
-                    {level === 1 ? '+ ସନ୍ତାନ/ନାତି' : level === 2 ? '+ ପଣନାତି' : '+ ଚଣନାତି'}
-                  </span>
-                </button>
-              </div>
-            )}
+            {node.isDeceased && <HeirBranchActions name={node.name} actions={{
+              spouse: () => handleAddSubHeir(node.id, node.name, level,
+                level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Great-Granddaughter-in-law'),
+              child: () => handleAddSubHeir(node.id, node.name, level),
+            }} />}
 
             <button
               onClick={() => handleRemoveHeir(node.id)}
@@ -2188,13 +2151,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 </p>
               </div>
 
-              <button
-                onClick={handleAddDirectHeir}
-                className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1 transition shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                <span>+ ପ୍ରତ୍ୟକ୍ଷ ସନ୍ତାନ ଯୋଡ଼ନ୍ତୁ (Add Son/Daughter)</span>
-              </button>
+              <DirectHeirActions onAdd={handleAddDirectHeir} />
             </div>
 
             {/* Tree Nodes Recursive Renderer */}

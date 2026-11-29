@@ -1,7 +1,7 @@
+import { DirectHeirActions, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
-  Plus,
   Trash2,
   ArrowRight,
   ArrowLeft,
@@ -11,8 +11,6 @@ import {
   FileText,
   UserCheck,
   UserPlus,
-  GitBranch,
-  Skull,
   AlertCircle,
   Phone,
   PhoneCall,
@@ -371,11 +369,6 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     );
   };
 
-  // Pre-deceased list for easy lineage linking dropdown
-  const potentialParents = activeCorrection?.legalHeirs.filter(
-    (h) => h.isDeceased || ['Son', 'Daughter', 'Brother', 'Sister'].includes(h.relationship)
-  ) || [];
-
   // Validation: At least one living claimant legal heir
   const livingClaimantsCount = (activeCorrection?.legalHeirs || []).filter(
     (h) => !h.isDeceased && h.name.trim().length > 0
@@ -698,26 +691,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                 </p>
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                {/* Add Living Heir */}
-                <button
-                  onClick={() => handleAddDirectMember(false)}
-                  className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>+ Living Legal Heir (ଜୀବିତ ଉତ୍ତରାଧିକାରୀ)</span>
-                </button>
-
-                {/* Add Pre-deceased Son/Daughter Branch */}
-                <button
-                  onClick={() => handleAddDirectMember(true)}
-                  className="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold shadow-sm transition"
-                >
-                  <Skull className="w-4 h-4 text-rose-400" />
-                  <span>+ Deceased Son/Child (ମୃତ ପୁଅ/ଝିଅ ଶାଖା)</span>
-                </button>
-              </div>
+              <DirectHeirActions onAdd={handleAddDirectMember} />
             </div>
 
             {/* Members Cards List */}
@@ -903,64 +877,15 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                       </div>
                     </div>
 
-                    {/* If this node is a PRE-DECEASED intermediate branch, provide 1-click buttons to add their heirs */}
-                    {isDeceased && (
-                      <div className="bg-slate-200/70 p-3 rounded-lg border border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center space-x-2">
-                          <GitBranch className="w-4 h-4 text-slate-700" />
-                          <span className="font-bold text-slate-800">
-                            Add Legal Heirs under Late {heir.name || 'this Deceased Son/Daughter'}:
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleAddSubHeirUnderBranch(heir, 'Daughter-in-law')}
-                            className="px-2.5 py-1 bg-white hover:bg-pink-50 text-pink-900 border border-pink-300 rounded font-semibold text-[11px] shadow-2xs transition"
-                          >
-                            + Widow (ପୁତ୍ରବଧୂ)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAddSubHeirUnderBranch(heir, 'Grandson')}
-                            className="px-2.5 py-1 bg-white hover:bg-blue-50 text-blue-900 border border-blue-300 rounded font-semibold text-[11px] shadow-2xs transition"
-                          >
-                            + Grandson (ନାତି)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleAddSubHeirUnderBranch(heir, 'Granddaughter')}
-                            className="px-2.5 py-1 bg-white hover:bg-purple-50 text-purple-900 border border-purple-300 rounded font-semibold text-[11px] shadow-2xs transition"
-                          >
-                            + Granddaughter (ନାତୁଣୀ)
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Lineage Link dropdown for grandchildren / daughter-in-law */}
-                    {!isDeceased && (
-                      <div className="bg-slate-100/90 p-2.5 rounded-lg border border-slate-200 flex items-center gap-3 text-xs">
-                        <span className="font-bold text-slate-700 shrink-0">
-                          Branch / Lineage Link (କାହାର ସନ୍ତାନ / ପରିବାର):
-                        </span>
-                        <select
-                          value={heir.parentHeirId || ''}
-                          onChange={(e) => handleHeirChange(heir.id, 'parentHeirId', e.target.value)}
-                          className="flex-1 px-2.5 py-1 bg-white border border-slate-300 rounded font-medium text-xs focus:ring-2 focus:ring-blue-500"
-                        >
-                          <option value="">-- Direct Heir under Recorded Tenant ({activeRT.name}) --</option>
-                          {potentialParents
-                            .filter((p) => p.id !== heir.id && p.name.trim().length > 0)
-                            .map((p) => (
-                              <option key={p.id} value={p.id}>
-                                Child / Spouse of: #{p.slNo} {p.isDeceased ? '† Late ' : ''}{p.name} ({p.relationship})
-                              </option>
-                            ))}
-                        </select>
-                      </div>
-                    )}
+                    {isDeceased && <HeirBranchActions name={heir.name} actions={{
+                      spouse: () => handleAddSubHeirUnderBranch(heir, 'Daughter-in-law'),
+                      son: () => handleAddSubHeirUnderBranch(heir, 'Grandson'),
+                      daughter: () => handleAddSubHeirUnderBranch(heir, 'Granddaughter'),
+                    }} />}
+                    {!isDeceased && <HeirParentSelect member={heir} members={activeCorrection.legalHeirs}
+                      rootName={activeRT.name}
+                      eligible={candidate => Boolean(candidate.isDeceased) || ['Son', 'Daughter', 'Brother', 'Sister'].includes(candidate.relationship)}
+                      onChange={id => handleHeirChange(heir.id, 'parentHeirId', id)} />}
                   </div>
                 );
               })}

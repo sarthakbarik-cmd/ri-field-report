@@ -1,0 +1,63 @@
+import { GitBranch, Plus, Skull } from 'lucide-react';
+import { lineageCandidates } from '../../utils/heirLineage';
+
+export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
+  return <div className="flex flex-wrap items-center gap-2">
+    <button type="button" onClick={() => onAdd(false)}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+      <Plus className="h-4 w-4" aria-hidden="true" /> Living heir (ଜୀବିତ ଉତ୍ତରାଧିକାରୀ)
+    </button>
+    <button type="button" onClick={() => onAdd(true)}
+      className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-700">
+      <Skull className="h-4 w-4 text-rose-300" aria-hidden="true" /> Deceased branch (ମୃତ ଶାଖା)
+    </button>
+  </div>;
+}
+
+const branchLabels = {
+  spouse: 'Widow / spouse (ବିଧବା / ସ୍ୱାମୀ ବା ସ୍ତ୍ରୀ)',
+  son: 'Son / grandson (ପୁଅ / ନାତି)',
+  daughter: 'Daughter / granddaughter (ଝିଅ / ନାତୁଣୀ)',
+  child: 'Child / descendant (ସନ୍ତାନ)',
+} as const;
+
+export function HeirBranchActions({ name, actions }: {
+  name?: string;
+  actions: Partial<Record<keyof typeof branchLabels, () => void>>;
+}) {
+  return <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
+    <span className="flex items-center gap-1.5 font-semibold text-slate-700">
+      <GitBranch className="h-4 w-4" aria-hidden="true" /> Add heirs under {name || 'this deceased member'}
+    </span>
+    <div className="flex flex-wrap gap-1.5">
+      {(Object.keys(branchLabels) as (keyof typeof branchLabels)[]).map(kind => actions[kind] && (
+        <button key={kind} type="button" onClick={actions[kind]}
+          className="rounded border border-indigo-200 bg-white px-2 py-1 font-semibold text-indigo-900 hover:bg-indigo-50">
+          + {branchLabels[kind]}
+        </button>
+      ))}
+    </div>
+  </div>;
+}
+
+type Member = { id: string; name: string; relationship: string; parentHeirId?: string | null; isDeceased?: boolean };
+
+export function HeirParentSelect<T extends Member>({ member, members, rootName, eligible, onChange }: {
+  member: T; members: T[]; rootName: string; eligible?: (candidate: T) => boolean; onChange: (id: string) => void;
+}) {
+  const choices = lineageCandidates(members, member.id)
+    .filter(candidate => candidate.name.trim() && (!eligible || eligible(candidate)));
+  const current = member.parentHeirId || '';
+  return <label className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
+    <span className="font-semibold">Family branch / ଶାଖା ସମ୍ପର୍କ</span>
+    <select value={current} onChange={event => onChange(event.target.value)}
+      className="min-w-0 flex-1 rounded border border-slate-300 bg-white p-1">
+      <option value="">Direct heir of {rootName || 'recorded tenant'}</option>
+      {current && !choices.some(candidate => candidate.id === current) &&
+        <option value={current} disabled>Saved branch · review this link</option>}
+      {choices.map(candidate => <option key={candidate.id} value={candidate.id}>
+        {candidate.isDeceased ? '† ' : ''}{candidate.name} ({candidate.relationship})
+      </option>)}
+    </select>
+  </label>;
+}

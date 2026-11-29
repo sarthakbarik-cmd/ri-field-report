@@ -1,3 +1,4 @@
+import { DirectHeirActions, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
@@ -1185,48 +1186,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           </div>
         </div>
 
-        {/* Quick Sub-Branch Buttons for Deceased Intermediate Heirs */}
-        {heir.isDeceased && (
-          <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-              <GitBranch className="w-3.5 h-3.5 text-slate-600" />
-              <span>Add Legal Heirs under Late {heir.name || 'this member'}:</span>
-            </span>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  handleAddSubHeir(
-                    rtGroupId,
-                    heir,
-                    level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'
-                  )
-                }
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold transition"
-              >
-                + Widow / Wife (ସ୍ତ୍ରୀ/ବୋହୂ)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson')
-                }
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold transition"
-              >
-                + Son / Grandson (ପୁଅ/ନାତି)
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter')
-                }
-                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold transition"
-              >
-                + Daughter / Granddaughter (ଝିଅ/ନାତୁଣୀ)
-              </button>
-            </div>
-          </div>
-        )}
+        {heir.isDeceased && <HeirBranchActions name={heir.name} actions={{
+          spouse: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'),
+          son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),
+          daughter: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
+        }} />}
 
         {/* Nested Child Nodes */}
         {childHeirs.length > 0 && (
@@ -2015,24 +1979,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                           <span className="text-xs font-bold text-slate-800">
                             Readable Genealogy Tree ({rtGroup.deceasedRtName || `Deceased RT #${rtIdx + 1}`})
                           </span>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              onClick={() => handleAddDirectHeir(rtGroup.id, false)}
-                              className="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-1 transition"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Living Heir (ଜୀବିତ)</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleAddDirectHeir(rtGroup.id, true)}
-                              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1 transition"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Deceased Branch († ମୃତ)</span>
-                            </button>
-                          </div>
+                          <DirectHeirActions onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)} />
                         </div>
 
                         {groupTreeNodes.length > 0 ? (
