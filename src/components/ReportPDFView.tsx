@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Printer, Download, FileText, Loader2 } from 'lucide-react';
 import { CaseData } from '../types';
+import { OfflineAnnexureIII } from './workflow/OfflineAnnexureIII';
 import { FamilyTreeChart } from './workflow/FamilyTreeChart';
 import { getRIProfile } from '../utils/storage';
 import { deriveCircleTag } from '../utils/dispatchNumberService';
@@ -266,6 +267,8 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
             </div>
           </div>
         </div>
+
+        <OfflineAnnexureIII caseData={caseData} circle={effectiveRICircle} getLivingHeirs={getLivingHeirsForRT} />
 
         {/* ==================== SECTION 2: DEDICATED GENEALOGY PAGES (1 PAGE PER DECEASED RT) ==================== */}
         {selectedRTs.map((rt, rtIndex) => {

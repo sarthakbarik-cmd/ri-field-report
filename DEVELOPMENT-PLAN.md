@@ -12,8 +12,7 @@ separate. Keep the 30-day, account-specific RoR cache with dates and refresh.
 - Offline Correction Mode preserves the existing Khana-2 heir entry, automatic
   family tree, application, enquiry, report and Annexure III workflow.
 - Continue a camp case as a linked offline correction. Preserve the original
-  camp record and its Annexure II. Verify the exact document order and the
-  Camp/Offline output boundaries before treating the merger as complete.
+  camp record and its Annexure II. Camp prints Annexure II with genealogy and signatures. The Offline Correction dossier includes Annexure III after the cover letter, followed by genealogy, application, enquiry report and self-declaration.
 
 ## Shared family editor and Vault
 - Keep Legal Heir Enquiry and PPAS separate. All three workspaces use the existing
