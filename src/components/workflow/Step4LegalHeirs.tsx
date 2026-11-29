@@ -1,4 +1,5 @@
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { linkNamedBranches } from '../../utils/heirLineage';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
@@ -373,12 +374,20 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
           });
           return {
             ...corr,
-            legalHeirs: updatedHeirs,
+            legalHeirs: field === 'relationship' || field === 'isDeceased'
+              ? linkNamedBranches(updatedHeirs, activeRT.name) : updatedHeirs,
           };
         }
         return corr;
       })
     );
+  };
+
+  const confirmNamedBranches = () => {
+    if (!activeRT) return;
+    setCorrections(previous => previous.map(correction => correction.recordedTenantId === activeRT.id
+      ? { ...correction, legalHeirs: linkNamedBranches(correction.legalHeirs, activeRT.name) }
+      : correction));
   };
 
   // Validation: At least one living claimant legal heir
@@ -798,6 +807,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                           placeholder="e.g. ନରେଶ / ସୁରେଶ"
                           value={heir.firstName ?? (heir.name ? heir.name.split(' ')[0] : '')}
                           onValueChange={(value) => handleHeirChange(heir.id, 'firstName', value)}
+                          onBlur={confirmNamedBranches}
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
@@ -811,6 +821,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                           placeholder="e.g. ମହାନ୍ତି"
                           value={heir.lastName ?? activeSurname}
                           onValueChange={(value) => handleHeirChange(heir.id, 'lastName', value)}
+                          onBlur={confirmNamedBranches}
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
@@ -823,6 +834,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                           field="relative"
                           placeholder="Father or Husband name"
                           value={heir.fatherOrHusbandName}
+                          onBlur={confirmNamedBranches}
                           onValueChange={(value) =>
                             handleHeirChange(heir.id, 'fatherOrHusbandName', value)
                           }
@@ -876,10 +888,9 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                       son: () => handleAddSubHeirUnderBranch(heir, 'Grandson'),
                       daughter: () => handleAddSubHeirUnderBranch(heir, 'Granddaughter'),
                     }} />}
-                    {!isDeceased && <HeirParentSelect member={heir} members={activeCorrection.legalHeirs}
+                    <HeirBranchReview member={heir} members={activeCorrection.legalHeirs}
                       rootName={activeRT.name}
-                      eligible={candidate => Boolean(candidate.isDeceased) || ['Son', 'Daughter', 'Brother', 'Sister'].includes(candidate.relationship)}
-                      onChange={id => handleHeirChange(heir.id, 'parentHeirId', id)} />}
+                      onChange={id => handleHeirChange(heir.id, 'parentHeirId', id)} />
                   </div>
                 );
               })}

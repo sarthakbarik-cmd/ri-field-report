@@ -1,6 +1,6 @@
 import { GitBranch, Plus, Skull } from 'lucide-react';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
-import { lineageCandidates } from '../../utils/heirLineage';
+import { inferredBranch } from '../../utils/heirLineage';
 
 export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -41,26 +41,25 @@ export function HeirBranchActions({ name, actions }: {
   </div>;
 }
 
-type Member = { id: string; name: string; relationship: string; parentHeirId?: string | null; isDeceased?: boolean };
+type Member = { id: string; name: string; relationship: string; parentHeirId?: string | null; isDeceased?: boolean; fatherOrHusbandName?: string; livingStatus?: string };
 
-export function HeirParentSelect<T extends Member>({ member, members, rootName, eligible, onChange }: {
-  member: T; members: T[]; rootName: string; eligible?: (candidate: T) => boolean; onChange: (id: string) => void;
+export function HeirBranchReview<T extends Member>({ member, members, rootName, onChange }: {
+  member: T; members: T[]; rootName: string; onChange: (id: string) => void;
 }) {
-  const choices = lineageCandidates(members, member.id)
-    .filter(candidate => candidate.name.trim() && (!eligible || eligible(candidate)));
-  const current = member.parentHeirId || '';
-  return <label className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs">
-    <span className="font-semibold">Family branch / ଶାଖା ସମ୍ପର୍କ</span>
-    <select value={current} onChange={event => onChange(event.target.value)}
-      className="min-w-0 flex-1 rounded border border-slate-300 bg-white p-1">
-      <option value="">Direct heir of {rootName || 'recorded tenant'}</option>
-      {current && !choices.some(candidate => candidate.id === current) &&
-        <option value={current} disabled>Saved branch · review this link</option>}
-      {choices.map(candidate => <option key={candidate.id} value={candidate.id}>
-        {candidate.isDeceased ? '† ' : ''}{candidate.name} ({candidate.relationship})
-      </option>)}
-    </select>
-  </label>;
+  const { needsBranch, choices } = inferredBranch<T>(members, member, rootName);
+  if (!needsBranch || choices.length === 1) return null;
+  return <div className="rounded-lg bg-amber-50 p-2 text-xs text-amber-950">
+    {choices.length ? <label className="flex flex-wrap items-center gap-2">
+      <span>Confirm family branch (ଶାଖା ବାଛନ୍ତୁ)</span>
+      <select value="" onChange={event => { if (event.target.value) onChange(event.target.value); }}
+        className="rounded border border-slate-300 bg-white p-1">
+        <option value="">Select the matching person</option>
+        {choices.map((candidate, index) => <option key={candidate.id} value={candidate.id}>
+          {candidate.name} ({candidate.relationship}, {index + 1})
+        </option>)}
+      </select>
+    </label> : <span>Verify branch: enter the deceased family member’s name in Father / Husband.</span>}
+  </div>;
 }
 
 const heirFieldLabels = {
@@ -76,10 +75,11 @@ export function heirMobileDigits(value: string) {
   return normalizeNumber(value).replace(/\D/g, '');
 }
 
-export function HeirInput({ field, value, onValueChange, placeholder, className }: {
+export function HeirInput({ field, value, onValueChange, onBlur, placeholder, className }: {
   field: keyof typeof heirFieldLabels;
   value: string;
   onValueChange: (value: string) => void;
+  onBlur?: () => void;
   placeholder: string;
   className: string;
 }) {
@@ -89,6 +89,7 @@ export function HeirInput({ field, value, onValueChange, placeholder, className 
       type={field === 'mobile' ? 'tel' : 'text'}
       inputMode={field === 'mobile' || field === 'age' ? 'numeric' : undefined}
       value={value}
+      onBlur={onBlur}
       onChange={(event) => {
         const entered = event.currentTarget.value;
         onValueChange(field === 'mobile' ? heirMobileDigits(entered).slice(0, 10)

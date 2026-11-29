@@ -1,4 +1,5 @@
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { linkNamedBranches } from '../../utils/heirLineage';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -562,8 +563,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     handleAddDirectMember(false);
   };
 
-  const handleUpdateLegalHeirRow = (id: string, updates: Partial<LegalHeirMember>) => {
-    const updatedHeirs = caseData.legalHeirs.map((h) => {
+  const handleUpdateLegalHeirRow = (id: string, updates: Partial<LegalHeirMember>, confirmBranch = false) => {
+    const editedHeirs = caseData.legalHeirs.map((h) => {
       if (h.id === id) {
         const merged = { ...h, ...updates };
         if (updates.isDeceased !== undefined) {
@@ -576,6 +577,9 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       return h;
     });
 
+    const updatedHeirs = confirmBranch || updates.relationship !== undefined ||
+      updates.isDeceased !== undefined || updates.livingStatus !== undefined
+      ? linkNamedBranches(editedHeirs, caseData.deceasedName) : editedHeirs;
     const updatedTree = autoSyncTableToTreeNodes(updatedHeirs, caseData.deceasedName, caseData.deceasedFatherHusband);
     const livingCount = updatedHeirs.filter((h) => !h.isDeceased && h.livingStatus !== 'Deceased').length;
 
@@ -1451,6 +1455,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                   field="name"
                                   value={heir.name}
                                   onValueChange={(value) => handleUpdateLegalHeirRow(heir.id, { name: value })}
+                                  onBlur={() => handleUpdateLegalHeirRow(heir.id, {}, true)}
                                   placeholder="e.g. ସରୋଜିନୀ ମହାନ୍ତ"
                                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500"
                                 />
@@ -1501,7 +1506,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                             </div>
 
                             <div className="mt-3 space-y-2">
-                              <HeirParentSelect member={heir} members={caseData.legalHeirs}
+                              <HeirInput field="relative" value={heir.fatherOrHusbandName ?? ''}
+                                placeholder="Father / Husband (ପିତା / ସ୍ୱାମୀ)"
+                                onValueChange={value => handleUpdateLegalHeirRow(heir.id, { fatherOrHusbandName: value })}
+                                onBlur={() => handleUpdateLegalHeirRow(heir.id, {}, true)}
+                                className="w-full rounded-lg border border-slate-300 p-2 text-xs" />
+                              <HeirBranchReview member={heir} members={caseData.legalHeirs}
                                 rootName={caseData.deceasedName}
                                 onChange={id => handleUpdateLegalHeirRow(heir.id, { parentHeirId: id || undefined })} />
                               {isDeceased && <HeirBranchActions name={heir.name} actions={{

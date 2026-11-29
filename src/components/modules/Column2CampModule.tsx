@@ -1,4 +1,5 @@
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, heirMobileDigits, HeirBranchActions } from '../common/HeirEntryControls';
+import { linkNamedBranches } from '../../utils/heirLineage';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, heirMobileDigits, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
@@ -748,7 +749,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const handleUpdateHeir = (
     rtGroupId: string,
     heirId: string,
-    updates: Partial<Column2CampHeir>
+    updates: Partial<Column2CampHeir>,
+    confirmBranch = false
   ) => {
     setRecord((prev) => {
       const nextGroups = getNormalizedRtGroups(prev).map((g) => {
@@ -761,7 +763,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           }
           return h;
         });
-        return { ...g, heirs: updatedHeirs };
+        return { ...g, heirs: g.id === rtGroupId && (confirmBranch || updates.relationship !== undefined || updates.isDeceased !== undefined)
+          ? linkNamedBranches(updatedHeirs, g.deceasedRtName) : updatedHeirs };
       });
       return applyRtEntriesToRecord(prev, nextGroups);
     });
@@ -1089,6 +1092,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               field="name"
               value={heir.name}
               onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { name: value })}
+              onBlur={() => handleUpdateHeir(rtGroupId, heir.id, {}, true)}
               placeholder="e.g. କାହ୍ନୁ କାରୁଆ / Kanhu Karua"
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -1114,6 +1118,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               field="relative"
               value={heir.fatherOrHusbandName}
               onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { fatherOrHusbandName: value })}
+              onBlur={() => handleUpdateHeir(rtGroupId, heir.id, {}, true)}
               placeholder="Father or Husband name"
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -1161,6 +1166,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           </div>
         </div>
 
+        <HeirBranchReview member={heir} members={allRtHeirs}
+          rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''}
+          onChange={id => handleUpdateHeir(rtGroupId, heir.id, { parentHeirId: id })} />
         {heir.isDeceased && <HeirBranchActions name={heir.name} actions={{
           spouse: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'),
           son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),

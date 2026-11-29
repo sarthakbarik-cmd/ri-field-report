@@ -1,4 +1,5 @@
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions } from '../common/HeirEntryControls';
+import { linkNamedBranches } from '../../utils/heirLineage';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -617,10 +618,9 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Update an heir field
-  const handleUpdateHeir = (id: string, updates: Partial<FarmerHeirNode>) => {
-    setCaseData((prev) => ({
-      ...prev,
-      heirs: prev.heirs.map((h) => {
+  const handleUpdateHeir = (id: string, updates: Partial<FarmerHeirNode>, confirmBranch = false) => {
+    setCaseData((prev) => {
+      const editedHeirs = prev.heirs.map((h) => {
         if (h.id === id) {
           const updated = { ...h, ...updates };
           return updated;
@@ -630,15 +630,20 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           return { ...h, isApplicant: false };
         }
         return h;
-      }),
-      // Also update top-level applicantName if applicant changed
-      applicantName:
-        updates.isApplicant === true
-          ? (updates.name ?? prev.heirs.find((x) => x.id === id)?.name ?? prev.applicantName)
-          : updates.name && prev.heirs.find((x) => x.id === id)?.isApplicant
-          ? updates.name
-          : prev.applicantName,
-    }));
+      });
+      return {
+        ...prev,
+        heirs: confirmBranch || updates.relationship !== undefined || updates.isDeceased !== undefined
+          ? linkNamedBranches(editedHeirs, prev.recordedTenantName) : editedHeirs,
+        // Also update top-level applicantName if applicant changed
+        applicantName:
+          updates.isApplicant === true
+            ? (updates.name ?? prev.heirs.find((x) => x.id === id)?.name ?? prev.applicantName)
+            : updates.name && prev.heirs.find((x) => x.id === id)?.isApplicant
+            ? updates.name
+            : prev.applicantName,
+      };
+    });
   };
 
   // Recursively collect all descendant IDs of an heir
@@ -882,6 +887,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               field="name"
               value={node.name}
               onValueChange={(value) => handleUpdateHeir(node.id, { name: value })}
+              onBlur={() => handleUpdateHeir(node.id, {}, true)}
               placeholder={level === 1 ? 'ନାମ (Heir Name)' : level === 2 ? 'ନାତି/ବୋହୂଙ୍କ ନାମ' : 'ପଣନାତି / ପରବର୍ତ୍ତୀ ୱାରିଶ୍'}
               className="font-bold text-xs p-1.5 border border-slate-300 rounded flex-1 min-w-[120px]"
             />
@@ -893,6 +899,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               onValueChange={(value) => handleUpdateHeir(node.id, { relationship: value })}
               className="text-xs p-1.5 border border-slate-300 rounded bg-white"
             />
+
+            <HeirInput field="relative" value={node.fatherOrHusbandName ?? ''}
+              placeholder="Father / Husband (ପିତା / ସ୍ୱାମୀ)"
+              onValueChange={value => handleUpdateHeir(node.id, { fatherOrHusbandName: value })}
+              onBlur={() => handleUpdateHeir(node.id, {}, true)}
+              className="min-w-[130px] rounded border border-slate-300 p-1.5 text-xs" />
 
             {/* Living / Deceased Toggle */}
             <button
@@ -936,6 +948,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               </button>
             )}
 
+            <HeirBranchReview member={node} members={caseData.heirs} rootName={caseData.recordedTenantName}
+              onChange={id => handleUpdateHeir(node.id, { parentHeirId: id })} />
             {node.isDeceased && <HeirBranchActions name={node.name} actions={{
               spouse: () => handleAddSubHeir(node.id, node.name, level,
                 level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Great-Granddaughter-in-law'),
