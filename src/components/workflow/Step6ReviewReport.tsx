@@ -203,8 +203,8 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
         </div>
       </div>
 
-      <CaseDispatchPanel kind="offline-correction" caseId={caseData.id} targetId="khana2-official-report"
-        blocked={caseData.status !== 'Completed' ? 'Complete and archive the Offline Correction case before issuing.' : undefined}
+      <CaseDispatchPanel kind="offline-correction" caseId={caseData.id} targetId="khana2-official-report" language={language}
+        blocked={caseData.status !== 'Completed' ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ଅଫଲାଇନ୍ ସଂଶୋଧନ ମାମଲା ସମ୍ପୂର୍ଣ୍ଣ କରି ସଂରକ୍ଷଣ କରନ୍ତୁ।' : 'Complete and archive the Offline Correction case before issuing.') : undefined}
         draft={{ type: 'Annexure III', language: 'or', recipient: doc.tahasil ? `Tahasildar, ${doc.tahasil}` : 'Tahasildar',
           subject: `Annexure III · ${doc.mouza} · Khata ${doc.khataNumber}`, reference: '', deadline: '', body: '', enclosure: '' }} />
 

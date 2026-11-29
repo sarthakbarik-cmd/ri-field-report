@@ -3,7 +3,7 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -151,7 +151,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
     let row: DispatchEntry | undefined;
     try {
       row = await issueDispatch(uid, id, draft, office, profile.riName || (draft.language === 'or' ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector'),
-        paper.trim() ? Number(paper) : null, layout, image);
+        parseDispatchStart(paper), layout, image);
       setIssued(row);
       setYear(row.date.slice(0, 4));
       setNotice(`Letter ${row.number} issued. Saving PDF…`);
@@ -276,7 +276,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
         </button>
       </details>
       {uid ? <>
-        {(!entries.length || year !== currentYear) && <label>Last paper dispatch number for {currentYear}, or 0 for a new series<input className={fieldClass} type="number" min="0" step="1" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
+        {(!entries.length || year !== currentYear) && <label>Last paper dispatch number for {currentYear}, or 0 for a new series<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
         <p>Check the letter before issuing. The register assigns its official number and date.</p>
         {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
         <label>Signature<select className={fieldClass} disabled={busy || confirming} value={signatureLanguage}

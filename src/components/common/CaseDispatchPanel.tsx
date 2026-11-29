@@ -1,30 +1,64 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { downloadDispatchPdf, issueCaseDispatch, readCaseDispatch } from '../../services/dispatchRegister';
+import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch } from '../../services/dispatchRegister';
 import type { CaseDispatchKind, DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 import { readProfileSignature, signatureLanguages } from '../../services/profileSignatures';
 import type { SignatureLanguage } from '../../services/profileSignatures';
+import { toOdiaNumber } from '../../utils/successionCalculator';
 import { getRIProfile } from '../../utils/storage';
 
-export function CaseDispatchPanel({ kind, caseId, targetId, draft, blocked, beforeIssue }: {
+const odia = {
+  signIn: 'ଏହି ରିପୋର୍ଟରେ ସ୍ୱାକ୍ଷର କରି ଜାରି କରିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।',
+  title: 'ସ୍ୱାକ୍ଷର କରି ପ୍ରେରଣ ପଞ୍ଜିରେ ଜାରି କରନ୍ତୁ',
+  checking: 'ଜାରି ହୋଇଥିବା ରିପୋର୍ଟ ଖୋଜା ଚାଲିଛି…',
+  number: 'କାର୍ଯ୍ୟାଳୟ ପ୍ରେରଣ ସଂଖ୍ୟା',
+  reference: 'ଅନଲାଇନ୍ ପ୍ରମାଣପତ୍ର ଆବେଦନ ସନ୍ଦର୍ଭ ସଂଖ୍ୟା',
+  cancelled: 'ବାତିଲ',
+  download: 'ସଂରକ୍ଷିତ ସ୍ୱାକ୍ଷରିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ',
+  signature: 'ପ୍ରୋଫାଇଲରେ ସଂରକ୍ଷିତ ସ୍ୱାକ୍ଷର',
+  preview: 'ସ୍ୱାକ୍ଷର ଦେଖନ୍ତୁ',
+  paper: 'ନୂଆ ବାର୍ଷିକ କ୍ରମ ପାଇଁ କାଗଜ ପ୍ରେରଣ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା',
+  preparing: 'ସ୍ୱାକ୍ଷରିତ PDF ପ୍ରସ୍ତୁତ ହେଉଛି…',
+  confirm: 'ସ୍ୱାକ୍ଷର ନିଶ୍ଚିତ କରି ଜାରି କରନ୍ତୁ',
+};
+
+const english: Record<keyof typeof odia, string> = {
+  signIn: 'Sign in to sign and issue this report.',
+  title: 'Sign & issue to Dispatch Register',
+  checking: 'Checking for an issued report…',
+  number: 'Office Dispatch No.',
+  reference: 'Online Certificate Application Ref.',
+  cancelled: 'Cancelled',
+  download: 'Download archived signed PDF',
+  signature: 'Profile signature',
+  preview: 'Preview signature',
+  paper: 'Last paper register number for a new annual series',
+  preparing: 'Preparing signed PDF…',
+  confirm: 'Confirm signing and issue',
+};
+
+export function CaseDispatchPanel({ kind, caseId, targetId, draft, language, blocked, beforeIssue }: {
   kind: CaseDispatchKind;
   caseId: string;
   targetId: string;
   draft: LetterDraft;
+  language: SignatureLanguage;
   blocked?: string;
   beforeIssue?: () => Promise<void>;
 }) {
   const { user } = useAuth();
   const uid = user?.uid;
   return uid ? <div key={JSON.stringify([uid, kind, caseId])} className="print:hidden">
-    <SignedCaseDispatch {...{ uid, kind, caseId, targetId, draft, blocked, beforeIssue }} />
+    <SignedCaseDispatch {...{ uid, kind, caseId, targetId, draft, language, blocked, beforeIssue }} />
   </div>
-    : <p className="print:hidden text-sm">Sign in to sign and issue this report.</p>;
+    : <p className="print:hidden text-sm">{(language === 'or' ? odia : english).signIn}</p>;
 }
 
-function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, blocked, beforeIssue }: {
-  uid: string; kind: CaseDispatchKind; caseId: string; targetId: string; draft: LetterDraft; blocked?: string; beforeIssue?: () => Promise<void>;
+function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, blocked, beforeIssue }: {
+  uid: string; kind: CaseDispatchKind; caseId: string; targetId: string; draft: LetterDraft; language: SignatureLanguage; blocked?: string; beforeIssue?: () => Promise<void>;
 }) {
+  const odiaUi = language === 'or';
+  const labels = odiaUi ? odia : english;
   const [choice, setChoice] = useState<SignatureLanguage>(draft.language);
   const [image, setImage] = useState<string>();
   const [paper, setPaper] = useState('');
@@ -77,7 +111,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, blocked, befor
       const buildPdf = await prepareSignedCasePdf(target, image);
       await beforeIssue?.();
       const row = await issueCaseDispatch(uid, kind, caseId, draft, office,
-        profile.riName || 'Revenue Inspector', paper.trim() ? Number(paper) : null, buildPdf);
+        profile.riName || 'Revenue Inspector', parseDispatchStart(paper), buildPdf);
       setIssued(row);
       setImage(undefined);
     } catch (error) {
@@ -102,31 +136,31 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, blocked, befor
 
   const button = 'rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50';
   return <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-4 text-sm print:hidden">
-    <h3 className="font-semibold">Sign &amp; issue to Dispatch Register</h3>
-    {checking ? <p>Checking for an issued report…</p> : issued ? <>
-      <p>Office Dispatch No. <strong>{issued.number}</strong> · {issued.date}{issued.cancelledReason ? ' · Cancelled' : ''}</p>
-      {issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
-      <button type="button" className={button} disabled={busy} onClick={() => void download(issued)}>Download archived signed PDF</button>
+    <h3 className="font-semibold">{labels.title}</h3>
+    {checking ? <p>{labels.checking}</p> : issued ? <>
+      <p>{labels.number} <strong>{odiaUi ? toOdiaNumber(issued.number) : issued.number}</strong> · {odiaUi ? toOdiaNumber(issued.date) : issued.date}{issued.cancelledReason && ` · ${labels.cancelled}`}</p>
+      {issued.reference && <p>{labels.reference} {issued.reference}</p>}
+      <button type="button" className={button} disabled={busy} onClick={() => void download(issued)}>{labels.download}</button>
     </> : blocked ? <p>{blocked}</p> : <>
       <div className="flex flex-wrap items-end gap-3">
-        <label>Profile signature
+        <label>{labels.signature}
           <select className="ml-2 rounded border p-1" disabled={busy} value={choice} onChange={event => {
             setChoice(event.target.value as SignatureLanguage);
             setImage(undefined);
           }}>
-            <option value="or">Odia</option><option value="en">English</option>
+            <option value="or">{odiaUi ? 'ଓଡ଼ିଆ' : 'Odia'}</option><option value="en">{odiaUi ? 'ଇଂରାଜୀ' : 'English'}</option>
           </select>
         </label>
-        <button type="button" className={button} disabled={busy} onClick={() => void preview()}>Preview signature</button>
+        <button type="button" className={button} disabled={busy} onClick={() => void preview()}>{labels.preview}</button>
       </div>
       {image && <div className="space-y-2">
-        <img src={image} alt={`${signatureLanguages[choice]} signature preview`} className="max-h-24 max-w-full object-contain" />
-        <label className="block">Last paper register number for a new annual series
-          <input type="number" min="0" step="1" className="ml-2 w-24 rounded border p-1" value={paper}
-            placeholder="e.g. 0" disabled={busy} onChange={event => setPaper(event.target.value)} />
+        <img src={image} alt={labels.preview} className="max-h-24 max-w-full object-contain" />
+        <label className="block">{labels.paper}
+          <input type="text" inputMode="numeric" className="ml-2 w-24 rounded border p-1" value={paper}
+            placeholder={odiaUi ? '୦' : '0'} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>
         <button type="button" className={button} disabled={busy} onClick={() => void issue()}>
-          {busy ? 'Preparing signed PDF…' : 'Confirm signing and issue'}
+          {busy ? labels.preparing : labels.confirm}
         </button>
       </div>}
     </>}

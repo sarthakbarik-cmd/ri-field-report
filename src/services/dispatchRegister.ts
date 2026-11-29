@@ -26,6 +26,12 @@ export interface DispatchEntry extends LetterDraft {
   signedAt?: string;
 }
 
+export function parseDispatchStart(value: string): number | null {
+  const digits = value.trim().replace(/[୦-୯]/g, digit => String(digit.charCodeAt(0) - '୦'.charCodeAt(0)));
+  if (!digits) return null;
+  return /^[0-9]+$/.test(digits) ? Number(digits) : NaN;
+}
+
 export function dispatchDate() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(new Date());
 }

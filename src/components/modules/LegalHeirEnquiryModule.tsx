@@ -987,7 +987,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   </div>
 
                   <label className="block font-semibold text-slate-700">
-                    Online Certificate Application Ref. (optional)
+                    {language === 'or' ? 'ଅନଲାଇନ୍ ପ୍ରମାଣପତ୍ର ଆବେଦନ ସନ୍ଦର୍ଭ ସଂଖ୍ୟା (ଇଚ୍ଛାଧୀନ)' : 'Online Certificate Application Ref. (optional)'}
                     <input type="text" maxLength={120} value={caseData.onlineApplicationReference ?? ''}
                       onChange={event => setCaseData({ ...caseData, onlineApplicationReference: event.target.value })}
                       className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
@@ -1745,8 +1745,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
               </div>
 
-              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" beforeIssue={handleSaveCase}
-                blocked={!caseData.deceasedName?.trim() ? 'Enter the deceased person’s name before issuing.' : undefined}
+              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={handleSaveCase}
+                blocked={!caseData.deceasedName?.trim() ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଲେଖନ୍ତୁ।' : 'Enter the deceased person’s name before issuing.') : undefined}
                 draft={{ type: 'Legal Heir Enquiry', language: 'en',
                   recipient: caseData.tahasil ? `Tahasildar, ${caseData.tahasil}` : 'Tahasildar',
                   subject: `Legal Heir Enquiry · ${caseData.deceasedName}`,
