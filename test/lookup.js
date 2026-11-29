@@ -1,3 +1,4 @@
+import { setupKhataLookup } from './khata-lookup.js';
 import { resetRoR, selectRoR } from './verify-ror.js';
 import { onAuthStateChanged, signInWithPopup } from 'firebase/auth';
 import { getFunctions, httpsCallable } from 'firebase/functions';
@@ -5,13 +6,17 @@ import { app, auth, googleProvider } from '../src/lib/firebase';
 
 const signIn = document.querySelector('#signIn');
 const lookup = httpsCallable(getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 57000 });
-const form = document.querySelector('form');
+const form = document.querySelector('#plotLookup');
 const locations = Array.from(form.querySelectorAll('select'));
 const button = form.querySelector('button');
 const status = document.querySelector('#status');
 const particulars = document.querySelector('#particulars');
 const defaults = ['7', '3']; // Kendujhar, Champua
 let operation = 0;
+const khataLookup = setupKhataLookup(
+  () => locations.map(select => select.value),
+  () => auth.currentUser?.uid ?? (import.meta.env.DEV ? 'local-dev' : null),
+);
 
 async function read(action, parameters, signal) {
   if (import.meta.env.DEV) {
@@ -34,6 +39,7 @@ async function loadLocations(start, useDefaults = false) {
   particulars.hidden = true;
   resetRoR();
   button.disabled = true;
+  khataLookup.reset();
   locations.slice(start).forEach(select => {
     select.replaceChildren(new Option('Select…', ''));
     select.disabled = true;
@@ -96,11 +102,13 @@ form.addEventListener('submit', async event => {
 });
 
 if (import.meta.env.DEV) {
+  khataLookup.show(true);
   loadLocations(0, true);
 } else {
   onAuthStateChanged(auth, user => {
     signIn.hidden = Boolean(user);
     form.hidden = !user;
+    khataLookup.show(Boolean(user));
     activeRequest?.abort();
     operation++;
     resetRoR();

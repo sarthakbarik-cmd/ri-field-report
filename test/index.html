@@ -27,15 +27,17 @@
     button { margin-top: 1rem; cursor: pointer; }
     button:disabled { opacity: .55; }
     form { margin-bottom: 1rem; }
+    table { border-collapse: collapse; width: 100%; margin-top: .75rem; }
+    th, td { text-align: left; padding: .5rem; border-bottom: 1px solid #cbdad3; }
   </style>
 </head>
 <body>
   <main>
     <a href="/">← RI Field Report</a>
     <h1>BhuNaksha lookup test</h1>
-    <p>Verified sample for Panasadiha, Anandapur tahasil, Kendujhar. Open the live response to compare it with the sample below.</p>
+    <p>Choose a location to look up one plot or all plots listed under a Bhulekh khata.</p>
     <button id="signIn" hidden>Sign in with Google</button>
-    <form>
+    <form id="plotLookup">
       <section aria-labelledby="lookup">
         <h2 id="lookup">G Form land particulars</h2>
         <div class="fields" id="locations">
@@ -43,8 +45,9 @@
           <label>Tahasil<select required></select></label>
           <label>RI circle<select required></select></label>
           <label>Village / Mouza<select required></select></label>
-          <label>Plot number<input id="plot" required maxlength="24" placeholder="e.g. 494"></label>
+
         </div>
+        <label>Plot number<input id="plot" required maxlength="24" placeholder="e.g. 494"></label>
         <button class="primary" disabled>Fetch particulars</button>
         <p id="status" role="status">Loading official locations…</p>
         <div id="particulars" hidden>
@@ -85,6 +88,23 @@
         </div>
       </section>
     </form>
+    <section id="khataLookup" aria-labelledby="khataTitle" hidden>
+      <h2 id="khataTitle">Bhulekh lookup by Khata</h2>
+      <p>Uses the location selected above.</p>
+      <form id="khataSearch">
+        <label>Khata number<input id="searchKhata" required maxlength="24" placeholder="e.g. 160"></label>
+        <button class="primary">Find plots</button>
+        <button type="button" id="refreshKhata" hidden>Refresh RoR</button>
+      </form>
+      <p id="khataStatus" role="status"></p>
+      <a id="khataSource" target="_blank" rel="noopener" hidden>Open official Bhulekh RoR</a>
+      <div style="overflow-x:auto">
+        <table id="khataResults" hidden>
+          <thead><tr><th scope="col">Plot number</th><th scope="col">Kisam</th><th scope="col">Recorded area (acres)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
   </main>
   <script type="module" src="./lookup.js"></script>
 </body>
