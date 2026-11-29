@@ -27,6 +27,7 @@ interface HeaderProps {
   onGoToDashboard: () => void;
   onOpenAILog?: () => void;
   onOpenRIProfile: () => void;
+  onOpenVault: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -41,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   onGoToDashboard,
   onOpenAILog,
   onOpenRIProfile,
+  onOpenVault,
 }) => {
   const { user, login, logout, isCloudSynced } = useAuth();
   const [showModuleMenu, setShowModuleMenu] = useState(false);
@@ -87,6 +89,10 @@ export const Header: React.FC<HeaderProps> = ({
                   {language === 'or' ? module.odia : module.title}
                 </button>
               ))}
+              {user && <button type="button" className="block w-full rounded-lg px-3 py-2 text-left hover:bg-blue-50"
+                onClick={() => { setShowModuleMenu(false); onOpenVault(); }}>
+                {language === 'or' ? 'ଆର୍‌ଟି ବଂଶାବଳୀ ଭଣ୍ଡାର' : 'RT Genealogy Vault'}
+              </button>}
             </div>
           )}
         </div>

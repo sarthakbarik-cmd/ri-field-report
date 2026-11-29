@@ -1,3 +1,4 @@
+import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
 import { DispatchModule } from './components/modules/DispatchModule';
 import React, { useState, useEffect } from 'react';
@@ -39,6 +40,7 @@ export default function App() {
   const [language, setLanguage] = useState<'en' | 'or'>('en');
   const [showAILogModal, setShowAILogModal] = useState(false);
   const [showRIProfileModal, setShowRIProfileModal] = useState(false);
+  const [showVault, setShowVault] = useState(false);
   const [guestProfile, setGuestProfile] = useState<RIProfile>(() => getRIProfile(null));
   const riProfile = user ? getRIProfile(user.uid) : guestProfile;
   const [workflowInitialStep, setWorkflowInitialStep] = useState(1);
@@ -151,6 +153,8 @@ export default function App() {
     refreshCases();
   };
 
+  useEffect(() => { setShowVault(false); }, [user?.uid]);
+
   const handleSelectModule = (mod: ModuleType) => {
     if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || ['#dispatch', '#g-form'].includes(window.location.hash)) {
       const url = new URL(window.location.href);
@@ -177,6 +181,7 @@ export default function App() {
         onGoToDashboard={() => handleSelectModule('HOME')}
         onOpenAILog={activeCase ? () => setShowAILogModal(true) : undefined}
         onOpenRIProfile={() => setShowRIProfileModal(true)}
+        onOpenVault={() => setShowVault(true)}
       />
 
       {/* Main View Router */}
@@ -202,6 +207,7 @@ export default function App() {
             onSelectModule={handleSelectModule}
             onOpenRIProfile={() => setShowRIProfileModal(true)}
             language={language}
+            onOpenVault={() => setShowVault(true)}
           />
         )}
 
@@ -343,6 +349,10 @@ export default function App() {
           onClose={() => setShowAILogModal(false)}
           caseData={activeCase}
         />
+      )}
+
+      {showVault && user && !loading && (
+        <RtGenealogyVaultModal isOpen onClose={() => setShowVault(false)} />
       )}
 
       {/* RI Profile Settings Modal */}
