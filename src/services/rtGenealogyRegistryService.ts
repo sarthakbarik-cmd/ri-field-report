@@ -121,6 +121,44 @@ function setLocalVault(uid: string | null, vault: Record<string, SavedRtGenealog
 /**
  * Save or update an RT's genealogy profile into local storage and Cloud Firestore
  */
+type FamilyDraft = Omit<SavedRtGenealogy, 'id' | 'matchKey' | 'createdAt' | 'updatedAt' | 'totalHeirsCount' | 'livingHeirsCount'> & { id?: string };
+
+function familyId(entry: FamilyDraft) {
+  return entry.id || (entry.sourceCaseId
+    ? `case_${encodeURIComponent(JSON.stringify([entry.sourceModule, entry.sourceCaseId, entry.sourceTenantId ?? 'primary']))}`
+    : crypto.randomUUID());
+}
+
+export async function recoverSavedFamily(uid: string, entry: FamilyDraft): Promise<boolean> {
+  if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+  const id = familyId(entry);
+  const vault = getLocalVault(uid);
+  if (vault[id]) return false;
+  const now = new Date().toISOString();
+  const record: SavedRtGenealogy = {
+    ...entry,
+    id,
+    matchKey: generateRtMatchKey(entry.rtName, entry.rtFatherOrHusbandName),
+    totalHeirsCount: entry.heirs.length,
+    livingHeirsCount: entry.heirs.filter(heir => !heir.isDeceased).length,
+    createdAt: now,
+    updatedAt: now,
+  };
+  const ref = doc(vaultCollection(uid), id);
+  const result = await runTransaction(db, async transaction => {
+    if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+    const existing = await transaction.get(ref);
+    if (existing.exists()) return { created: false, family: existing.data() as SavedRtGenealogy };
+    transaction.set(ref, JSON.parse(JSON.stringify(record)));
+    return { created: true, family: record };
+  });
+  if (currentUid() === uid) {
+    const current = getLocalVault(uid);
+    if (!current[id]) setLocalVault(uid, { ...current, [id]: result.family });
+  }
+  return result.created;
+}
+
 export async function saveRtGenealogy(
   entry: Omit<SavedRtGenealogy, 'id' | 'matchKey' | 'createdAt' | 'updatedAt' | 'totalHeirsCount' | 'livingHeirsCount'> & {
     id?: string;
@@ -129,9 +167,7 @@ export async function saveRtGenealogy(
   const matchKey = generateRtMatchKey(entry.rtName, entry.rtFatherOrHusbandName);
   const uid = currentUid();
   const vault = getLocalVault(uid);
-  const id = entry.id || (entry.sourceCaseId
-    ? `case_${encodeURIComponent(JSON.stringify([entry.sourceModule, entry.sourceCaseId, entry.sourceTenantId ?? 'primary']))}`
-    : crypto.randomUUID());
+  const id = familyId(entry);
   const now = new Date().toISOString();
 
   const totalHeirsCount = entry.heirs.length;
