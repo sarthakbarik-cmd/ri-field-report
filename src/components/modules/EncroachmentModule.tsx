@@ -1,3 +1,5 @@
+import { normalizeNumber } from '../../utils/bhulekhRor.js';
+import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -138,13 +140,13 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
   function field({ field, label, options, kind, optional }: FieldProps) {
     const props = {
       className: input, value: field === 'occupiedAssessment' ? assessment : form[field], required: !optional,
-      onChange: (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: event.target.value })),
+      onChange: (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: kind === 'number' ? normalizeNumber(event.target.value) : event.target.value })),
     };
     return <label key={field}>{label}
       {options ? <select {...props}><option value="">Select</option>{options.map(option => <option key={option}>{field === 'occupation' ? occupationOdia[option] : option}</option>)}</select>
         : kind === 'textarea' ? <textarea {...props} rows={2} />
-        : <input {...props} readOnly={field === 'occupiedAssessment'} type={kind ?? 'text'} min={kind === 'number' ? '0' : undefined}
-          max={kind === 'date' ? today : undefined} step={kind === 'number' ? 'any' : undefined} />}
+        : <input {...props} readOnly={field === 'occupiedAssessment'} type={kind === 'number' ? 'text' : kind ?? 'text'} inputMode={kind === 'number' ? 'decimal' : undefined}
+          pattern={kind === 'number' ? '([0-9]+([.][0-9]*)?|[.][0-9]+)' : undefined} max={kind === 'date' ? today : undefined} />}
     </label>;
   }
 
@@ -202,7 +204,16 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
-          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}`}><GFormPlotLookup uid={uid} onPending={setLookingUpPlot} onMatch={land => {
+          {group.name === 'Plot details' && uid && profile.jurisdiction &&
+            <div key={`khata:${uid}:${id}`} className="mb-3">
+              <BhulekhKhataLookup uid={uid} profile={profile} onPlot={land => setForm(previous => ({
+                ...previous, district: profile.district ?? '', tahasil: profile.tahasil ?? '', circle: profile.riCircle,
+                village: land.village, khata: land.khata, plot: land.plot, kisam: land.kisam, fullArea: land.area,
+                occupiedArea: previous.village === land.village && previous.khata === land.khata &&
+                  previous.plot === land.plot ? previous.occupiedArea : '',
+              }))} />
+            </div>}
+          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}`}><GFormPlotLookup uid={uid} profile={profile} onPending={setLookingUpPlot} onMatch={land => {
             setForm(previous => ({
               ...previous,
               ...land,

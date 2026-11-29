@@ -1,3 +1,4 @@
+import { RIJurisdictionPicker, type RIJurisdictionSelection } from './RIJurisdictionPicker';
 import React, { useState } from 'react';
 import { Shield, Save, X, User, MapPin, FileText, CheckCircle2, Building, Phone, Briefcase, Hash } from 'lucide-react';
 import { RIProfile } from '../types';
@@ -31,6 +32,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [selection, setSelection] = useState<RIJurisdictionSelection>();
   const browserProfile = user && !currentProfile.riCircle ? getRIProfile(null) : null;
 
   const fillFromBrowser = () => {
@@ -60,15 +62,17 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
+    if (user && !selection) { setSaveError('Select and verify your district, tahasil and RI circle.'); return; }
     setSaving(true);
     setSaveError('');
     const updated: RIProfile = {
       riName: riName.trim(),
       designation: designation.trim(),
-      riCircle: riCircle.trim(),
-      tahasil: tahasil.trim() || 'Champua',
-      district: district.trim() || 'Kendujhar',
-      officeName: officeName.trim() || (riCircle ? `Office of the Revenue Inspector, ${riCircle}` : ''),
+      jurisdiction: selection?.jurisdiction,
+      riCircle: selection?.circle ?? riCircle.trim(),
+      tahasil: selection?.tahasil ?? (tahasil.trim() || 'Champua'),
+      district: selection?.district ?? (district.trim() || 'Kendujhar'),
+      officeName: officeName.trim() || ((selection?.circle || riCircle) ? `Office of the Revenue Inspector, ${selection?.circle || riCircle}` : ''),
       letterNoPrefix: letterNoPrefix.trim(),
       phone: phone.trim(),
     };
@@ -77,6 +81,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
       if (user) {
         await updateProfile({
           name: updated.riName,
+          jurisdiction: updated.jurisdiction,
           riCircle: updated.riCircle,
           tahasil: updated.tahasil,
           district: updated.district,
@@ -179,8 +184,8 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
               </div>
             </div>
 
-            {/* RI Circle & Tahasil */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {user && <RIJurisdictionPicker initial={currentProfile.jurisdiction} onSelect={setSelection} />}
+            {!user && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-emerald-600" />
@@ -212,9 +217,10 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
               </div>
             </div>
 
+            }
             {/* District & Office Ref Letter Prefix */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
+              {!user && <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-amber-600" />
                   <span>District (ଜିଲ୍ଲା) *</span>
@@ -227,7 +233,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
                   placeholder="e.g. Keonjhar / କେନ୍ଦୁଝର"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white"
                 />
-              </div>
+              </div>}
 
               <div className="space-y-1.5">
                 <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
@@ -246,7 +252,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
 
             {/* Automated Dispatch Numbering Preview Badge */}
             {(() => {
-              const circleCode = deriveCircleTag(riCircle, letterNoPrefix);
+              const circleCode = deriveCircleTag(selection?.circle ?? riCircle, letterNoPrefix);
               return (
                 <div className="p-3 bg-slate-900 text-white rounded-xl text-xs space-y-2 shadow-inner border border-slate-800">
                   <div className="flex items-center justify-between border-b border-slate-700 pb-1.5">

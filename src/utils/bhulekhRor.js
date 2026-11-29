@@ -6,7 +6,9 @@ const ttl = 30 * 24 * 60 * 60 * 1000;
 export function parseRoR(html) {
   const template = document.createElement('template');
   template.innerHTML = html;
-  return parseRoRDocument(template.content);
+  const record = parseRoRDocument(template.content);
+  const recordedTenantsText = template.content.querySelector('#gvfront [id$="_lblName"]')?.textContent.trim() ?? '';
+  return { ...record, recordedTenantsText };
 }
 
 export function parsePastedRoR(khataInput, text) {
@@ -36,7 +38,8 @@ export function readCachedRoR(key) {
 
 export function cacheRoR(key, record) {
   try {
-    localStorage.setItem(key, JSON.stringify(record));
+    const { recordedTenantsText: _privateText, ...plotRecord } = record;
+    localStorage.setItem(key, JSON.stringify(plotRecord));
   } catch {
     // Still show the verification result if storage is full or unavailable.
   }

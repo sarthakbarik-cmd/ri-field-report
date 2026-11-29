@@ -1,3 +1,4 @@
+import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
@@ -1653,6 +1654,20 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </p>
               </div>
 
+              {user && <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onKhata={land => {
+                const profile = getRIProfile(user.uid);
+                setRecord(previous => ({
+                  ...previous,
+                  district: profile.district ?? previous.district,
+                  tahasil: profile.tahasil ?? previous.tahasil,
+                  riCircle: profile.riCircle,
+                  mouza: land.village,
+                  khataNo: land.khata,
+                  recordedTenantsText: land.recordedTenantsText,
+                  areaAcres: land.area,
+                  areaHectares: land.area ? (Number(land.area) * 0.404686).toFixed(4) : '',
+                }));
+              }} /></div>}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">

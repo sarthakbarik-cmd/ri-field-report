@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import type { RIProfile } from '../../types';
 import { app } from '../../lib/firebase';
 import { compareRoR } from '../../../functions/ror-fields.js';
 import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, readCachedRoR, rorCacheKey } from '../../utils/bhulekhRor.js';
@@ -14,9 +15,18 @@ const lookup = httpsCallable<{ action: string; levels: string; plot?: string; ve
   getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 57000 },
 );
 
-export function GFormPlotLookup({ uid, onMatch, onPending }: { uid: string; onMatch: (plot: VerifiedPlot) => void; onPending: (pending: boolean) => void }) {
-  const [options, setOptions] = useState<Option[][]>([]);
-  const [selected, setSelected] = useState<Option[]>([]);
+export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: string; profile: RIProfile; onMatch: (plot: VerifiedPlot) => void; onPending: (pending: boolean) => void }) {
+  const jurisdiction = profile.jurisdiction;
+  function fixedLocation(): Option[] {
+    if (!jurisdiction) return [];
+    return [
+      { code: jurisdiction.districtCode, name: profile.district ?? '' },
+      { code: jurisdiction.tahasilCode, name: profile.tahasil ?? '' },
+      { code: jurisdiction.circleCode, name: profile.riCircle },
+    ];
+  }
+  const [options, setOptions] = useState<Option[][]>(() => jurisdiction ? [...fixedLocation().map(option => [option]), jurisdiction.villages] : []);
+  const [selected, setSelected] = useState<Option[]>(fixedLocation);
   const [plot, setPlot] = useState('');
   const [source, setSource] = useState('');
   const [status, setStatus] = useState('');
@@ -53,7 +63,7 @@ export function GFormPlotLookup({ uid, onMatch, onPending }: { uid: string; onMa
   }
 
   useEffect(() => {
-    void loadLocations([]);
+    if (!jurisdiction) void loadLocations([]);
     return () => { request.current?.abort(); onPending(false); };
   }, [uid]);
 
@@ -118,9 +128,10 @@ export function GFormPlotLookup({ uid, onMatch, onPending }: { uid: string; onMa
 
   return <fieldset className="mb-4 space-y-3 rounded-lg border border-indigo-100 bg-indigo-50 p-3">
     <legend className="px-1 font-semibold">Fetch verified land particulars</legend>
+    {jurisdiction && <p className="text-sm">Location follows your RI profile. {jurisdiction.villages.length} verified villages.</p>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {fields.map((label, index) => <label key={label}>{label}
-        <select className={input} value={selected[index]?.code ?? ''} disabled={loading || !options[index]?.length}
+        <select className={input} value={selected[index]?.code ?? ''} disabled={loading || !options[index]?.length || Boolean(jurisdiction && index < 3)}
           onChange={event => choose(index, event.target.value)}>
           <option value="">Select</option>
           {options[index]?.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}

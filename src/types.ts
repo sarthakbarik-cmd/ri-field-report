@@ -13,7 +13,16 @@ export type ModuleType =
   | 'DISPATCH'
   | 'ENCROACHMENT';
 
+export interface RIJurisdiction {
+  districtCode: string;
+  tahasilCode: string;
+  circleCode: string;
+  villages: { code: string; name: string }[];
+  verifiedAt: number;
+}
+
 export interface UserProfile {
+  jurisdiction?: RIJurisdiction;
   uid: string;
   name: string;
   email: string;
@@ -245,6 +254,7 @@ export interface Witness {
 }
 
 export interface RIProfile {
+  jurisdiction?: RIJurisdiction;
   riName: string;
   riCircle: string;
   tahasil?: string;
