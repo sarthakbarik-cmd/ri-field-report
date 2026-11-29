@@ -1,6 +1,12 @@
 import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, parseRoR, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
 
-export function setupKhataLookup(getCodes, getUid) {
+// Codes checked against the dropdown values on Bhulekh RoRView.aspx.
+const pilotTahasil = [
+  ['1', 'ଆନନ୍ଦପୁର', [['102', 'ଆନନ୍ଦପୁର'], ['22', 'ପଣସଗଡ଼ିଆ'], ['1', 'ପଣସଡ଼ିହା']]],
+  ['3', 'ଚମ୍ପୁଆ', [['1', 'ଅଢଙ୍ଗାପାଟ'], ['18', 'ଚିମିଳା']]],
+];
+
+export function setupKhataLookup(getMapCodes, getUid) {
   const section = document.querySelector('#khataLookup');
   const form = section.querySelector('form');
   const input = form.querySelector('input');
@@ -11,6 +17,11 @@ export function setupKhataLookup(getCodes, getUid) {
   const table = section.querySelector('table');
   const body = table.querySelector('tbody');
   const importFile = section.querySelector('#importKhataHtml');
+  const district = section.querySelector('#bhulekhDistrict');
+  const tahasil = section.querySelector('#bhulekhTahasil');
+  const village = section.querySelector('#bhulekhVillage');
+  const useMap = section.querySelector('#useMapLocation');
+  const selectors = section.querySelector('#bhulekhLocations');
   let request;
 
   function reset() {
@@ -23,11 +34,11 @@ export function setupKhataLookup(getCodes, getUid) {
 
   async function search(force) {
     reset();
-    const codes = getCodes();
+    const codes = useMap.checked ? getMapCodes() : [district.value, tahasil.value, '', village.value];
     const uid = getUid();
     const khata = normalizeNumber(input.value);
-    if (!uid || codes.length !== 4 || codes.some(code => !code)) {
-      status.textContent = 'Choose the district, tahasil, RI circle and village above.';
+    if (!uid || codes.length !== 4 || !codes[0] || !codes[1] || !codes[3] || (useMap.checked && !codes[2])) {
+      status.textContent = useMap.checked ? 'Choose the BhuNaksha location above.' : 'Choose the Bhulekh district, tahasil, and village.';
       return;
     }
     if (!/^\d+(?:\/\d+)*$/.test(khata) || khata.length > 24) {
@@ -89,11 +100,32 @@ export function setupKhataLookup(getCodes, getUid) {
     }
   });
 
+  function fillOptions(select, placeholder, entries) {
+    select.replaceChildren(new Option(placeholder, ''), ...entries.map(([code, label]) => new Option(label, code)));
+    select.disabled = entries.length === 0;
+  }
+
+  district.addEventListener('change', () => {
+    fillOptions(tahasil, 'Select tahasil', district.value ? pilotTahasil : []);
+    fillOptions(village, 'Select village', []);
+    reset();
+  });
+  tahasil.addEventListener('change', () => {
+    const match = pilotTahasil.find(([code]) => code === tahasil.value);
+    fillOptions(village, 'Select village', match?.[2] ?? []);
+    reset();
+  });
+  village.addEventListener('change', reset);
+  useMap.addEventListener('change', () => {
+    selectors.hidden = useMap.checked;
+    reset();
+  });
+
   form.addEventListener('submit', event => {
     event.preventDefault();
     void search(false);
   });
   input.addEventListener('input', reset);
   refresh.addEventListener('click', () => void search(true));
-  return { reset, show(visible) { reset(); input.value = ''; section.hidden = !visible; } };
+  return { mapLocationChanged() { if (useMap.checked) reset(); }, show(visible) { reset(); input.value = ''; section.hidden = !visible; } };
 }

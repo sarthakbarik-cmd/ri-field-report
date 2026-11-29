@@ -39,7 +39,7 @@ async function loadLocations(start, useDefaults = false) {
   particulars.hidden = true;
   resetRoR();
   button.disabled = true;
-  khataLookup.reset();
+  khataLookup.mapLocationChanged();
   locations.slice(start).forEach(select => {
     select.replaceChildren(new Option('Select…', ''));
     select.disabled = true;
