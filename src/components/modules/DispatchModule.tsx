@@ -205,7 +205,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
       {source && <details><summary>Read extracted memo text</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label>Type<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
-          {letterTypes.map(type => <option key={type}>{type}</option>)}
+          {letterTypes.filter(type => type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type}>{type}</option>)}
         </select></label>
         <label>Language<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
           <option value="en">English</option><option value="or">Odia</option>
@@ -314,6 +314,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
     </form>
     {issued && <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm">
       <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
+      {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <button type="button" className={buttonClass} disabled={busy} onClick={() => void openPdf(issued)}>
         {issued.pdfParts ? 'Download archived PDF' : issued.pdfParts === 0 ? 'Retry PDF archive' : 'Generate PDF from register'}

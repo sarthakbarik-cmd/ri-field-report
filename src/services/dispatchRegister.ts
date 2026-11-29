@@ -1,8 +1,8 @@
-import type { DocumentReference } from 'firebase/firestore';
+import type { DocumentReference, Transaction } from 'firebase/firestore';
 import { Bytes, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 
-export const letterTypes = ['Birth enquiry', 'Death enquiry', 'Genealogy', 'Land schedule', 'Grievance', 'Other'] as const;
+export const letterTypes = ['Birth enquiry', 'Death enquiry', 'Genealogy', 'Land schedule', 'Grievance', 'Annexure III', 'Legal Heir Enquiry', 'Other'] as const;
 export interface LetterDraft {
   type: typeof letterTypes[number];
   language: 'en' | 'or';
@@ -64,6 +64,54 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
   });
 }
 
+export type CaseDispatchKind = 'offline-correction' | 'legal-heir';
+
+function caseDispatchRef(uid: string, kind: CaseDispatchKind, caseId: string) {
+  return doc(db, 'users', uid, 'caseDispatch', `${kind}:${encodeURIComponent(caseId)}`);
+}
+
+export async function readCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: string) {
+  const ref = caseDispatchRef(uid, kind, caseId);
+  const index = await getDoc(ref);
+  if (!index.exists()) return undefined;
+  const snapshot = await getDoc(doc(register(uid, index.get('year')), 'entries', ref.id));
+  if (!snapshot.exists()) throw new Error('The issued report is unavailable in the Dispatch Register.');
+  return snapshot.data() as DispatchEntry;
+}
+
+export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: string, draft: LetterDraft,
+  office: string, officer: string, lastPaperNumber: number | null,
+  buildPdf: (number: number, date: string) => Uint8Array) {
+  const date = dispatchDate();
+  const year = date.slice(0, 4);
+  const counterRef = register(uid, year);
+  const index = caseDispatchRef(uid, kind, caseId);
+  const ref = doc(counterRef, 'entries', index.id);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const previous = await transaction.get(index);
+    if (previous.exists()) {
+      const existing = await transaction.get(doc(register(uid, previous.get('year')), 'entries', index.id));
+      if (!existing.exists()) throw new Error('The issued report is unavailable in the Dispatch Register.');
+      return existing.data() as DispatchEntry;
+    }
+    const counter = await transaction.get(counterRef);
+    const lastNumber = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
+    if (!Number.isSafeInteger(lastNumber) || lastNumber < 0 || lastNumber >= Number.MAX_SAFE_INTEGER) {
+      throw new Error('Enter the last number in the paper register, or 0 for a new series.');
+    }
+    const number = lastNumber + 1;
+    const pdf = buildPdf(number, date);
+    const pdfParts = writePdfParts(transaction, ref, pdf);
+    const row: DispatchEntry = { ...draft, id: index.id, number, date, office, officer, pdfParts,
+      signedBy: uid, signedAt: new Date().toISOString() };
+    transaction.set(counterRef, { lastNumber: number });
+    transaction.set(ref, row);
+    transaction.set(index, { year });
+    return row;
+  });
+}
+
 export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string) {
   const ref = doc(register(uid, entry.date.slice(0, 4)), 'entries', entry.id);
   return runTransaction(db, async transaction => {
@@ -101,14 +149,20 @@ export async function saveArchivedPdf(ref: DocumentReference, pdf: Uint8Array) {
     if (!snapshot.exists()) throw new Error('The dispatch entry is unavailable.');
     const existing = snapshot.get('pdfParts');
     if (existing > 0) return existing as number;
-    const count = Math.ceil(pdf.length / partSize);
-    for (let index = 0; index < count; index++) {
-      const bytes = Bytes.fromUint8Array(pdf.subarray(index * partSize, (index + 1) * partSize));
-      transaction.set(doc(ref, 'files', `pdf-${index}`), { bytes });
-    }
+    const count = writePdfParts(transaction, ref, pdf);
     transaction.update(ref, { pdfParts: count, pdfSavedAt: serverTimestamp() });
     return count;
   });
+}
+
+function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array) {
+  if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The generated PDF exceeds the 6 MB archive limit.');
+  const count = Math.ceil(pdf.length / partSize);
+  for (let index = 0; index < count; index++) {
+    const bytes = Bytes.fromUint8Array(pdf.subarray(index * partSize, (index + 1) * partSize));
+    transaction.set(doc(ref, 'files', `pdf-${index}`), { bytes });
+  }
+  return count;
 }
 
 export function downloadDispatchPdf(uid: string, entry: DispatchEntry) {

@@ -42,4 +42,6 @@ and Column 2, account-scoped Vault storage, and PPAS case import are implemented
 Unified workspace navigation and a linked Camp-to-Offline handoff are live. New handoffs carry the original Camp case and tenant IDs so both workflows reuse one Vault entry. Older entries without explicit source links are preserved for review.
 Completed Khana-2, Column 2, PPAS, and Legal Heir case flows now populate
 missing Vault entries automatically. Existing entries are preserved. The first shared heir-editor increment aligns direct-heir and deceased-branch controls across the four existing editors. Khana-2 and Legal Heir use cycle-safe branch selection. Shared inputs now handle names across all four editors, with Odia digit support for the existing heir mobile and age fields. All four editors share a bilingual relationship selector and preserve each workflow’s existing saved values. The document-mode audit,
-remaining signature integrations, and full Odia/offline support are pending.
+and full Odia/offline support are pending.
+
+Completed Offline Correction dossiers and Legal Heir Enquiry reports use profile signatures and the single annual Dispatch Register series. Case issuance archives the PDF and number together. Legal Heir’s online application reference is optional.

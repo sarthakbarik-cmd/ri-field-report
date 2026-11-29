@@ -492,6 +492,7 @@ export interface LegalHeirWitness {
 }
 
 export interface LegalHeirEnquiryCase {
+  onlineApplicationReference?: string;
   id: string;
   userId?: string;
   caseNo: string; // Misc Case / Application No. (e.g. 1233/2025)

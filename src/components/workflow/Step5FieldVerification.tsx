@@ -44,14 +44,11 @@ export const Step5FieldVerification: React.FC<Step5FieldVerificationProps> = ({
   // Auto-populate RI details from profile if currently blank
   useEffect(() => {
     const profile = getRIProfile();
-    if (!ver.riName || !ver.riCircle || !ver.letterNo) {
+    if (!ver.riName || !ver.riCircle) {
       onUpdateVerification({
         ...ver,
         riName: ver.riName || profile.riName || '',
         riCircle: ver.riCircle || profile.riCircle || '',
-        letterNo:
-          ver.letterNo ||
-          (profile.letterNoPrefix ? `${profile.letterNoPrefix}/${Math.floor(100 + Math.random() * 900)}` : ''),
       });
     }
   }, []);
@@ -62,9 +59,6 @@ export const Step5FieldVerification: React.FC<Step5FieldVerificationProps> = ({
       ...ver,
       riName: profile.riName || ver.riName || '',
       riCircle: profile.riCircle || ver.riCircle || '',
-      letterNo: profile.letterNoPrefix
-        ? `${profile.letterNoPrefix}/${Math.floor(100 + Math.random() * 900)}`
-        : ver.letterNo || '',
     });
   };
 
@@ -237,17 +231,6 @@ export const Step5FieldVerification: React.FC<Step5FieldVerificationProps> = ({
               value={ver.riCircle || ''}
               onChange={(e) => handleFieldChange('riCircle', e.target.value)}
               placeholder="e.g. Champua RI Circle"
-              className="w-full bg-slate-900 text-white font-bold text-sm px-2.5 py-1.5 rounded border border-slate-700 focus:outline-none focus:border-blue-500"
-            />
-          </div>
-
-          <div className="bg-slate-800/80 p-3.5 rounded-lg border border-slate-700 space-y-1">
-            <span className="text-slate-400 font-medium">Ref Letter No (ପତ୍ର ସଂ.)</span>
-            <input
-              type="text"
-              value={ver.letterNo || ''}
-              onChange={(e) => handleFieldChange('letterNo', e.target.value)}
-              placeholder="e.g. 124/RI"
               className="w-full bg-slate-900 text-white font-bold text-sm px-2.5 py-1.5 rounded border border-slate-700 focus:outline-none focus:border-blue-500"
             />
           </div>

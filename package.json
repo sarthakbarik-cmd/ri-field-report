@@ -23,6 +23,7 @@
     "fflate": "^0.8.2",
     "firebase": "^12.17.1",
     "html2canvas": "^1.4.1",
+    "html2canvas-pro": "2.6.5",
     "jspdf": "^4.2.1",
     "lucide-react": "^0.546.0",
     "marked": "^17.0.6",

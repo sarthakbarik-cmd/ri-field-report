@@ -1,3 +1,4 @@
+import { CaseDispatchPanel } from '../common/CaseDispatchPanel';
 import React, { useRef, useState } from 'react';
 import {
   FileText,
@@ -201,6 +202,11 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
           </button>
         </div>
       </div>
+
+      <CaseDispatchPanel kind="offline-correction" caseId={caseData.id} targetId="khana2-official-report"
+        blocked={caseData.status !== 'Completed' ? 'Complete and archive the Offline Correction case before issuing.' : undefined}
+        draft={{ type: 'Annexure III', language: 'or', recipient: doc.tahasil ? `Tahasildar, ${doc.tahasil}` : 'Tahasildar',
+          subject: `Annexure III · ${doc.mouza} · Khata ${doc.khataNumber}`, reference: '', deadline: '', body: '', enclosure: '' }} />
 
       {/* Verification Checklist Summary (Interactive Preview Only) */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 print:hidden">

@@ -4,7 +4,6 @@ import { CaseData } from '../types';
 import { OfflineAnnexureIII } from './workflow/OfflineAnnexureIII';
 import { FamilyTreeChart } from './workflow/FamilyTreeChart';
 import { getRIProfile } from '../utils/storage';
-import { deriveCircleTag } from '../utils/dispatchNumberService';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
@@ -18,10 +17,8 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
   const ver = caseData.verification;
   const riProfile = getRIProfile();
 
-  const circleTag = deriveCircleTag(ver.riCircle || riProfile.riCircle, riProfile.letterNoPrefix);
   const effectiveRIName = ver.riName || riProfile.riName || 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ (RI)';
   const effectiveRICircle = ver.riCircle || riProfile.riCircle || '_______________';
-  const effectiveLetterNo = ver.letterNo || `${circleTag}/COL/01`;
 
   const selectedRTIds = caseData.selectedRTIds || [];
   const selectedRTs = caseData.recordedTenants.filter((rt) => selectedRTIds.includes(rt.id));
@@ -191,7 +188,7 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
                 ରାଜସ୍ୱ ନିରୀକ୍ଷକ ଙ୍କ କାର୍ଯ୍ୟାଳୟ, {effectiveRICircle}
               </h1>
               <div className="flex items-center justify-between text-xs font-sans font-semibold text-slate-800 pt-0.5">
-                <span>ପତ୍ର ସଂ.- {effectiveLetterNo} / ତା - {ver.date || new Date().toLocaleDateString('en-GB')}</span>
+                <span data-draft-dispatch>ପତ୍ର ସଂ. — ଜାରି ସମୟରେ ଦିଆଯିବ</span>
                 <span>ତହସିଲ: {doc.tahasil || '_______________'}</span>
               </div>
             </div>

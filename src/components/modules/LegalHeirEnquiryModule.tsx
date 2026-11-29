@@ -45,7 +45,7 @@ import {
   createNewEmptyLegalHeirCase,
   getRIProfile,
 } from '../../utils/storage';
-import { deriveCircleTag } from '../../utils/dispatchNumberService';
+import { CaseDispatchPanel } from '../common/CaseDispatchPanel';
 import {
   saveCloudLegalHeirCase,
   fetchCloudLegalHeirCases,
@@ -986,6 +986,13 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     />
                   </div>
 
+                  <label className="block font-semibold text-slate-700">
+                    Online Certificate Application Ref. (optional)
+                    <input type="text" maxLength={120} value={caseData.onlineApplicationReference ?? ''}
+                      onChange={event => setCaseData({ ...caseData, onlineApplicationReference: event.target.value })}
+                      className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2" />
+                  </label>
+
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">ବର୍ଷ (Case Year)</label>
                     <input
@@ -1738,14 +1745,19 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
               </div>
 
+              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" beforeIssue={handleSaveCase}
+                blocked={!caseData.deceasedName?.trim() ? 'Enter the deceased person’s name before issuing.' : undefined}
+                draft={{ type: 'Legal Heir Enquiry', language: 'en',
+                  recipient: caseData.tahasil ? `Tahasildar, ${caseData.tahasil}` : 'Tahasildar',
+                  subject: `Legal Heir Enquiry · ${caseData.deceasedName}`,
+                  reference: caseData.onlineApplicationReference?.trim() ?? '', deadline: '', body: '', enclosure: '' }} />
+
               {/* Exact 1:1 Official Document Paper Page */}
-              <div className="bg-white border border-slate-300 rounded-lg p-8 sm:p-12 max-w-4xl mx-auto text-slate-900 font-serif leading-relaxed shadow-lg print:border-none print:shadow-none print:p-0 print:m-0">
+              <div id="legal-heir-issue-report" className="bg-white border border-slate-300 rounded-lg p-8 sm:p-12 max-w-4xl mx-auto text-slate-900 font-serif leading-relaxed shadow-lg print:border-none print:shadow-none print:p-0 print:m-0">
                 
                 {/* Header Title */}
                 {(() => {
                   const profile = getRIProfile();
-                  const circleTag = deriveCircleTag(caseData.riCircleName || caseData.riCircle || profile.riCircle, profile.letterNoPrefix);
-                  const effectiveLetterNo = caseData.letterNo || `${circleTag}/LHC/01`;
                   const effectiveCaseNo = caseData.caseNo || `LHC/${caseData.caseYear || new Date().getFullYear()}/01`;
                   return (
                     <div className="text-center pb-4 border-b-2 border-slate-900 space-y-1">
@@ -1756,10 +1768,13 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         REVENUE INSPECTOR, {caseData.riCircleName || caseData.riCircle || profile.riCircle || 'CHIMILA'}
                       </p>
                       <div className="flex items-center justify-between text-xs font-mono font-medium text-slate-700 pt-1 border-t border-slate-300 mt-2">
-                        <span>Letter/Memo No: <strong className="text-slate-950 font-bold">{effectiveLetterNo}</strong></span>
+                        <span data-draft-dispatch>Office Dispatch No. pending issue</span>
                         <span>Case Regd. No: <strong className="text-slate-950 font-bold">{effectiveCaseNo}</strong></span>
-                        <span>Date: {caseData.enquiryDate || new Date().toLocaleDateString('en-GB')}</span>
+                        <span>Enquiry date: {caseData.enquiryDate || new Date().toLocaleDateString('en-GB')}</span>
                       </div>
+                      {caseData.onlineApplicationReference?.trim() && (
+                        <p className="break-words text-xs">Online Certificate Application Ref. {caseData.onlineApplicationReference.trim()}</p>
+                      )}
                     </div>
                   );
                 })()}
