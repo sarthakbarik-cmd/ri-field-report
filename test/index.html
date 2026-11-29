@@ -91,15 +91,13 @@
     <section id="khataLookup" aria-labelledby="khataTitle" hidden>
       <h2 id="khataTitle">Bhulekh lookup by Khata</h2>
       <p><a href="https://bhulekh.ori.nic.in/RoRView.aspx" target="_blank" rel="noopener">Open Bhulekh’s official lookup</a> to select any district, tahasil, and village.</p>
-      <p>Choose Khatiyan, then View RoR. Save the result as HTML and open that file here to see its plot table.</p>
-      <label>Open saved Bhulekh RoR HTML<input id="importKhataHtml" type="file" accept=".html,.htm,text/html"></label>
-      <p>Bhulekh dropdown pilot: selected villages in Anandapur and Champua, Kendujhar.</p>
       <div class="fields" id="bhulekhLocations">
-        <label>Bhulekh district<select id="bhulekhDistrict"><option value="">Select district</option><option value="7">କେନ୍ଦୁଝର</option></select></label>
+        <label>Bhulekh district<select id="bhulekhDistrict"><option value="">Select district</option></select></label>
         <label>Bhulekh tahasil<select id="bhulekhTahasil" disabled><option value="">Select tahasil</option></select></label>
         <label>Bhulekh village<select id="bhulekhVillage" disabled><option value="">Select village</option></select></label>
       </div>
-      <label><span><input type="checkbox" id="useMapLocation"> Use the BhuNaksha location above instead</span></label>
+      <p id="bhulekhLocationStatus" role="status"></p>
+      <button type="button" id="retryBhulekhLocations" hidden>Retry location list</button>
       <form id="khataSearch">
         <label>Khata number<input id="searchKhata" required maxlength="24" placeholder="e.g. 160"></label>
         <button class="primary">Find plots</button>

@@ -14,7 +14,6 @@ const particulars = document.querySelector('#particulars');
 const defaults = ['7', '3']; // Kendujhar, Champua
 let operation = 0;
 const khataLookup = setupKhataLookup(
-  () => locations.map(select => select.value),
   () => auth.currentUser?.uid ?? (import.meta.env.DEV ? 'local-dev' : null),
 );
 
@@ -39,7 +38,6 @@ async function loadLocations(start, useDefaults = false) {
   particulars.hidden = true;
   resetRoR();
   button.disabled = true;
-  khataLookup.mapLocationChanged();
   locations.slice(start).forEach(select => {
     select.replaceChildren(new Option('Select…', ''));
     select.disabled = true;

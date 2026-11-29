@@ -1,12 +1,35 @@
-import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, parseRoR, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
+import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
 
-// Codes checked against the dropdown values on Bhulekh RoRView.aspx.
-const pilotTahasil = [
-  ['1', 'ଆନନ୍ଦପୁର', [['102', 'ଆନନ୍ଦପୁର'], ['22', 'ପଣସଗଡ଼ିଆ'], ['1', 'ପଣସଡ଼ିହା']]],
-  ['3', 'ଚମ୍ପୁଆ', [['1', 'ଅଢଙ୍ଗାପାଟ'], ['18', 'ଚିମିଳା']]],
+// District codes and labels from the public RoRView.aspx dropdown.
+const districts = [
+  ['14', 'ଅନୁଗୋଳ'], ['3', 'କଟକ'], ['10', 'କନ୍ଧମାଳ'], ['6', 'କଳାହାଣ୍ଡି'],
+  ['7', 'କେନ୍ଦୁଝର'], ['19', 'କେନ୍ଦ୍ରାପଡ଼ା'], ['8', 'କୋରାପୁଟ'], ['20', 'ଖୋର୍ଦ୍ଧା'],
+  ['5', 'ଗଂଜାମ'], ['24', 'ଗଜପତି'], ['17', 'ଜଗତସିଂହପୁର'], ['30', 'ଝାରସୁଗୁଡ଼ା'],
+  ['4', 'ଢ଼େଙ୍କାନାଳ'], ['29', 'ଦେବଗଡ଼'], ['21', 'ନୂଆପଡ଼ା'], ['26', 'ନବରଂଗପୁର'],
+  ['22', 'ନୟାଗଡ଼'], ['11', 'ପୁରୀ'], ['15', 'ବରଗଡ଼'], ['2', 'ବଲାଙ୍ଗିର'],
+  ['1', 'ବାଲେଶ୍ଵର'], ['28', 'ବୌଦ୍ଧ'], ['16', 'ଭଦ୍ରକ'], ['9', 'ମୟୂରଭଞ୍ଜ'],
+  ['25', 'ମାଲକାନଗିରି'], ['18', 'ଯାଜପୁର'], ['27', 'ରାୟଗଡ଼ା'], ['13', 'ସୁନ୍ଦରଗଡ଼'],
+  ['23', 'ସୁବର୍ଣ୍ଣପୁର'], ['12', 'ସମ୍ବଲପୁର'],
 ];
 
-export function setupKhataLookup(getMapCodes, getUid) {
+export async function fetchBhulekhLocations(dCode, tCode, signal) {
+  const operation = tCode ? 'VillagesUnicode' : 'TahasilsUnicode';
+  const query = new URLSearchParams(tCode ? { dCode, tCode } : { dCode });
+  const response = await fetch(`https://bhulekh.ori.nic.in/bhulekhservice.asmx/${operation}?${query}`, {
+    credentials: 'omit',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (!response.ok) throw new Error(`Bhulekh returned HTTP ${response.status}.`);
+  const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+  const options = Array.from(xml.querySelectorAll('NewDataSet > Table'), row => [
+    row.querySelector('code')?.textContent.trim(),
+    row.querySelector('oname')?.textContent.trim(),
+  ]).filter(([code, label]) => /^\d+$/.test(code ?? '') && label);
+  if (!options.length) throw new Error('Bhulekh returned no location options.');
+  return options;
+}
+
+export function setupKhataLookup(getUid) {
   const section = document.querySelector('#khataLookup');
   const form = section.querySelector('form');
   const input = form.querySelector('input');
@@ -16,13 +39,14 @@ export function setupKhataLookup(getMapCodes, getUid) {
   const link = section.querySelector('#khataSource');
   const table = section.querySelector('table');
   const body = table.querySelector('tbody');
-  const importFile = section.querySelector('#importKhataHtml');
   const district = section.querySelector('#bhulekhDistrict');
   const tahasil = section.querySelector('#bhulekhTahasil');
   const village = section.querySelector('#bhulekhVillage');
-  const useMap = section.querySelector('#useMapLocation');
-  const selectors = section.querySelector('#bhulekhLocations');
+  const locationStatus = section.querySelector('#bhulekhLocationStatus');
+  const retryLocations = section.querySelector('#retryBhulekhLocations');
   let request;
+  let locationRequest;
+  fillOptions(district, 'Select district', districts);
 
   function reset() {
     request?.abort();
@@ -34,11 +58,11 @@ export function setupKhataLookup(getMapCodes, getUid) {
 
   async function search(force) {
     reset();
-    const codes = useMap.checked ? getMapCodes() : [district.value, tahasil.value, '', village.value];
+    const codes = [district.value, tahasil.value, '', village.value];
     const uid = getUid();
     const khata = normalizeNumber(input.value);
-    if (!uid || codes.length !== 4 || !codes[0] || !codes[1] || !codes[3] || (useMap.checked && !codes[2])) {
-      status.textContent = useMap.checked ? 'Choose the BhuNaksha location above.' : 'Choose the Bhulekh district, tahasil, and village.';
+    if (!uid || !district.value || !tahasil.value || !village.value) {
+      status.textContent = 'Choose the Bhulekh district, tahasil, and village.';
       return;
     }
     if (!/^\d+(?:\/\d+)*$/.test(khata) || khata.length > 24) {
@@ -82,44 +106,40 @@ export function setupKhataLookup(getMapCodes, getUid) {
     if (!record.complete) status.textContent += ' Some rows could not be read. Check the official RoR.';
   }
 
-  importFile.addEventListener('change', async () => {
-    const file = importFile.files?.[0];
-    importFile.value = '';
-    if (!file || !getUid()) return;
-    reset();
-    const controller = new AbortController();
-    request = controller;
-    status.textContent = 'Reading the saved RoR…';
-    try {
-      if (file.size > 15 * 1024 * 1024) throw new Error('The file exceeds 15 MB.');
-      const html = await file.text();
-      if (controller.signal.aborted) return;
-      display(parseRoR(html), 'Imported from saved HTML');
-    } catch (error) {
-      if (!controller.signal.aborted) status.textContent = `Could not read the saved RoR. ${error.message}`;
-    }
-  });
-
   function fillOptions(select, placeholder, entries) {
     select.replaceChildren(new Option(placeholder, ''), ...entries.map(([code, label]) => new Option(label, code)));
     select.disabled = entries.length === 0;
   }
 
-  district.addEventListener('change', () => {
-    fillOptions(tahasil, 'Select tahasil', district.value ? pilotTahasil : []);
+  async function loadLocations(loadVillages) {
+    locationRequest?.abort();
+    const controller = new AbortController();
+    locationRequest = controller;
+    reset();
     fillOptions(village, 'Select village', []);
-    reset();
-  });
-  tahasil.addEventListener('change', () => {
-    const match = pilotTahasil.find(([code]) => code === tahasil.value);
-    fillOptions(village, 'Select village', match?.[2] ?? []);
-    reset();
-  });
+    if (!loadVillages) fillOptions(tahasil, 'Select tahasil', []);
+    retryLocations.hidden = true;
+    locationStatus.textContent = '';
+    if (!getUid() || !district.value || (loadVillages && !tahasil.value)) return;
+    const label = loadVillages ? 'villages' : 'tahasils';
+    locationStatus.textContent = `Loading ${label} from Bhulekh…`;
+    try {
+      const options = await fetchBhulekhLocations(district.value, loadVillages ? tahasil.value : '', controller.signal);
+      if (controller.signal.aborted) return;
+      if (loadVillages) fillOptions(village, 'Select village', options);
+      else fillOptions(tahasil, 'Select tahasil', options);
+      locationStatus.textContent = '';
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      locationStatus.textContent = `Could not load ${label}. ${error.message}`;
+      retryLocations.hidden = false;
+    }
+  }
+
+  district.addEventListener('change', () => void loadLocations(false));
+  tahasil.addEventListener('change', () => void loadLocations(true));
   village.addEventListener('change', reset);
-  useMap.addEventListener('change', () => {
-    selectors.hidden = useMap.checked;
-    reset();
-  });
+  retryLocations.addEventListener('click', () => void loadLocations(Boolean(tahasil.value)));
 
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -127,5 +147,17 @@ export function setupKhataLookup(getMapCodes, getUid) {
   });
   input.addEventListener('input', reset);
   refresh.addEventListener('click', () => void search(true));
-  return { mapLocationChanged() { if (useMap.checked) reset(); }, show(visible) { reset(); input.value = ''; section.hidden = !visible; } };
+  return {
+    show(visible) {
+      locationRequest?.abort();
+      reset();
+      district.value = '';
+      fillOptions(tahasil, 'Select tahasil', []);
+      fillOptions(village, 'Select village', []);
+      locationStatus.textContent = '';
+      retryLocations.hidden = true;
+      input.value = '';
+      section.hidden = !visible;
+    },
+  };
 }
