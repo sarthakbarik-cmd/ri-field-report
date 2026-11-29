@@ -1,12 +1,42 @@
 import type { CaseData, LegalHeir, RecordedTenant } from '../../types';
 
-type Row = { tenant: RecordedTenant; status: string; heir?: LegalHeir; treeNumber?: number };
+type Row = { tenant: RecordedTenant; status: string; heir?: LegalHeir; treeNumber?: number; relativeRole?: string };
 
 const headers = [
   'କ୍ର.ନଂ', 'ଖାତା ରୟତଙ୍କ ନାମ', 'ମୃତ / ଜୀବିତ', 'ଉତ୍ତରାଧିକାରୀଙ୍କ ନାମ',
   'ପିତା / ସ୍ୱାମୀଙ୍କ ନାମ', 'ସମ୍ପର୍କ', 'ବୟସ', 'ଠିକଣା',
   'ମୃତ ରୟତଙ୍କ ସହିତ ସମ୍ପର୍କ', 'ବଂଶାବଳୀ କ୍ରମିକ ସଂଖ୍ୟା',
 ];
+
+// Ignore the deceased markers added by the genealogy editor when comparing names.
+function comparableName(name?: string) {
+  return (name ?? '').normalize('NFC').trim()
+    .replace(/^(?:(?:†|late\b|ସ୍ୱର୍ଗତ)\s*)+/iu, '')
+    .replace(/\s*\((?:late|ସ୍ୱର୍ଗତ)\)\s*$/iu, '')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+export function inferAnnexureRelativeRole(heir: LegalHeir, tenant: RecordedTenant, family: LegalHeir[]) {
+  const name = comparableName(heir.fatherOrHusbandName || heir.parentHeirName);
+  if (!name) return '';
+
+  if (!heir.parentHeirId && !heir.parentHeirName && name === comparableName(tenant.name)) {
+    if (heir.relationship === 'Son' || heir.relationship === 'Daughter') return 'Father';
+    if (heir.relationship === 'Wife' || heir.relationship === 'Widow') return 'Husband';
+    return '';
+  }
+
+  const parent = family.find(person => person.id === heir.parentHeirId && person.id !== heir.id);
+  if (!parent || name !== comparableName(parent.name)) return '';
+  const branchRoles: Record<string, { son: string; daughter: string; spouse: string }> = {
+    Son: { son: 'Grandson', daughter: 'Granddaughter', spouse: 'Daughter-in-law' },
+    Grandson: { son: 'Great-Grandson', daughter: 'Great-Granddaughter', spouse: 'Granddaughter-in-law' },
+  };
+  const branch = branchRoles[parent.relationship];
+  if (!branch) return '';
+  if (heir.relationship === branch.son || heir.relationship === branch.daughter) return 'Father';
+  return heir.relationship === branch.spouse ? 'Husband' : '';
+}
 
 export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
   caseData: CaseData;
@@ -21,8 +51,12 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
     const deceased = !living && (selected || /^(dead|deceased|ମୃତ)$/i.test(recordedStatus));
     const status = deceased ? 'ମୃତ' : living ? 'ଜୀବିତ' : '';
     const heirs = deceased && selected ? getLivingHeirs(tenant.id) : [];
+    const family = caseData.offlineCorrections?.find(correction => correction.recordedTenantId === tenant.id)?.legalHeirs ?? [];
     return heirs.length
-      ? heirs.map((heir, index) => ({ tenant, status, heir, treeNumber: index + 1 }))
+      ? heirs.map((heir, index) => ({
+        tenant, status, heir, treeNumber: index + 1,
+        relativeRole: inferAnnexureRelativeRole(heir, tenant, family),
+      }))
       : [{ tenant, status }];
   });
 
@@ -68,10 +102,10 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
           <tr>{headers.map(label => <th key={label} scope="col" className={cell}>{label}</th>)}</tr>
         </thead>
         <tbody>
-          {page.map(({ tenant, status, heir, treeNumber }, rowIndex) => (
+          {page.map(({ tenant, status, heir, treeNumber, relativeRole }, rowIndex) => (
             <tr key={rowIndex}>
               {[tenant.serialNo, tenant.name, status, heir?.name,
-                heir?.fatherOrHusbandName || heir?.parentHeirName, '', heir?.age,
+                heir?.fatherOrHusbandName || heir?.parentHeirName, relativeRole, heir?.age,
                 [heir?.address, heir?.phone && `ମୋବାଇଲ ${heir.phone}`].filter(Boolean).join(' · '),
                 heir?.relationship === 'Other' ? heir.relationshipOther || heir.relationship : heir?.relationship,
                 treeNumber].map((value, column) => <td key={column} className={cell}>{value ?? ''}</td>)}
