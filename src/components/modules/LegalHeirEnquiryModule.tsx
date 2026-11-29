@@ -1990,7 +1990,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   </div>
 
                   {/* Footer Sign-off */}
-                  <div className="pt-12 text-right">
+                  <div data-ri-signoff className="pt-2 text-right break-inside-avoid">
+                    <div data-ri-signature-slot className="ml-auto h-16 w-48 max-w-full" />
                     <p className="font-bold uppercase tracking-wider text-xs sm:text-sm">
                       REVENUE INSPECTOR,{caseData.riCircleName || caseData.riCircle || 'CHIMILA'}
                     </p>
