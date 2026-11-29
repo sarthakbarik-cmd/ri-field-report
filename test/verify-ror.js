@@ -1,5 +1,5 @@
 import { compareRoR } from '../functions/ror-fields.js';
-import { cacheRoR, isFresh, normalizeNumber, parsePastedRoR, parseRoR, readCachedRoR } from './ror.js';
+import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, parsePastedRoR, readCachedRoR, rorCacheKey } from '../src/utils/bhulekhRor.js';
 
 const field = id => document.getElementById(id);
 const status = field('rorStatus');
@@ -29,11 +29,9 @@ export function selectRoR(record, codes, uid, refresh) {
     status.textContent = 'RoR verification needs a khata number from BhuNaksha.';
     return;
   }
-  const [DistCode, TehCode, , VillCode] = codes;
-  const source = 'https://bhulekh.ori.nic.in/ViewRoR.aspx?' +
-    new URLSearchParams({ DistCode, TehCode, VillCode, KhataNo: khata, type: 'front' });
+  const source = bhulekhRoRSource(codes, khata);
   link.href = source;
-  const key = `ri-test-ror:v1:${JSON.stringify([uid, DistCode, TehCode, VillCode, khata])}`;
+  const key = rorCacheKey(codes, khata, uid);
   selected = { khata, plot: normalizeNumber(record.plot), area: normalizeNumber(record.fullArea), source, key, refresh };
   const cached = readCachedRoR(key);
   if (record.rorVerification) {
@@ -83,24 +81,9 @@ async function readBrowserRoR(refresh = false) {
         if (controller.signal.aborted) return;
       }
     }
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-    const response = await fetch(current.source, { credentials: 'omit', signal });
-    if (!response.ok) throw new Error('Bhulekh did not return the RoR.');
-    let record;
-    let source = current.source;
-    const html = await response.text();
-    try {
-      record = parseRoR(html);
-    } catch {
-      const back = new URL(source);
-      back.searchParams.set('type', 'back');
-      const backResponse = await fetch(back, { credentials: 'omit', signal });
-      if (!backResponse.ok) throw new Error('Bhulekh did not return the plot table.');
-      record = parseRoR(await backResponse.text());
-      source = back.href;
-    }
+    const record = await fetchBrowserRoR(current.source, controller.signal);
     if (selected !== current || request !== controller) return;
-    if (record.khata === current.khata) cacheRoR(current.key, { ...record, source });
+    if (record.khata === current.khata) cacheRoR(current.key, record);
     display(compareRoR(record, current), 'Bhulekh RoR');
   } catch {
     if (selected !== current || request !== controller) return;

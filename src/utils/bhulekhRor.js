@@ -1,4 +1,4 @@
-import { normalizeNumber, parseRoRDocument } from '../functions/ror-fields.js';
+import { normalizeNumber, parseRoRDocument } from '../../functions/ror-fields.js';
 export { normalizeNumber };
 
 const ttl = 30 * 24 * 60 * 60 * 1000;
@@ -44,4 +44,32 @@ export function cacheRoR(key, record) {
 
 export function isFresh(record) {
   return record && Date.now() - record.fetchedAt < ttl;
+}
+
+export function bhulekhRoRSource(codes, khata) {
+  const [DistCode, TehCode, , VillCode] = codes;
+  return 'https://bhulekh.ori.nic.in/ViewRoR.aspx?' +
+    new URLSearchParams({ DistCode, TehCode, VillCode, KhataNo: khata, type: 'front' });
+}
+
+export function rorCacheKey(codes, khata, uid) {
+  const [district, tahasil, , village] = codes;
+  return `ri-test-ror:v1:${JSON.stringify([uid, district, tahasil, village, khata])}`;
+}
+
+export async function fetchBrowserRoR(source, abortSignal) {
+  const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(15000)]);
+  const read = async url => {
+    const response = await fetch(url, { credentials: 'omit', signal });
+    if (!response.ok) throw new Error('Bhulekh did not return the RoR.');
+    return response.text();
+  };
+  const html = await read(source);
+  try {
+    return { ...parseRoR(html), source };
+  } catch {
+    const back = new URL(source);
+    back.searchParams.set('type', 'back');
+    return { ...parseRoR(await read(back)), source: back.href };
+  }
 }

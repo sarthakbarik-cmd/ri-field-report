@@ -1,3 +1,4 @@
+import { GFormPlotLookup } from './GFormPlotLookup';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RIProfile } from '../../types';
@@ -91,6 +92,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
   const [signatures, setSignatures] = useState<Partial<Record<'en' | 'or', string>>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [lookingUpPlot, setLookingUpPlot] = useState(false);
   const [notice, setNotice] = useState('');
   const signature = signatures[signatureLanguage];
 
@@ -148,7 +150,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || confirming) return;
+    if (busy || confirming || lookingUpPlot) return;
     if (!uid) return void perform(async () => { await login(); });
     if (next === undefined) return setNotice('Wait until the financial-year counter has loaded.');
     if (!signature) return setNotice('Choose a saved signature. Add missing signatures in Dispatch & Letters.');
@@ -200,6 +202,15 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
+          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}`}><GFormPlotLookup uid={uid} onPending={setLookingUpPlot} onMatch={land => {
+            setForm(previous => ({
+              ...previous,
+              ...land,
+              occupiedArea: previous.village === land.village && previous.plot === land.plot &&
+                previous.khata === land.khata && previous.district === land.district && previous.tahasil === land.tahasil &&
+                previous.circle === land.circle ? previous.occupiedArea : '',
+            }));
+          }} /></div>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{group.fields.map(field)}</div>
           {group.name === 'Plot details' && form.landClass === 'ଅନ୍ୟାନ୍ୟ' && <label className="mt-3 block">
             Specify land class or reserved use
@@ -230,12 +241,12 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
         <button className={button} type="button" disabled={busy} onClick={() => void signAndIssue()}>Confirm and issue</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
       </div> : <div className="flex flex-wrap gap-2">
-        <button className={outline} type="button" disabled={busy} onClick={() => void perform(async () => {
+        <button className={outline} type="button" disabled={busy || lookingUpPlot} onClick={() => void perform(async () => {
           const { renderGForm } = await import('../../utils/encroachmentPdf');
           const entry: GEntry = { ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0 };
           downloadFile(pdfBlob(await renderGForm(entry)), 'G-Form-preview.pdf');
         })}>Download unsigned preview</button>
-        <button className={button} disabled={busy}>{uid ? 'Sign & issue Form G' : 'Sign in to issue Form G'}</button>
+        <button className={button} disabled={busy || lookingUpPlot}>{uid ? 'Sign & issue Form G' : 'Sign in to issue Form G'}</button>
       </div>}
     </form>
 
