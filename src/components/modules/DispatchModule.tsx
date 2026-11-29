@@ -243,7 +243,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             {layout.footer && <p className="mt-1 text-sm font-normal">{layout.footer}</p>}
           </header>
           <p lang="or" className="whitespace-pre-wrap text-center">{letterNumberLine('or', '—', dispatchDate())}</p>
-          {letterParagraphs({ ...draft, enclosure: '' }).map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
+          {letterParagraphs({ ...draft, enclosure: '' }, true).map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
           {dispatchBlocks(draft.body).map((block, index) => {
             if (block.kind === 'table') {
               const table = dispatchTable(block);

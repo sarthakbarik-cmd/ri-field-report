@@ -49,7 +49,7 @@ export function runs(text: string) {
 export function dispatchDocument(entry: DispatchEntry, emblem: string, signature?: string) {
   const layout = issuedLetterLayout(entry);
   const stationeryLanguage = layout.stationeryLanguage ?? entry.language;
-  const paragraphs = letterParagraphs(entry);
+  const paragraphs = letterParagraphs(entry, layout.stationeryLanguage === 'or');
   const enclosure = entry.enclosure ? paragraphs.pop() : undefined;
   const body = dispatchBlocks(entry.body).map(block => {
     if (block.kind === 'table') {

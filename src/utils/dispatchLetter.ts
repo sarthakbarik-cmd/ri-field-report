@@ -3,7 +3,7 @@ import { odiaProfileLabels } from './profileOdia';
 import type { DispatchEntry, LetterDraft } from '../services/dispatchRegister';
 
 const labels = {
-  recipient: /^(?:to|ପ୍ରାପ୍ତେଷୁ)(?:\s*[:,：–-]\s*(.*))?$/iu,
+  recipient: /^(?:to|ପ୍ରାପ୍ତେଷୁ)(?:\s*[:,：–-]\s*(.*)|\s+((?:the\s+)?tahasildar\b.*))?$/iu,
   subject: /^(?:sub(?:ject)?\.?|ବିଷୟ)\s*[:：–-]\s*(.*)$/iu,
   reference: /^(?:ref(?:erence)?\.?|ସୂତ୍ର)\s*[:：–-]\s*(.*)$/iu,
   enclosure: /^(?:encl(?:osure)?s?\.?|ସଂଲଗ୍ନ)\s*[:：–-]\s*(.*)$/iu,
@@ -22,7 +22,7 @@ function plainLine(line: string) {
 }
 
 export function parsePastedLetter(text: string): Partial<LetterDraft> {
-  const result: Partial<LetterDraft> = { language: /[\u0b00-\u0b7f]/u.test(text) ? 'or' : 'en' };
+  const result: Partial<LetterDraft> = {};
   const lines = text.trim().split(/\r?\n/).map(line => line.replace(/\\\s*$/u, ''));
   const body: string[] = [];
   let inPreamble = true;
@@ -54,7 +54,8 @@ export function parsePastedLetter(text: string): Partial<LetterDraft> {
       finishRecipient();
       const [name, pattern] = heading;
       const key = name as keyof typeof labels;
-      const fieldValue = value.match(pattern)?.[1]?.trim();
+      const match = value.match(pattern);
+      const fieldValue = (match?.[1] ?? match?.[2])?.trim();
       if (key === 'recipient') {
         collectingRecipient = true;
         if (fieldValue) recipient.push(fieldValue);
@@ -91,10 +92,17 @@ export function letterNumberLine(language: LetterDraft['language'], number: stri
   return language === 'or' ? `ପତ୍ର ସଂଖ୍ୟା: ${localized(number)}     ତାରିଖ: ${localized(displayDate)}` : `Letter No.: ${number}     Date: ${displayDate}`;
 }
 
-export function letterParagraphs(entry: LetterDraft) {
+export function letterParagraphs(entry: LetterDraft, officialAddress = false) {
   const odia = entry.language === 'or';
+  const address = entry.recipient.trim();
+  const tahasildar = odia
+    ? /^(?:ମାନନୀୟ[\s,।]*)?ତହସିଲଦାର(?=[\s,।]|$)/u
+    : /^(?:the\s+)?tahasildar\b/iu;
+  const recipient = officialAddress && tahasildar.test(address)
+    ? (odia ? 'ପ୍ରାପ୍ତେଷୁ:\n' : 'To\n') + address.replace(tahasildar, odia ? 'ମାନନୀୟ ତହସିଲଦାର' : 'The Tahasildar')
+    : entry.recipient && `${odia ? 'ପ୍ରାପ୍ତେଷୁ' : 'To'}:${entry.recipient.includes('\n') ? '\n' : ' '}${entry.recipient}`;
   return [
-    entry.recipient && `${odia ? 'ପ୍ରାପ୍ତେଷୁ' : 'To'}:${entry.recipient.includes('\n') ? '\n' : ' '}${entry.recipient}`,
+    recipient,
     `${odia ? 'ବିଷୟ' : 'Subject'}: ${entry.subject}`,
     entry.reference && `${odia ? 'ସୂତ୍ର' : 'Reference'}: ${entry.reference}`,
     entry.enclosure && `${odia ? 'ସଂଲଗ୍ନ' : 'Enclosures'}: ${entry.enclosure}`,
