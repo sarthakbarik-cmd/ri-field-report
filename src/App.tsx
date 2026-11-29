@@ -302,7 +302,7 @@ export default function App() {
 
         {/* COLUMN 2 CAMP: ANNEXURE-II FIELD COLLECTION & SIGNATURES */}
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
-          <EncroachmentModule profile={riProfile} onSignatures={() => handleSelectModule('DISPATCH')} />
+          <EncroachmentModule profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
         {activeModule === 'DISPATCH' && <div key={user?.uid || 'guest'}><DispatchModule profile={riProfile} /></div>}
 

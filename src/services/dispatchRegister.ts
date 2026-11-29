@@ -77,21 +77,7 @@ function entryRef(uid: string, entry: DispatchEntry) {
   return doc(register(uid, entry.date.slice(0, 4)), 'entries', entry.id);
 }
 
-function signatureRef(uid: string, language: LetterDraft['language']) {
-  return doc(db, 'users', uid, 'dispatchSignatures', language);
-}
-
-export async function readDispatchSignature(uid: string, language: LetterDraft['language']) {
-  const snapshot = await getDoc(signatureRef(uid, language));
-  return snapshot.get('image') as string | undefined;
-}
-
-export function saveDispatchSignature(uid: string, language: LetterDraft['language'], image: string) {
-  if (!image.startsWith('data:image/png;base64,') || image.length > 850_000) {
-    throw new Error('Choose a PNG signature smaller than 620 KB.');
-  }
-  return setDoc(signatureRef(uid, language), { image, updatedAt: serverTimestamp() });
-}
+export { readProfileSignature as readDispatchSignature, saveProfileSignature as saveDispatchSignature } from './profileSignatures';
 
 export async function readIssuedSignature(uid: string, entry: DispatchEntry) {
   if (!entry.signedBy) return undefined;

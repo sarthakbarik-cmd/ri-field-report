@@ -1,8 +1,9 @@
+import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, readDispatchSignature, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -48,19 +49,16 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
 
   useEffect(() => {
     if (!uid) return;
-    let active = true;
     setSignatureLoading(true);
-    void Promise.allSettled([readDispatchSignature(uid, 'en'), readDispatchSignature(uid, 'or')])
-      .then(([english, odia]) => {
-        if (!active) return;
-        setSignatures({ en: english.status === 'fulfilled' ? english.value : undefined,
-          or: odia.status === 'fulfilled' ? odia.value : undefined });
-        if (english.status === 'rejected' || odia.status === 'rejected') {
-          setNotice('Could not load all saved signatures. Check your connection and reload before signing.');
-        }
-        setSignatureLoading(false);
-      });
-    return () => { active = false; };
+    const loaded = new Set<string>();
+    const stops = (['en', 'or'] as const).map(language => watchProfileSignature(uid, language, image => {
+      setSignatures(previous => ({ ...previous, [language]: image }));
+      loaded.add(language);
+      if (loaded.size === 2) setSignatureLoading(false);
+    }, () => {
+      setNotice('Could not load all saved signatures. Check your connection before signing.');
+    }));
+    return () => stops.forEach(stop => stop());
   }, [uid]);
 
   useEffect(() => {
@@ -95,27 +93,14 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
     if (!uid || busy || signatureLoading) return;
     const language = signatureLanguage;
     setBusy(true);
-    const url = URL.createObjectURL(file);
     try {
-      if ((file.type !== 'image/png' && !/\.png$/i.test(file.name)) || file.size > 10_000_000) throw new Error('Choose a PNG signature under 10 MB.');
-      const image = new Image();
-      image.src = url;
-      await image.decode();
-      const ratio = Math.min(1, 600 / Math.max(image.naturalWidth, image.naturalHeight));
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.max(1, Math.round(image.naturalWidth * ratio));
-      canvas.height = Math.max(1, Math.round(image.naturalHeight * ratio));
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Unable to prepare this signature.');
-      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const data = canvas.toDataURL('image/png');
+      const data = await prepareSignature(file);
       await saveDispatchSignature(uid, language, data);
       setSignatures(previous => ({ ...previous, [language]: data }));
       setNotice(`${language === 'or' ? 'Odia' : 'English'} signature saved privately.`);
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Unable to save this signature.');
     } finally {
-      URL.revokeObjectURL(url);
       setBusy(false);
     }
   }

@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
-import { dispatchDate, downloadFile, readDispatchSignature } from '../../services/dispatchRegister';
+import { watchProfileSignature } from '../../services/profileSignatures';
+import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
   archiveGForm, changeGStart, downloadGForm, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
@@ -90,7 +91,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
   const [rows, setRows] = useState<GEntry[]>([]);
   const [active, setActive] = useState<GEntry>();
   const [followUp, setFollowUp] = useState<FollowUp>({});
-  const [signatureLanguage, setSignatureLanguage] = useState<'en' | 'or'>('en');
+  const [signatureLanguage, setSignatureLanguage] = useState<'en' | 'or'>(form.format === 'odia' ? 'or' : 'en');
   const [signatures, setSignatures] = useState<Partial<Record<'en' | 'or', string>>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -100,14 +101,11 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
 
   useEffect(() => {
     if (!uid) return;
-    let active = true;
     const stopCounter = watchGCounter(uid, currentYear, setNext, error => setNotice(error.message));
-    void Promise.allSettled([readDispatchSignature(uid, 'en'), readDispatchSignature(uid, 'or')]).then(([en, or]) => {
-      if (!active) return;
-      setSignatures({ en: en.status === 'fulfilled' ? en.value : undefined, or: or.status === 'fulfilled' ? or.value : undefined });
-      if (en.status === 'rejected' || or.status === 'rejected') setNotice('Could not load all saved signatures.');
-    });
-    return () => { active = false; stopCounter(); };
+    const stops = (['en', 'or'] as const).map(language => watchProfileSignature(uid, language,
+      image => setSignatures(previous => ({ ...previous, [language]: image })),
+      error => setNotice(error.message)));
+    return () => { stopCounter(); stops.forEach(stop => stop()); };
   }, [uid, currentYear]);
 
   useEffect(() => {
@@ -155,7 +153,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
     if (busy || confirming || lookingUpPlot) return;
     if (!uid) return void perform(async () => { await login(); });
     if (next === undefined) return setNotice('Wait until the financial-year counter has loaded.');
-    if (!signature) return setNotice('Choose a saved signature. Add missing signatures in Dispatch & Letters.');
+    if (!signature) return setNotice('Choose a saved signature. Add missing signatures in Profile Settings.');
     const requiredText = [form.circle, form.tahasil, form.subdivision, form.district, form.officer, form.name, form.father,
       form.address, form.village, form.khata, form.plot, form.kisam, form.landClass, form.income,
       form.occupation, form.previousCase, form.remarks];
@@ -245,11 +243,11 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
           <option value="or">Odia{signatures.or ? ' (saved)' : ''}</option>
         </select>
       </label>}
-      {uid && !signature && <button className={outline} type="button" disabled={busy || confirming} onClick={onSignatures}>Manage signatures in Dispatch</button>}
-      {confirming && signature ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
+      {uid && !signature && <button className={outline} type="button" disabled={busy || confirming} onClick={onSignatures}>Manage signatures in Profile Settings</button>}
+      {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
         <p>Apply this signature and issue the next G Form serial for {currentYear}?</p>
-        <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" />
-        <button className={button} type="button" disabled={busy} onClick={() => void signAndIssue()}>Confirm and issue</button>
+        {signature ? <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" /> : <p>The selected signature is unavailable.</p>}
+        <button className={button} type="button" disabled={busy || !signature} onClick={() => void signAndIssue()}>Confirm and issue</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
       </div> : <div className="flex flex-wrap gap-2">
         <button className={outline} type="button" disabled={busy || lookingUpPlot} onClick={() => void perform(async () => {

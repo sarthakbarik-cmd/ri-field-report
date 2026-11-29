@@ -1,3 +1,4 @@
+import { ProfileSignatures } from './ProfileSignatures';
 import { RIJurisdictionPicker, type RIJurisdictionSelection } from './RIJurisdictionPicker';
 import React, { useState } from 'react';
 import { Shield, Save, X, User, MapPin, FileText, CheckCircle2, Building, Phone, Briefcase, Hash } from 'lucide-react';
@@ -334,6 +335,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
                 <span>{saving ? 'Saving…' : 'Save & Apply to System'}</span>
               </button>
             </div>
+            {user && <ProfileSignatures uid={user.uid} />}
           </form>
         )}
       </div>

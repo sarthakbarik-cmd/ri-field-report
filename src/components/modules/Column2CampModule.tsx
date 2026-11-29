@@ -1,3 +1,4 @@
+import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -1592,6 +1593,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {/* ==================== TAB 1: FIELD COLLECTION & APPLE PENCIL SIGNATURES ==================== */}
         {activeTab === 'collect' && (
           <div className="space-y-6">
+            {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
+              <div key={`signature:${user.uid}:${record.id}`}>
+                <SavedRiSignaturePicker uid={user.uid} defaultLanguage="or" applied={record.riSignatureDataUrl}
+                  onApply={image => setRecord(previous => ({ ...previous, riSignatureDataUrl: image || undefined }))} />
+              </div>}
             {/* Quick Import Toolbar */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="text-xs text-slate-600">
