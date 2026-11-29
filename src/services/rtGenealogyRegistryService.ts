@@ -7,7 +7,7 @@ import {
   runTransaction,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
-import { LegalHeir, FarmerHeirNode, SavedRtGenealogy, Column2CampHeir } from '../types';
+import { CampFamilySource, LegalHeir, FarmerHeirNode, SavedRtGenealogy, Column2CampHeir } from '../types';
 export type { SavedRtGenealogy };
 
 const STORAGE_KEY = 'offline_rt_genealogies_vault_v2';
@@ -70,9 +70,16 @@ function setLocalVault(uid: string | null, vault: Record<string, SavedRtGenealog
  */
 type FamilyDraft = Omit<SavedRtGenealogy, 'id' | 'matchKey' | 'createdAt' | 'updatedAt' | 'totalHeirsCount' | 'livingHeirsCount'> & { id?: string };
 
+function sourceFamilyId(module: SavedRtGenealogy['sourceModule'], caseId: string, tenantId = 'primary') {
+  return `case_${encodeURIComponent(JSON.stringify([module, caseId, tenantId]))}`;
+}
+
 function familyId(entry: FamilyDraft) {
+  if (entry.sourceCampFamily) {
+    return sourceFamilyId('COLUMN_2_CAMP', entry.sourceCampFamily.caseId, entry.sourceCampFamily.tenantId);
+  }
   return entry.id || (entry.sourceCaseId
-    ? `case_${encodeURIComponent(JSON.stringify([entry.sourceModule, entry.sourceCaseId, entry.sourceTenantId ?? 'primary']))}`
+    ? sourceFamilyId(entry.sourceModule, entry.sourceCaseId, entry.sourceTenantId)
     : crypto.randomUUID());
 }
 
@@ -165,9 +172,9 @@ export async function saveRtGenealogyFromKhana2(
   rtName: string,
   rtFatherOrHusbandName: string,
   legalHeirs: LegalHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string }
-): Promise<SavedRtGenealogy | null> {
-  if (!rtName || legalHeirs.length === 0) return null;
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; sourceCampFamily?: CampFamilySource }
+): Promise<boolean> {
+  if (!rtName || legalHeirs.length === 0) return false;
 
   const mappedHeirs = legalHeirs.map((lh, idx) => ({
     id: lh.id || `heir_${Date.now()}_${idx}`,
@@ -183,7 +190,7 @@ export async function saveRtGenealogyFromKhana2(
     address: lh.address,
   }));
 
-  return await saveRtGenealogy({
+  const entry: FamilyDraft = {
     rtName,
     rtFatherOrHusbandName,
     mouza: meta?.mouza,
@@ -194,7 +201,15 @@ export async function saveRtGenealogyFromKhana2(
     sourceCaseId: meta?.sourceCaseId,
     sourceTenantId: meta?.sourceTenantId,
     sourceModule: 'KHANA_2',
-  });
+    sourceCampFamily: meta?.sourceCampFamily,
+  };
+  if (entry.sourceCampFamily) {
+    const uid = currentUid();
+    if (!uid) throw new Error('Sign in to save a linked family to the Vault.');
+    return saveCompletedFamily(uid, entry);
+  }
+  await saveRtGenealogy(entry);
+  return true;
 }
 
 /**
@@ -281,12 +296,17 @@ export async function saveRtGenealogyFromColumn2Camp(
  */
 export async function findMatchingGenealogy(
   rtName: string,
-  fatherOrHusbandName?: string
+  fatherOrHusbandName?: string,
+  sourceCampFamily?: CampFamilySource
 ): Promise<SavedRtGenealogy | null> {
   const name = normalizeRtName(rtName);
   if (!name) return null;
   const relative = normalizeRtName(fatherOrHusbandName);
   const records = await getAllSavedGenealogies();
+  if (sourceCampFamily) {
+    const id = sourceFamilyId('COLUMN_2_CAMP', sourceCampFamily.caseId, sourceCampFamily.tenantId);
+    return records.find(entry => entry.id === id) ?? null;
+  }
   const matches = records.filter(entry => {
     const entryRelative = normalizeRtName(entry.rtFatherOrHusbandName);
     return normalizeRtName(entry.rtName) === name &&

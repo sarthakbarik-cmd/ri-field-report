@@ -591,6 +591,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     newCase.applicantPhone = applicantHeir?.mobileNumber || '';
     newCase.applicantAddress = applicantHeir?.address || record.mouza;
     newCase.offlineCorrections = rtGroups.map((g, idx) => ({
+      sourceCampFamily: { caseId: record.id, tenantId: g.id },
       recordedTenantId: recordedTenants[idx].id,
       recordedTenantName: recordedTenants[idx].name,
       recordedTenantFatherName: recordedTenants[idx].fatherOrHusbandName,

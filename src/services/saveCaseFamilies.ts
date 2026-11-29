@@ -12,7 +12,7 @@ type Heir = Omit<Partial<SavedRtGenealogy['heirs'][number]>, 'parentHeirId'> & {
 export function collectSavedFamilies(source: Source): Family[] {
   const { kind, data } = source;
   if (!data.id) return [];
-  function family(rtName: string | undefined, relative: string | undefined, heirs: Heir[] = [], tenantId?: string) {
+  function family(rtName: string | undefined, relative: string | undefined, heirs: Heir[] = [], tenantId?: string, sourceCampFamily?: Family['sourceCampFamily']) {
     const name = rtName?.trim();
     if (!name) return [];
     const people = heirs.flatMap((heir, index) => heir?.name?.trim() ? [{
@@ -32,7 +32,7 @@ export function collectSavedFamilies(source: Source): Family[] {
     const land = kind === 'KHANA_2' ? (data as CaseData).rorDocument : data as Column2CampRecord;
     return [{
       rtName: name, rtFatherOrHusbandName: relative?.trim() ?? '',
-      sourceModule: kind, sourceCaseId: data.id, sourceTenantId: tenantId,
+      sourceModule: kind, sourceCaseId: data.id, sourceTenantId: tenantId, sourceCampFamily,
       mouza: land?.mouza, district: land?.district, tahasil: land?.tahasil,
       heirs: people,
     }];
@@ -43,7 +43,7 @@ export function collectSavedFamilies(source: Source): Family[] {
       return (entry.offlineCorrections ?? [])
         .filter(correction => !entry.selectedRTIds?.length || entry.selectedRTIds.includes(correction.recordedTenantId))
         .flatMap(correction => family(correction.recordedTenantName, correction.recordedTenantFatherName,
-          correction.legalHeirs, correction.recordedTenantId));
+          correction.legalHeirs, correction.recordedTenantId, correction.sourceCampFamily));
     }
     case 'PPAS': {
       const entry = data as FarmerVerificationCase;

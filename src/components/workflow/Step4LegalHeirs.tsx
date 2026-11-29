@@ -78,6 +78,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
 
       const surname = extractSurname(rt.name);
       return {
+        sourceCampFamily: existing?.sourceCampFamily,
         recordedTenantId: rt.id,
         recordedTenantName: rt.name,
         recordedTenantFatherName: rt.fatherOrHusbandName,
@@ -123,7 +124,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     if (!activeRT) return;
     let isCancelled = false;
 
-    findMatchingGenealogy(activeRT.name, activeRT.fatherOrHusbandName).then((saved) => {
+    findMatchingGenealogy(activeRT.name, activeRT.fatherOrHusbandName, activeCorrection?.sourceCampFamily).then((saved) => {
       if (!isCancelled) {
         if (saved && saved.heirs.length > 0) {
           const currentValidHeirs = (activeCorrection?.legalHeirs || []).filter(
@@ -143,7 +144,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [activeRT?.id, activeRT?.name, activeRT?.fatherOrHusbandName]);
+  }, [activeRT?.id, activeRT?.name, activeRT?.fatherOrHusbandName, activeCorrection?.sourceCampFamily]);
 
   useEffect(() => {
     onUpdateCorrections(corrections);
@@ -185,21 +186,28 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     const validHeirs = activeCorrection.legalHeirs.filter((h) => h.name.trim().length > 0);
     if (validHeirs.length === 0) return;
 
-    await saveRtGenealogyFromKhana2(
-      activeRT.name,
-      activeRT.fatherOrHusbandName || '',
-      validHeirs,
-      {
-        sourceCaseId: caseData.id,
-        sourceTenantId: activeRT.id,
-        mouza: doc.mouza,
-        village: doc.village,
-        tahasil: doc.tahasil,
-        district: doc.district,
-      }
-    );
+    try {
+      const created = await saveRtGenealogyFromKhana2(
+        activeRT.name,
+        activeRT.fatherOrHusbandName || '',
+        validHeirs,
+        {
+          sourceCaseId: caseData.id,
+          sourceTenantId: activeRT.id,
+          sourceCampFamily: activeCorrection.sourceCampFamily,
+          mouza: doc.mouza,
+          village: doc.village,
+          tahasil: doc.tahasil,
+          district: doc.district,
+        }
+      );
 
-    setSaveSuccessMsg(`Saved family tree for ${activeRT.name} to Master RT Registry!`);
+      setSaveSuccessMsg(created
+        ? `Saved family tree for ${activeRT.name} to the RT Genealogy Vault.`
+        : `The linked family for ${activeRT.name} is already in the RT Genealogy Vault.`);
+    } catch (error) {
+      setSaveSuccessMsg(error instanceof Error ? error.message : 'Could not save this family to the Vault.');
+    }
     setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
 

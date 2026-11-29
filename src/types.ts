@@ -206,7 +206,13 @@ export interface LegalHeir {
 }
 
 // ==================== MASTER RT GENEALOGY VAULT / REGISTRY ====================
+export interface CampFamilySource {
+  caseId: string;
+  tenantId: string;
+}
+
 export interface SavedRtGenealogy {
+  sourceCampFamily?: CampFamilySource;
   sourceCaseId?: string;
   sourceTenantId?: string;
   id: string; // Unique identifier / slug
@@ -239,6 +245,7 @@ export interface SavedRtGenealogy {
 }
 
 export interface OfflineCorrection {
+  sourceCampFamily?: CampFamilySource;
   recordedTenantId: string;
   recordedTenantName: string;
   recordedTenantFatherName: string;
