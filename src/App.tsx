@@ -352,7 +352,7 @@ export default function App() {
       )}
 
       {showVault && user && !loading && (
-        <RtGenealogyVaultModal isOpen onClose={() => setShowVault(false)} />
+        <RtGenealogyVaultModal language={language} isOpen onClose={() => setShowVault(false)} />
       )}
 
       {/* RI Profile Settings Modal */}

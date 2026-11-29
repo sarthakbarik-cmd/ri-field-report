@@ -2656,7 +2656,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       </div>
 
       {/* Master RT Genealogy Vault Modal */}
-      <RtGenealogyVaultModal
+      <RtGenealogyVaultModal language={language}
         isOpen={Boolean(vaultTargetRtId)}
         onClose={() => setVaultTargetRtId(null)}
         currentRtName={rtGroups.find((g) => g.id === vaultTargetRtId)?.deceasedRtName || record.deceasedRtName}

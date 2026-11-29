@@ -2748,7 +2748,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       )}
 
       {/* Master RT Genealogy Vault Modal */}
-      <RtGenealogyVaultModal
+      <RtGenealogyVaultModal language={language}
         isOpen={isVaultModalOpen}
         onClose={() => setIsVaultModalOpen(false)}
         currentRtName={caseData.recordedTenantName}

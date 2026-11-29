@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   getAllSavedGenealogies,
+  getVaultReviewIds,
+  normalizeRtName,
   deleteSavedGenealogy,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
@@ -9,19 +11,15 @@ import {
   Users,
   Search,
   Trash2,
-  Download,
-  Calendar,
-  Layers,
   MapPin,
   X,
-  CheckCircle2,
-  Clock,
   Sparkles,
   GitBranch,
 } from 'lucide-react';
 
 interface RtGenealogyVaultModalProps {
   isOpen: boolean;
+  language: 'en' | 'or';
   onClose: () => void;
   onSelectGenealogy?: (saved: SavedRtGenealogy) => void;
   currentRtName?: string;
@@ -29,10 +27,16 @@ interface RtGenealogyVaultModalProps {
 
 export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   isOpen,
+  language,
   onClose,
   onSelectGenealogy,
   currentRtName,
 }) => {
+  const or = language === 'or';
+  const t = (english: string, odia: string) => or ? odia : english;
+  const title = t('RT Genealogy Vault', 'ଖାତା ରୟତଙ୍କ ବଂଶାବଳୀ ଭଣ୍ଡାର');
+  const close = t('Close', 'ବନ୍ଦ କରନ୍ତୁ');
+  const [reviewOnly, setReviewOnly] = useState(false);
   const [genealogies, setGenealogies] = useState<SavedRtGenealogy[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -49,35 +53,40 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     setLoading(true);
     setError('');
     setSearchQuery(currentRtName ?? '');
+    setReviewOnly(false);
     void getAllSavedGenealogies().then(data => {
       if (!active) return;
       setGenealogies(data);
       setSelectedRecord(data[0] ?? null);
       setLoadedOwner(owner);
     }).catch(() => {
-      if (active) setError('Could not read the family Vault.');
+      if (active) setError('read');
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [isOpen, currentRtName, owner]);
 
   const handleDelete = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!window.confirm('Remove this saved RT genealogy from the Vault?')) return;
+    if (!window.confirm(t('Remove this saved genealogy from the Vault?', 'ଏହି ବଂଶାବଳୀକୁ ଭଣ୍ଡାରରୁ ହଟାଇବେ କି?'))) return;
     try {
       await deleteSavedGenealogy(id);
       setGenealogies(previous => previous.filter(record => record.id !== id));
       setSelectedRecord(previous => previous?.id === id ? null : previous);
     } catch {
-      setError('Could not remove the family from the Vault. Try again when connected.');
+      setError('delete');
     }
   };
 
+  const reviewIds = useMemo(() => getVaultReviewIds(genealogies), [genealogies]);
+  const errorMessage = error === 'read' ? t('Could not read the family Vault.', 'ବଂଶାବଳୀ ଭଣ୍ଡାର ଖୋଲିହେଲା ନାହିଁ।')
+    : error === 'delete' ? t('Could not remove this family.', 'ଏହି ବଂଶାବଳୀକୁ ହଟାଇହେଲା ନାହିଁ।') : '';
   const filteredGenealogies = genealogies.filter((g) => {
-    const q = searchQuery.toLowerCase().trim();
+    if (reviewOnly && !reviewIds.has(g.id)) return false;
+    const q = normalizeRtName(searchQuery);
     if (!q) return true;
     return (
-      (g.rtName || '').toLowerCase().includes(q) ||
-      (g.rtFatherOrHusbandName || '').toLowerCase().includes(q) ||
+      normalizeRtName(g.rtName).includes(q) ||
+      normalizeRtName(g.rtFatherOrHusbandName).includes(q) ||
       (g.mouza || '').toLowerCase().includes(q) ||
       (g.village || '').toLowerCase().includes(q) ||
       (g.tahasil || '').toLowerCase().includes(q) ||
@@ -86,40 +95,29 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   });
 
   if (!isOpen) return null;
-  if (loadedOwner !== owner) return <div role="dialog" aria-label="Family Vault" className="fixed inset-0 z-50 grid place-items-center bg-slate-900/60">
+  if (loadedOwner !== owner) return <div role="dialog" aria-label={title} className="fixed inset-0 z-50 grid place-items-center bg-slate-900/60">
     <div className="rounded-lg bg-white p-4">
-      <p role="status">{error || 'Loading your family Vault…'}</p>
-      <button type="button" className="mt-2 text-indigo-800 underline" onClick={onClose}>Close</button>
+      <p role="status">{errorMessage || t('Loading the family Vault…', 'ବଂଶାବଳୀ ଭଣ୍ଡାର ଖୋଲାଯାଉଛି…')}</p>
+      <button type="button" className="mt-2 text-indigo-800 underline" onClick={onClose}>{close}</button>
     </div>
   </div>;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
-        {error && <p role="status" className="p-2 text-sm text-rose-800">{error}</p>}
+        {errorMessage && <p role="status" className="p-2 text-sm text-rose-800">{errorMessage}</p>}
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
           <div className="flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-amber-400 text-slate-950 flex items-center justify-center font-bold shadow-md">
               <Users className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-bold text-lg leading-snug">
-                  Master RT Genealogy Registry (ବଂଶାବଳୀ ଭଣ୍ଡାର)
-                </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                  Cross-Khata & Module Sync
-                </span>
-              </div>
-              <p className="text-xs text-slate-300">
-                Reuse and import legal heir genealogies tagged by Recorded Tenant across Khatas and modules
-              </p>
-            </div>
+            <h3 className="font-bold text-lg leading-snug">{title}</h3>
           </div>
 
           <button
             onClick={onClose}
+            aria-label={close}
             className="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-white/10 transition"
           >
             <X className="w-5 h-5" />
@@ -138,7 +136,8 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search RT, Father name, or Heir name..."
+                  aria-label={t('Search the Vault', 'ଭଣ୍ଡାରରେ ଖୋଜନ୍ତୁ')}
+                  placeholder={t('Search tenant, relative, or heir', 'ରୟତ, ପିତା/ସ୍ୱାମୀ କିମ୍ବା ଉତ୍ତରାଧିକାରୀ ଖୋଜନ୍ତୁ')}
                   className="w-full pl-9 pr-8 py-2 text-xs border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-indigo-500 bg-slate-50/50"
                 />
                 {searchQuery && (
@@ -150,27 +149,30 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                   </button>
                 )}
               </div>
-              <div className="flex justify-between items-center mt-2 px-1 text-[11px] text-slate-500">
-                <span>{filteredGenealogies.length} saved genealogy records</span>
-                {currentRtName && (
-                  <span className="text-indigo-600 font-semibold truncate max-w-[150px]">
-                    Filter: {currentRtName}
-                  </span>
-                )}
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-700">
+                <span>{filteredGenealogies.length} {t('records', 'ରେକର୍ଡ')}</span>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={reviewOnly} onChange={event => {
+                    setReviewOnly(event.target.checked);
+                    setSelectedRecord(null);
+                  }} />
+                  {t('Needs review', 'ଯାଞ୍ଚ ଆବଶ୍ୟକ')} ({reviewIds.size})
+                </label>
               </div>
+              {reviewOnly && <p className="mt-2 text-xs text-slate-600">{t(
+                'Compare the source case, location and heirs before choosing a record.',
+                'ରେକର୍ଡ ବାଛିବା ପୂର୍ବରୁ ମୂଳ ମାମଲା, ସ୍ଥାନ ଓ ଉତ୍ତରାଧିକାରୀଙ୍କ ତଥ୍ୟ ତୁଳନା କରନ୍ତୁ।'
+              )}</p>}
             </div>
 
             {/* List View */}
             <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
               {loading ? (
-                <div className="p-8 text-center text-xs text-slate-400">Loading saved trees...</div>
+                <div className="p-8 text-center text-xs text-slate-400">{t('Loading saved trees…', 'ସଂରକ୍ଷିତ ବଂଶାବଳୀ ଖୋଲାଯାଉଛି…')}</div>
               ) : filteredGenealogies.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <GitBranch className="w-8 h-8 text-slate-300 mx-auto" />
-                  <p className="text-xs text-slate-500 font-semibold">No saved RT genealogies found</p>
-                  <p className="text-[11px] text-slate-400">
-                    When you enter legal heirs in Khana-2 or PPAS, they are automatically saved here for instant reuse.
-                  </p>
+                  <p className="text-xs text-slate-500 font-semibold">{t('No matching records', 'ମେଳ ଖାଉଥିବା ରେକର୍ଡ ମିଳିଲା ନାହିଁ')}</p>
                 </div>
               ) : (
                 filteredGenealogies.map((rec) => {
@@ -208,7 +210,7 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                       <div className="flex items-center gap-3 mt-2 text-[10px] text-slate-500 font-medium">
                         <span className="flex items-center gap-1">
                           <Users className="w-3 h-3 text-indigo-500" />
-                          {rec.totalHeirsCount} Heirs ({rec.livingHeirsCount} living)
+                          {rec.totalHeirsCount} {t('heirs', 'ଉତ୍ତରାଧିକାରୀ')} ({rec.livingHeirsCount} {t('living', 'ଜୀବିତ')})
                         </span>
                         {rec.mouza && (
                           <span className="flex items-center gap-1">
@@ -218,10 +220,13 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                         )}
                       </div>
 
+                      {reviewIds.has(rec.id) && <span className="mt-1 inline-block rounded bg-amber-100 px-1.5 text-xs text-amber-900">
+                        {t('Needs review', 'ଯାଞ୍ଚ ଆବଶ୍ୟକ')}
+                      </span>}
                       <button
                         onClick={(e) => handleDelete(rec.id, e)}
                         className="absolute right-2 bottom-2 p-1.5 text-slate-300 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-                        title="Delete from vault"
+                        title={t('Remove from Vault', 'ଭଣ୍ଡାରରୁ ହଟାନ୍ତୁ')}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -249,8 +254,13 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                     </div>
                     <p className="text-xs text-slate-600">
                       ପିତା / ସ୍ୱାମୀ: <strong>{selectedRecord.rtFatherOrHusbandName || '---'}</strong>
-                      {selectedRecord.mouza && ` • Mouza: ${selectedRecord.mouza}`}
-                      {selectedRecord.tahasil && ` • Tahasil: ${selectedRecord.tahasil}`}
+                      {selectedRecord.mouza && ` · ${t('Mouza', 'ମୌଜା')} ${selectedRecord.mouza}`}
+                      {selectedRecord.tahasil && ` · ${t('Tahasil', 'ତହସିଲ')} ${selectedRecord.tahasil}`}
+                    </p>
+                    <p className="mt-1 break-all text-xs text-slate-600">
+                      {t('Source', 'ଉତ୍ସ')} · {selectedRecord.sourceModule}
+                      {selectedRecord.sourceCaseId && ` · ${t('Case', 'ମାମଲା')} ${selectedRecord.sourceCaseId}`}
+                      {selectedRecord.sourceTenantId && ` · ${t('Tenant', 'ରୟତ')} ${selectedRecord.sourceTenantId}`}
                     </p>
                   </div>
 
@@ -263,7 +273,7 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                       className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-xl shadow-md flex items-center gap-1.5 transition active:scale-95 shrink-0"
                     >
                       <Sparkles className="w-4 h-4 text-amber-300" />
-                      <span>⚡ Import & Apply Tree</span>
+                      <span>{t('Use this family tree', 'ଏହି ବଂଶାବଳୀ ବ୍ୟବହାର କରନ୍ତୁ')}</span>
                     </button>
                   )}
                 </div>
@@ -272,10 +282,10 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                 <div className="flex-1 overflow-y-auto p-4 space-y-3">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-                      Genealogy Hierarchy ({selectedRecord.heirs.length} Members)
+                      {t('Family members', 'ପରିବାର ସଦସ୍ୟ')} ({selectedRecord.heirs.length})
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      Last Updated: {new Date(selectedRecord.updatedAt).toLocaleDateString()}
+                      {t('Updated', 'ଅଦ୍ୟତନ')} {new Date(selectedRecord.updatedAt).toLocaleDateString(or ? 'or-IN' : 'en-IN')}
                     </span>
                   </div>
 
@@ -303,19 +313,19 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                                 <span>{heir.name}</span>
                                 {heir.isDeceased ? (
                                   <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-800 border border-rose-200">
-                                    † ମୃତ [Pre-deceased]
+                                    {t('Deceased', 'ମୃତ')}
                                   </span>
                                 ) : (
                                   <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-800 border border-emerald-200">
-                                    ✓ ଜୀବିତ ୱାରିଶ୍
+                                    {t('Living', 'ଜୀବିତ')}
                                   </span>
                                 )}
                               </div>
                               <div className="text-[11px] text-slate-500">
-                                Relationship: <strong className="text-slate-700">{heir.relationship}</strong>
+                                {t('Relationship', 'ସମ୍ପର୍କ')} · <strong className="text-slate-700">{heir.relationship}</strong>
                                 {parentHeir && (
                                   <span className="text-indigo-600 font-semibold ml-1">
-                                    (via Late {parentHeir.name})
+                                    ({t('through', 'ଶାଖା')} {parentHeir.name})
                                   </span>
                                 )}
                               </div>
@@ -339,23 +349,20 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-400">
                 <Users className="w-12 h-12 text-slate-200 mb-2" />
-                <p className="text-xs font-semibold text-slate-500">Select a Recorded Tenant from the list</p>
-                <p className="text-[11px] text-slate-400 max-w-sm mt-1">
-                  Preview full genealogical hierarchy and import it directly into your current Khata or report.
-                </p>
+                <p className="text-xs font-semibold text-slate-500">{t('Select a record to compare the family details', 'ପରିବାର ତଥ୍ୟ ତୁଳନା ପାଇଁ ଏକ ରେକର୍ଡ ବାଛନ୍ତୁ')}</p>
+
               </div>
             )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-xs text-slate-500">
-          <span>💡 Tagged automatically by RT Name & Father's Name across all Khatas</span>
+        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end text-xs text-slate-500">
           <button
             onClick={onClose}
             className="px-4 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-lg transition"
           >
-            Close
+            {close}
           </button>
         </div>
       </div>

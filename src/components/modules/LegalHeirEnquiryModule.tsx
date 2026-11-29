@@ -2020,7 +2020,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       )}
 
       {/* RT Genealogy Vault Modal */}
-      <RtGenealogyVaultModal
+      <RtGenealogyVaultModal language={language}
         isOpen={isVaultModalOpen}
         onClose={() => setIsVaultModalOpen(false)}
         onSelectGenealogy={handleApplySavedGenealogy}

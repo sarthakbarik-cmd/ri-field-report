@@ -935,7 +935,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
       )}
 
       {/* Master RT Genealogy Vault Modal */}
-      <RtGenealogyVaultModal
+      <RtGenealogyVaultModal language={language}
         isOpen={isVaultModalOpen}
         onClose={() => setIsVaultModalOpen(false)}
         currentRtName={activeRT?.name}

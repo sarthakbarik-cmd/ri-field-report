@@ -266,14 +266,14 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
         <section aria-labelledby="workspace-heading" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">Workspaces</h2>
+            <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">{language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces'}</h2>
             {user && <button type="button" onClick={onOpenVault}
               className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
               {language === 'or' ? 'ଆର୍‌ଟି ବଂଶାବଳୀ ଭଣ୍ଡାର' : 'RT Genealogy Vault'}
             </button>}
           </div>
           <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {modules.map(({ id, icon: Icon, title, odia, description }) => (
+            {modules.map(({ id, icon: Icon, title, odia, description, odiaDescription }) => (
               <button
                 key={id}
                 type="button"
@@ -283,10 +283,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
                   <Icon aria-hidden="true" className="h-5 w-5" />
                 </span>
-                <span className="text-base font-bold leading-snug text-slate-900">{title}</span>
-                <span lang="or" className="mt-1 text-sm text-slate-600">{odia}</span>
-                <span className="mt-3 text-sm leading-relaxed text-slate-700">{description}</span>
-                <span className="mt-auto pt-4 text-sm font-semibold text-blue-800 group-hover:underline">Open workspace</span>
+                <span className="text-base font-bold leading-snug text-slate-900">{language === 'or' ? odia : title}</span>
+                {language === 'en' && <span lang="or" className="mt-1 text-sm text-slate-600">{odia}</span>}
+                <span className="mt-3 text-sm leading-relaxed text-slate-700">{language === 'or' ? odiaDescription : description}</span>
+                <span className="mt-auto pt-4 text-sm font-semibold text-blue-800 group-hover:underline">{language === 'or' ? 'ଖୋଲନ୍ତୁ' : 'Open workspace'}</span>
               </button>
             ))}
           </div>

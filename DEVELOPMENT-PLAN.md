@@ -33,8 +33,7 @@ separate. Keep the 30-day, account-specific RoR cache with dates and refresh.
   language, preview and confirm before applying. Keep issued signatures intact.
 - Complete the Odia interface; support Odia and English input, normalized digit
   processing and original official names. Keep report language independent.
-- Support account-specific offline reading, drafts, and previews. Review conflicts
-  when syncing. Keep official issuance and serial allocation online.
+- Offline reading, drafts, and conflict resolution are deferred. Use the portal online for this phase.
 
 ## Current rollout
 The jurisdiction pilot, Bhulekh lookups, shared signatures for Dispatch, G Form
@@ -45,3 +44,5 @@ missing Vault entries automatically. Existing entries are preserved. The first s
 and full Odia/offline support are pending.
 
 Completed Offline Correction dossiers and Legal Heir Enquiry reports use profile signatures and the single annual Dispatch Register series. Case issuance archives the PDF and number together. Legal Heir’s online application reference is optional.
+
+The Vault highlights potential duplicate records for manual comparison. The Vault and dashboard workspace cards follow the interface language.

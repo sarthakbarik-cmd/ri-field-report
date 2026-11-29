@@ -315,6 +315,26 @@ export async function findMatchingGenealogy(
   return matches.length === 1 ? matches[0] : null;
 }
 
+export function getVaultReviewIds(records: readonly SavedRtGenealogy[]) {
+  const byName = new Map<string, { id: string; relative: string }[]>();
+  for (const record of records) {
+    const name = normalizeRtName(record.rtName);
+    if (!name) continue;
+    const group = byName.get(name) ?? [];
+    group.push({ id: record.id, relative: normalizeRtName(record.rtFatherOrHusbandName) });
+    byName.set(name, group);
+  }
+  const review = new Set<string>();
+  for (const group of byName.values()) {
+    const counts = new Map<string, number>();
+    for (const { relative } of group) counts.set(relative, (counts.get(relative) ?? 0) + 1);
+    for (const { id, relative } of group) {
+      if (group.length > 1 && (counts.has('') || (counts.get(relative) ?? 0) > 1)) review.add(id);
+    }
+  }
+  return review;
+}
+
 export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
   const uid = currentUid();
   let vault = getLocalVault(uid);
