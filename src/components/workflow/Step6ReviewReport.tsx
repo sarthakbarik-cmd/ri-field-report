@@ -24,6 +24,7 @@ interface Step6ReviewReportProps {
   caseData: CaseData;
   onEditStep: (step: number) => void;
   onCompleteCase: () => void;
+  completing?: boolean;
   language: 'en' | 'or';
 }
 
@@ -31,6 +32,7 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
   caseData,
   onEditStep,
   onCompleteCase,
+  completing = false,
   language,
 }) => {
   const [isExporting, setIsExporting] = useState(false);
@@ -191,10 +193,11 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
 
           <button
             onClick={onCompleteCase}
+            disabled={completing}
             className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs shadow transition flex items-center space-x-1.5"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Complete & Archive</span>
+            <span>{completing ? 'Saving…' : 'Complete & Archive'}</span>
           </button>
         </div>
       </div>

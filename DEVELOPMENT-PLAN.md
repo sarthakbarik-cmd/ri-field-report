@@ -28,8 +28,8 @@ separate. Keep the 30-day, account-specific RoR cache with dates and refresh.
   with Annexure II. Test multiple recorded tenants and deceased branches.
 
 ## Access, signatures, Odia, and offline
-- Scope the Vault and RI signatures to the signed-in account. Import old browser
-  Vault records only after confirmation of the current account.
+- Scope the Vault and RI signatures to the signed-in account. The one-time
+  legacy and saved-case imports were retired after migration.
 - Manage English and Odia RI signatures in Profile Settings. Choose by document
   language, preview and confirm before applying. Keep issued signatures intact.
 - Complete the Odia interface; support Odia and English input, normalized digit
@@ -40,6 +40,7 @@ separate. Keep the 30-day, account-specific RoR cache with dates and refresh.
 ## Current rollout
 The jurisdiction pilot, Bhulekh lookups, shared signatures for Dispatch, G Form
 and Column 2, account-scoped Vault storage, and PPAS case import are implemented.
-The current increment adds old Vault import, unified workspace navigation, and a
-linked Camp-to-Offline handoff. The shared editor migration, document-mode audit,
+Unified workspace navigation and a linked Camp-to-Offline handoff are live.
+Completed Khana-2, Column 2, PPAS, and Legal Heir case flows now populate
+missing Vault entries automatically. Existing entries are preserved. The shared editor migration, document-mode audit,
 remaining signature integrations, and full Odia/offline support are pending.

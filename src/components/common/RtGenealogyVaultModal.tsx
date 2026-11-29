@@ -1,11 +1,7 @@
-import { importFamiliesFromSavedCases } from '../../services/recoverVaultFromCases';
-import { auth } from '../../lib/firebase';
 import React, { useState, useEffect } from 'react';
 import {
   getAllSavedGenealogies,
   deleteSavedGenealogy,
-  importLegacyVault,
-  legacyVaultImportCount,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
 import { SavedRtGenealogy } from '../../types';
@@ -46,11 +42,6 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   const owner = user?.uid ?? 'guest';
   const [loadedOwner, setLoadedOwner] = useState('');
   const [error, setError] = useState('');
-  const [importing, setImporting] = useState(false);
-  const [message, setMessage] = useState('');
-  const [includeUnassigned, setIncludeUnassigned] = useState(false);
-  const legacyCount = user ? legacyVaultImportCount(user.uid) : 0;
-
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
@@ -58,8 +49,6 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     setLoading(true);
     setError('');
     setSearchQuery(currentRtName ?? '');
-    setIncludeUnassigned(false);
-    setMessage('');
     void getAllSavedGenealogies().then(data => {
       if (!active) return;
       setGenealogies(data);
@@ -82,50 +71,6 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
       setError('Could not remove the family from the Vault. Try again when connected.');
     }
   };
-
-  async function claimLegacy() {
-    if (!user || importing || !legacyCount) return;
-    if (!window.confirm(`Import ${legacyCount} older family records from this browser into ${user.email || 'the signed-in account'}?`)) return;
-    setImporting(true);
-    setError('');
-    setMessage('');
-    try {
-      const count = await importLegacyVault(user.uid);
-      const records = await getAllSavedGenealogies();
-      if (auth.currentUser?.uid !== user.uid) return;
-      setGenealogies(records);
-      setSelectedRecord(records[0] ?? null);
-      setMessage(`Old Vault import complete · ${count} family records.`);
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not import the old Vault.');
-    } finally {
-      setImporting(false);
-    }
-  }
-
-  async function recoverCases() {
-    if (!user || importing) return;
-    const uid = user.uid;
-    if (includeUnassigned && !window.confirm(`Also import unassigned saved cases from this browser into ${user.email || 'the signed-in account'}?`)) return;
-    setImporting(true);
-    setError('');
-    setMessage('');
-    try {
-      const result = await importFamiliesFromSavedCases(uid, includeUnassigned);
-      const records = await getAllSavedGenealogies();
-      if (auth.currentUser?.uid !== uid) return;
-      setGenealogies(records);
-      setSelectedRecord(records[0] ?? null);
-      setSearchQuery('');
-      setMessage(`Scanned ${result.cases} saved cases · Found ${result.families} family records · Added ${result.added} · Existing entries kept.`);
-    } catch (cause) {
-      if (auth.currentUser?.uid === uid) {
-        setError(cause instanceof Error ? cause.message : 'Could not complete the import. Retry to pick up remaining families.');
-      }
-    } finally {
-      setImporting(false);
-    }
-  }
 
   const filteredGenealogies = genealogies.filter((g) => {
     const q = searchQuery.toLowerCase().trim();
@@ -152,23 +97,6 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
         {error && <p role="status" className="p-2 text-sm text-rose-800">{error}</p>}
-        {message && <p className="p-2 text-sm" role="status">{message}</p>}
-        {user && <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b bg-indigo-50 p-3 text-sm">
-          <button type="button" disabled={importing} onClick={() => void recoverCases()}
-            className="font-semibold text-indigo-800 underline disabled:opacity-50">
-            {importing ? 'Importing…' : 'Import families from saved cases'}
-          </button>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={includeUnassigned} disabled={importing}
-              onChange={event => setIncludeUnassigned(event.target.checked)} />
-            Include unassigned cases saved on this browser
-          </label>
-        </div>}
-        {legacyCount > 0 && <div className="flex flex-wrap items-center gap-2 border-b bg-amber-50 p-3 text-sm">
-          <span>{legacyCount} older family records found on this browser.</span>
-          <button type="button" disabled={importing} className="font-semibold text-indigo-800 underline"
-            onClick={() => void claimLegacy()}>{importing ? 'Importing…' : 'Import old Vault to this account'}</button>
-        </div>}
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
           <div className="flex items-center space-x-3">

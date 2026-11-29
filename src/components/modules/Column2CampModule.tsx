@@ -1,3 +1,4 @@
+import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
@@ -356,7 +357,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     setViewMode('editor');
   };
 
-  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status']) => {
+  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false) => {
     const hasCoreInfo =
       Boolean(record.mouza.trim()) &&
       Boolean(record.khataNo.trim()) &&
@@ -388,6 +389,14 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       }
     }
 
+    if (user && saveFamilies && saved.status !== 'Draft') {
+      try {
+        await saveFamiliesFromCompletedCase(user.uid, { kind: 'COLUMN_2_CAMP', data: saved });
+      } catch {
+        showNotice('error', 'Camp record saved. The family Vault could not sync. Save & Preview again to retry.');
+        return;
+      }
+    }
     await loadRecords();
     showNotice('success', `Saved Annexure-II record (${saved.mouza || 'Draft'} · Khata ${saved.khataNo || '—'}).`);
   };
@@ -2219,7 +2228,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               <button
                 type="button"
                 onClick={async () => {
-                  await handleSaveRecord();
+                  await handleSaveRecord(undefined, true);
                   setActiveTab('print');
                 }}
                 className="px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"

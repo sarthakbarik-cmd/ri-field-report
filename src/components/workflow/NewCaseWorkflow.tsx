@@ -1,3 +1,5 @@
+import { auth } from '../../lib/firebase';
+import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState } from 'react';
 import { CaseData, RORExtractionResult, OfflineCorrection, FieldVerification } from '../../types';
 import { WORKFLOW_STEPS, WorkflowProgressBar } from './WorkflowProgressBar';
@@ -26,6 +28,8 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
 }) => {
   const [currentStep, setCurrentStep] = useState<number>(initialStep);
   const [maxReachedStep, setMaxReachedStep] = useState<number>(initialStep);
+  const [completing, setCompleting] = useState(false);
+  const [completeError, setCompleteError] = useState('');
 
   const goToStep = (step: number) => {
     setCurrentStep(step);
@@ -52,6 +56,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
 
     const saved = saveCase(newCase);
     onUpdateCase(saved);
+    return saved;
   };
 
   // Step 1 Success Handler
@@ -180,18 +185,33 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
         )}
 
         {currentStep === 6 && (
-          <Step6ReviewReport
-            caseData={caseData}
-            onEditStep={(step) => goToStep(step)}
-            onCompleteCase={() => {
-              handlePartialUpdate({
-                status: 'Completed',
-                verifiedAt: new Date().toISOString(),
-              });
-              onFinishCase();
-            }}
-            language={language}
-          />
+          <div>
+            {completeError && <p role="alert" className="mx-auto max-w-5xl p-2 text-sm text-rose-800">{completeError}</p>}
+            <Step6ReviewReport
+              caseData={caseData}
+              completing={completing}
+              onEditStep={(step) => { if (!completing) goToStep(step); }}
+              onCompleteCase={async () => {
+                if (completing) return;
+                setCompleting(true);
+                setCompleteError('');
+                const uid = auth.currentUser?.uid;
+                const completed = handlePartialUpdate({
+                  status: 'Completed',
+                  verifiedAt: caseData.verifiedAt || new Date().toISOString(),
+                });
+                try {
+                  if (uid) await saveFamiliesFromCompletedCase(uid, { kind: 'KHANA_2', data: completed });
+                  onFinishCase();
+                } catch {
+                  setCompleteError('Case saved. The family Vault could not sync. Complete the case again to retry.');
+                } finally {
+                  setCompleting(false);
+                }
+              }}
+              language={language}
+            />
+          </div>
         )}
       </main>
     </div>

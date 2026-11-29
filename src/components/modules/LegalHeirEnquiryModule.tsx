@@ -1,3 +1,4 @@
+import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileText,
@@ -59,7 +60,6 @@ import { useAuth } from '../../lib/AuthContext';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
-  saveRtGenealogy,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
 
@@ -423,34 +423,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       }
     }
 
-    // Also offer/save genealogy tree to Master RT Vault if genealogyTree is populated
-    if (isReportGenerated && updated.deceasedName && updated.genealogyTree.length > 0) {
+    if (user && isReportGenerated) {
       try {
-        await saveRtGenealogy({
-          sourceCaseId: updated.id,
-          rtName: updated.deceasedName,
-          rtFatherOrHusbandName: updated.deceasedFatherHusband,
-          mouza: updated.mouza,
-          village: updated.applicantVillage || updated.mouza,
-          tahasil: updated.tahasil,
-          district: updated.district,
-          sourceModule: 'LEGAL_HEIR_ENQUIRY',
-          heirs: updated.genealogyTree.map((h, idx) => ({
-            id: h.id,
-            slNo: idx + 1,
-            name: h.name,
-            relationship: h.relationship,
-            fatherOrHusbandName: h.fatherOrHusbandName,
-            parentHeirId: h.parentHeirId,
-            isDeceased: h.isDeceased,
-            isApplicant: h.isApplicant,
-            age: h.age,
-            phone: h.phone,
-            address: h.address,
-          })),
-        });
-      } catch (vaultErr) {
-        console.warn('Could not auto-save to RT Vault:', vaultErr);
+        await saveFamiliesFromCompletedCase(user.uid, { kind: 'LEGAL_HEIR_ENQUIRY', data: updated });
+      } catch {
+        setActionNotice({ type: 'error', message: 'Case saved. The family Vault could not sync. Save the report again to retry.' });
+        return;
       }
     }
 

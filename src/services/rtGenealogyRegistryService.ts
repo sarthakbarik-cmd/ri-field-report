@@ -15,59 +15,6 @@ const vaultKey = (uid: string | null) => `${STORAGE_KEY}:${uid ?? 'guest'}`;
 const currentUid = () => auth.currentUser?.uid ?? null;
 const vaultCollection = (uid: string) => collection(db, 'users', uid, 'rtGenealogies');
 
-const LEGACY_KEY = 'offline_rt_genealogies_vault_v1';
-const LEGACY_CLAIM_KEY = `${LEGACY_KEY}:claim`;
-
-function legacyFamilies(): SavedRtGenealogy[] {
-  const raw = localStorage.getItem(LEGACY_KEY);
-  if (!raw) return [];
-  const byId = new Map<string, SavedRtGenealogy>();
-  for (const entry of Object.values(JSON.parse(raw) as Record<string, SavedRtGenealogy>)) {
-    if (entry && typeof entry.id === 'string' && entry.id && typeof entry.rtName === 'string' &&
-      entry.rtName.trim() && Array.isArray(entry.heirs) && entry.heirs.length) byId.set(entry.id, entry);
-  }
-  return [...byId.values()];
-}
-
-export function legacyVaultImportCount(uid: string): number {
-  if (currentUid() !== uid) return 0;
-  try {
-    const claim = JSON.parse(localStorage.getItem(LEGACY_CLAIM_KEY) || 'null');
-    return claim && (claim.uid !== uid || claim.complete) ? 0 : legacyFamilies().length;
-  } catch {
-    return 0;
-  }
-}
-
-export async function importLegacyVault(uid: string): Promise<number> {
-  async function run() {
-    if (currentUid() !== uid || !navigator.onLine) throw new Error('Sign in and connect before importing.');
-    const entries = legacyFamilies();
-    if (!legacyVaultImportCount(uid) || !entries.length) return 0;
-    // Reserve ownership before sending any records. An interrupted import can be retried by this account.
-    localStorage.setItem(LEGACY_CLAIM_KEY, JSON.stringify({ uid, complete: false }));
-    for (const entry of entries) {
-      if (currentUid() !== uid) throw new Error('The signed-in account changed. Reopen the Vault to retry.');
-      const id = `legacy_${encodeURIComponent(entry.id)}`;
-      const ref = doc(vaultCollection(uid), id);
-      const saved = await runTransaction(db, async transaction => {
-        const existing = await transaction.get(ref);
-        if (existing.exists()) return existing.data() as SavedRtGenealogy;
-        const record = { ...entry, id };
-        transaction.set(ref, JSON.parse(JSON.stringify(record)));
-        return record;
-      });
-      if (currentUid() !== uid) throw new Error('The signed-in account changed. Reopen the Vault to retry.');
-      const vault = getLocalVault(uid);
-      if (!vault[id] || saved.updatedAt > vault[id].updatedAt) vault[id] = saved;
-      setLocalVault(uid, vault);
-    }
-    localStorage.setItem(LEGACY_CLAIM_KEY, JSON.stringify({ uid, complete: true }));
-    return entries.length;
-  }
-  return navigator.locks ? navigator.locks.request(LEGACY_CLAIM_KEY, run) : run();
-}
-
 /**
  * Normalizes name / text for fuzzy and exact composite key matching
  * Strips common honorifics (Late, Swargata, Sri, Shree, Smt, etc.) and punctuation
@@ -129,11 +76,10 @@ function familyId(entry: FamilyDraft) {
     : crypto.randomUUID());
 }
 
-export async function recoverSavedFamily(uid: string, entry: FamilyDraft): Promise<boolean> {
+export async function saveCompletedFamily(uid: string, entry: FamilyDraft): Promise<boolean> {
   if (currentUid() !== uid) throw new Error('The signed-in account changed.');
   const id = familyId(entry);
   const vault = getLocalVault(uid);
-  if (vault[id]) return false;
   const now = new Date().toISOString();
   const record: SavedRtGenealogy = {
     ...entry,
@@ -144,13 +90,19 @@ export async function recoverSavedFamily(uid: string, entry: FamilyDraft): Promi
     createdAt: now,
     updatedAt: now,
   };
+  if (!navigator.onLine) {
+    if (vault[id]) return false;
+    localStorage.setItem(vaultKey(uid), JSON.stringify({ ...vault, [id]: record }));
+    return true;
+  }
   const ref = doc(vaultCollection(uid), id);
   const result = await runTransaction(db, async transaction => {
     if (currentUid() !== uid) throw new Error('The signed-in account changed.');
     const existing = await transaction.get(ref);
     if (existing.exists()) return { created: false, family: existing.data() as SavedRtGenealogy };
-    transaction.set(ref, JSON.parse(JSON.stringify(record)));
-    return { created: true, family: record };
+    const family = vault[id] ?? record;
+    transaction.set(ref, JSON.parse(JSON.stringify(family)));
+    return { created: true, family };
   });
   if (currentUid() === uid) {
     const current = getLocalVault(uid);

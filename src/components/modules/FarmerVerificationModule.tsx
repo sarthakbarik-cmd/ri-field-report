@@ -1,3 +1,4 @@
+import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
@@ -658,21 +659,13 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         await saveCloudFarmerCase(user.uid, updated);
       }
 
-      // Auto-save RT genealogy to master vault
-      if (caseData.recordedTenantName && caseData.heirs.length > 0) {
-        await saveRtGenealogyFromPpas(
-          caseData.recordedTenantName,
-          caseData.recordedTenantFather || '',
-          caseData.heirs,
-          {
-            sourceCaseId: caseData.id,
-            sourceTenantId: caseData.selectedRtId,
-            mouza: caseData.mouza,
-            village: caseData.village,
-            tahasil: caseData.tahasil,
-            district: caseData.district,
-          }
-        );
+      if (user) {
+        try {
+          await saveFamiliesFromCompletedCase(user.uid, { kind: 'PPAS', data: updated });
+        } catch {
+          setActionNotice({ type: 'error', message: 'PPAS case saved. The family Vault could not sync. Save again to retry.' });
+          return;
+        }
       }
 
       setSavedSuccess(true);
