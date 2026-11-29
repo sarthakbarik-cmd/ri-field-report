@@ -1,3 +1,4 @@
+import { odiaProfileLabels } from '../utils/profileOdia';
 import React, { useState, useEffect } from 'react';
 import { modules } from '../modules';
 import {
@@ -73,6 +74,10 @@ export const Dashboard: React.FC<DashboardProps> = ({
   onOpenVault,
   language,
 }) => {
+  const odia = language === 'or';
+  const profileLabels = odia ? odiaProfileLabels(riProfile) : {
+    name: riProfile.riName, circle: riProfile.riCircle, tahasil: riProfile.tahasil, district: riProfile.district,
+  };
   const { user, isCloudSynced } = useAuth();
   const [isSyncingAll, setIsSyncingAll] = useState(false);
   const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
@@ -188,19 +193,19 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-600/40 text-blue-200 border border-blue-400/30 flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-blue-300" />
                 <span>
-                  {riProfile.riCircle ? `RI Circle: ${riProfile.riCircle}` : 'Revenue Inspector Workspace'}
+                  {profileLabels.circle ? `${odia ? 'ରାଜସ୍ୱ ମଣ୍ଡଳ' : 'RI Circle'} · ${profileLabels.circle}` : (odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ କାର୍ଯ୍ୟ ବିଭାଗ' : 'Revenue Inspector Workspace')}
                 </span>
               </span>
 
               {riProfile.tahasil && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700/60 text-slate-300 border border-slate-600">
-                  Tahasil: {riProfile.tahasil}
+                  {odia ? 'ତହସିଲ' : 'Tahasil'} · {profileLabels.tahasil}
                 </span>
               )}
 
               {riProfile.district && (
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-700/60 text-slate-300 border border-slate-600">
-                  District: {riProfile.district}
+                  {odia ? 'ଜିଲ୍ଲା' : 'District'} · {profileLabels.district}
                 </span>
               )}
 
@@ -214,9 +219,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
             {/* Personalized greeting */}
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
-              <span>Welcome, {riProfile.riName || 'Revenue Inspector'}</span>
+              <span>{odia ? 'ସ୍ୱାଗତ' : 'Welcome'}, {profileLabels.name || (odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector')}</span>
               <span className="text-blue-400 font-normal text-lg sm:text-xl">
-                {riProfile.designation ? `(${riProfile.designation})` : ''}
+                {riProfile.designation ? `(${odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : riProfile.designation})` : ''}
               </span>
             </h1>
 
@@ -388,24 +393,24 @@ export const Dashboard: React.FC<DashboardProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
             <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
               <Building2 className="w-4 h-4 text-blue-600" />
-              <span>Jurisdiction & RI Profile</span>
+              <span>{odia ? 'ଅଧିକାର କ୍ଷେତ୍ର ଓ ଅଧିକାରୀଙ୍କ ପ୍ରୋଫାଇଲ୍' : 'Jurisdiction & RI Profile'}</span>
             </h4>
             <div className="space-y-2 text-xs text-slate-700 bg-slate-50 p-4 rounded-xl border border-slate-200">
               <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">Revenue Inspector:</span>
-                <span className="font-bold text-slate-900">{riProfile.riName || 'Not configured'}</span>
+                <span className="text-slate-500">{odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector'}</span>
+                <span className="font-bold text-slate-900">{profileLabels.name || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
               </div>
               <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">RI Circle:</span>
-                <span className="font-bold text-slate-900">{riProfile.riCircle || 'Not configured'}</span>
+                <span className="text-slate-500">{odia ? 'ରାଜସ୍ୱ ମଣ୍ଡଳ' : 'RI Circle'}</span>
+                <span className="font-bold text-slate-900">{profileLabels.circle || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
               </div>
               <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">Tahasil:</span>
-                <span className="font-bold text-slate-900">{riProfile.tahasil || 'Not configured'}</span>
+                <span className="text-slate-500">{odia ? 'ତହସିଲ' : 'Tahasil'}</span>
+                <span className="font-bold text-slate-900">{profileLabels.tahasil || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
               </div>
               <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">District:</span>
-                <span className="font-bold text-slate-900">{riProfile.district || 'Not configured'}</span>
+                <span className="text-slate-500">{odia ? 'ଜିଲ୍ଲା' : 'District'}</span>
+                <span className="font-bold text-slate-900">{profileLabels.district || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
               </div>
               <div className="flex justify-between pt-0.5">
                 <span className="text-slate-500">Dispatch Prefix:</span>

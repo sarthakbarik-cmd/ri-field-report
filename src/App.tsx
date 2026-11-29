@@ -32,12 +32,34 @@ import { useAuth } from './lib/AuthContext';
 import { ArrowLeft, Printer } from 'lucide-react';
 
 export default function App() {
-  const { user, loading } = useAuth();
+  const { user, userProfile, loading, updateProfile } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
   const [cases, setCases] = useState<CaseData[]>([]);
   const [activeCase, setActiveCase] = useState<CaseData | null>(null);
   const [currentView, setCurrentView] = useState<'dashboard' | 'workflow' | 'report'>('dashboard');
-  const [language, setLanguage] = useState<'en' | 'or'>('en');
+  const [guestLanguage, setGuestLanguage] = useState<'en' | 'or'>(() => localStorage.getItem('ri-interface-language') === 'en' ? 'en' : 'or');
+  const [savingLanguage, setSavingLanguage] = useState(false);
+  const [languageError, setLanguageError] = useState(false);
+  const language = user ? userProfile?.interfaceLanguage ?? 'or' : guestLanguage;
+  useEffect(() => { document.documentElement.lang = language; }, [language]);
+  async function toggleLanguage() {
+    if (savingLanguage) return;
+    const next = language === 'or' ? 'en' : 'or';
+    if (!user) {
+      setGuestLanguage(next);
+      localStorage.setItem('ri-interface-language', next);
+      return;
+    }
+    setSavingLanguage(true);
+    setLanguageError(false);
+    try {
+      await updateProfile({ interfaceLanguage: next });
+    } catch {
+      setLanguageError(true);
+    } finally {
+      setSavingLanguage(false);
+    }
+  }
   const [showAILogModal, setShowAILogModal] = useState(false);
   const [showRIProfileModal, setShowRIProfileModal] = useState(false);
   const [showVault, setShowVault] = useState(false);
@@ -176,7 +198,7 @@ export default function App() {
         activeCaseId={activeCase?.id}
         language={language}
         riProfile={riProfile}
-        onToggleLanguage={() => setLanguage(language === 'en' ? 'or' : 'en')}
+        onToggleLanguage={() => void toggleLanguage()}
         onNewCase={handleNewCase}
         onGoToDashboard={() => handleSelectModule('HOME')}
         onOpenAILog={activeCase ? () => setShowAILogModal(true) : undefined}
@@ -325,7 +347,7 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
-        {activeModule === 'DISPATCH' && <div key={user?.uid || 'guest'}><DispatchModule profile={riProfile} /></div>}
+        {activeModule === 'DISPATCH' && <div key={user?.uid || 'guest'}><DispatchModule profile={riProfile} interfaceLanguage={language} /></div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule
@@ -354,6 +376,10 @@ export default function App() {
       {showVault && user && !loading && (
         <RtGenealogyVaultModal language={language} isOpen onClose={() => setShowVault(false)} />
       )}
+
+      {languageError && <p role="alert" className="px-4 py-2 text-sm text-rose-800 print:hidden">
+        {language === 'or' ? 'ଭାଷା ପସନ୍ଦ ସଂରକ୍ଷିତ ହେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।' : 'Could not save the language preference. Try again.'}
+      </p>}
 
       {/* RI Profile Settings Modal */}
       {showRIProfileModal && !loading && <div key={user?.uid || 'guest'}><RIProfileModal

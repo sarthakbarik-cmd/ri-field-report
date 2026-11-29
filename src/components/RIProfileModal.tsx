@@ -1,3 +1,4 @@
+import { odiaProfileLabels } from '../utils/profileOdia';
 import { ProfileSignatures } from './ProfileSignatures';
 import { RIJurisdictionPicker, type RIJurisdictionSelection } from './RIJurisdictionPicker';
 import React, { useState } from 'react';
@@ -22,6 +23,12 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
 }) => {
   const { user, updateProfile } = useAuth();
 
+  const [odiaLabels, setOdiaLabels] = useState({
+    riNameOdia: currentProfile.riNameOdia ?? '',
+    riCircleOdia: currentProfile.riCircleOdia ?? '',
+    tahasilOdia: currentProfile.tahasilOdia ?? '',
+    districtOdia: currentProfile.districtOdia ?? '',
+  });
   const [riName, setRiName] = useState(currentProfile.riName || '');
   const [designation, setDesignation] = useState(currentProfile.designation || 'Revenue Inspector (ରାଜସ୍ୱ ନିରୀକ୍ଷକ)');
   const [riCircle, setRiCircle] = useState(currentProfile.riCircle || '');
@@ -39,6 +46,12 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
   const fillFromBrowser = () => {
     if (!browserProfile) return;
     setRiName(browserProfile.riName);
+    setOdiaLabels({
+      riNameOdia: browserProfile.riNameOdia ?? '',
+      riCircleOdia: browserProfile.riCircleOdia ?? '',
+      tahasilOdia: browserProfile.tahasilOdia ?? '',
+      districtOdia: browserProfile.districtOdia ?? '',
+    });
     setRiCircle(browserProfile.riCircle);
     setDesignation(browserProfile.designation || 'Revenue Inspector');
     setTahasil(browserProfile.tahasil || '');
@@ -68,6 +81,10 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
     setSaveError('');
     const updated: RIProfile = {
       riName: riName.trim(),
+      riNameOdia: odiaLabels.riNameOdia.trim(),
+      riCircleOdia: odiaLabels.riCircleOdia.trim(),
+      tahasilOdia: odiaLabels.tahasilOdia.trim(),
+      districtOdia: odiaLabels.districtOdia.trim(),
       designation: designation.trim(),
       jurisdiction: selection?.jurisdiction,
       riCircle: selection?.circle ?? riCircle.trim(),
@@ -82,6 +99,10 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
       if (user) {
         await updateProfile({
           name: updated.riName,
+          riNameOdia: updated.riNameOdia,
+          riCircleOdia: updated.riCircleOdia,
+          tahasilOdia: updated.tahasilOdia,
+          districtOdia: updated.districtOdia,
           jurisdiction: updated.jurisdiction,
           riCircle: updated.riCircle,
           tahasil: updated.tahasil,
@@ -184,6 +205,22 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
                 />
               </div>
             </div>
+
+            <fieldset className="grid gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-2">
+              <legend className="px-1 text-xs font-semibold">ଓଡ଼ିଆ ନାମ / Odia spellings</legend>
+              <p className="text-xs text-slate-600 sm:col-span-2">These spellings appear on the Odia dashboard and dispatch letterhead.</p>
+              {([
+                ['riNameOdia', 'ଅଧିକାରୀଙ୍କ ନାମ', ''],
+                ['riCircleOdia', 'ରାଜସ୍ୱ ମଣ୍ଡଳ', odiaProfileLabels({ riName, riCircle: selection?.circle ?? riCircle }).circle],
+                ['tahasilOdia', 'ତହସିଲ', odiaProfileLabels({ riName, riCircle, tahasil: selection?.tahasil ?? tahasil }).tahasil],
+                ['districtOdia', 'ଜିଲ୍ଲା', odiaProfileLabels({ riName, riCircle, district: selection?.district ?? district }).district],
+              ] as const).map(([key, label, hint]) => (
+                <label key={key} className="grid gap-1 text-xs font-semibold">{label}
+                  <input lang="or" className="rounded-lg border border-slate-300 p-2" value={odiaLabels[key]}
+                    placeholder={hint} onChange={event => setOdiaLabels(previous => ({ ...previous, [key]: event.target.value }))} />
+                </label>
+              ))}
+            </fieldset>
 
             {user && <RIJurisdictionPicker initial={currentProfile.jurisdiction} onSelect={setSelection} />}
             {!user && <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

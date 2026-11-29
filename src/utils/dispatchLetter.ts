@@ -1,3 +1,5 @@
+import type { RIProfile } from '../types';
+import { odiaProfileLabels } from './profileOdia';
 import type { DispatchEntry, LetterDraft } from '../services/dispatchRegister';
 
 const labels = {
@@ -99,10 +101,15 @@ export function letterParagraphs(entry: LetterDraft) {
   ].filter(Boolean);
 }
 
-export function letterLayout(office: string, tahasil?: string, district?: string) {
-  return { header: office || 'Office of the Revenue Inspector', footer: [tahasil, district].filter(Boolean).join(' · ') };
+export function odiaLetterLayout(profile: RIProfile): NonNullable<DispatchEntry['layout']> {
+  const { circle, tahasil, district } = odiaProfileLabels(profile);
+  return {
+    header: ['ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ କାର୍ଯ୍ୟାଳୟ', circle].filter(Boolean).join(', '),
+    footer: [tahasil && `ତହସିଲ · ${tahasil}`, district && `ଜିଲ୍ଲା · ${district}`].filter(Boolean).join('  |  '),
+    stationeryLanguage: 'or',
+  };
 }
 
 export function issuedLetterLayout(entry: DispatchEntry) {
-  return entry.layout ?? letterLayout(entry.office);
+  return entry.layout ?? { header: entry.office || 'Office of the Revenue Inspector', footer: '' };
 }

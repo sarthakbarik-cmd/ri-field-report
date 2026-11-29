@@ -20,7 +20,7 @@ export interface DispatchEntry extends LetterDraft {
   office: string;
   officer: string;
   cancelledReason?: string;
-  layout?: { header: string; footer: string };
+  layout?: { header: string; footer: string; stationeryLanguage?: 'or' };
   pdfParts?: number;
   signedBy?: string;
   signedAt?: string;

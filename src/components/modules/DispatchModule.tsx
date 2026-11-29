@@ -1,3 +1,4 @@
+import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, lette
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
-import { dispatchEmblem, letterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
+import { dispatchEmblem, odiaLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
 
 const blank: LetterDraft = { type: 'Other', language: 'en', recipient: '', subject: '', reference: '', deadline: '', body: '', enclosure: '' };
 const fieldClass = 'block w-full rounded border border-slate-300 p-2';
@@ -22,11 +23,11 @@ function classify(subject: string): LetterDraft['type'] {
   return 'Other';
 }
 
-export function DispatchModule({ profile }: { profile: RIProfile }) {
+export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProfile; interfaceLanguage: LetterDraft['language'] }) {
   const { user, login } = useAuth();
   const currentYear = dispatchDate().slice(0, 4);
   const [year, setYear] = useState(currentYear);
-  const [draft, setDraft] = useState<LetterDraft>(blank);
+  const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage }));
   const [id, setId] = useState(() => crypto.randomUUID());
   const [entries, setEntries] = useState<DispatchEntry[]>([]);
   const [issued, setIssued] = useState<DispatchEntry>();
@@ -45,7 +46,8 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
   const [signatureLoading, setSignatureLoading] = useState(false);
   const uid = user?.uid;
   const office = profile.officeName || profile.riCircle;
-  const layout = letterLayout(office, profile.tahasil, profile.district);
+  const layout = odiaLetterLayout(profile);
+  const officer = odiaProfileLabels(profile).name || 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ';
 
   useEffect(() => {
     if (!uid) return;
@@ -80,7 +82,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
       setSource(text);
       setDraft(previous => ({ ...previous, subject: subject || previous.subject, reference: reference || previous.reference,
         recipient: recipient || previous.recipient, deadline: deadline || previous.deadline,
-        type: subject ? classify(subject) : previous.type, language: /[\u0b00-\u0b7f]/u.test(subject) ? 'or' : previous.language }));
+        type: subject ? classify(subject) : previous.type }));
       setNotice('Check the detected details against the received memo.');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Unable to read the received PDF.');
@@ -111,7 +113,7 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
       const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
       const bytes = await renderDispatchPdf({
         ...draft, id, number: 0, date: dispatchDate(), office, layout,
-        officer: profile.riName || (draft.language === 'or' ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector'),
+        officer,
       }, signature);
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
@@ -150,12 +152,12 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
     setNotice('');
     let row: DispatchEntry | undefined;
     try {
-      row = await issueDispatch(uid, id, draft, office, profile.riName || (draft.language === 'or' ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector'),
+      row = await issueDispatch(uid, id, draft, office, officer,
         parseDispatchStart(paper), layout, image);
       setIssued(row);
       setYear(row.date.slice(0, 4));
       setNotice(`Letter ${row.number} issued. Saving PDF…`);
-      setDraft(blank);
+      setDraft({ ...blank, language: interfaceLanguage });
       setId(crypto.randomUUID());
       setSource('');
       setPasted('');
@@ -190,7 +192,9 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
     <h1 className="text-2xl font-bold">Dispatch &amp; Letters</h1>
     <form className="grid gap-3 rounded-xl bg-white p-4 shadow-sm" onSubmit={event => event.preventDefault()}>
       <h2 className="text-xl font-semibold">Format and issue a letter</h2>
-      <label>Paste your finished letter<textarea className={fieldClass} rows={5} value={pasted} disabled={busy || confirming} onChange={event => {
+      <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
+        <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
+        <textarea lang={draft.language} className={fieldClass} rows={5} value={pasted} disabled={busy || confirming} onChange={event => {
         const text = event.target.value;
         setPasted(text);
         const fields = parsePastedLetter(text);
@@ -207,8 +211,8 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
         <label>Type<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
           {letterTypes.filter(type => type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type}>{type}</option>)}
         </select></label>
-        <label>Language<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
-          <option value="en">English</option><option value="or">Odia</option>
+        <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
+          <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
         </select></label>
         <label>Recipient<textarea className={fieldClass} rows={2} value={draft.recipient} required onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
         {([['subject', 'Subject'], ['reference', 'Incoming memo number and date'], ['deadline', 'Response deadline'], ['enclosure', 'Enclosures']] as const).map(([key, label]) =>
@@ -233,11 +237,12 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
       <details>
         <summary>Preview official letter</summary>
         <article className="my-3 space-y-4 rounded border bg-white p-5" lang={draft.language}>
-          <header className="border-b pb-3 text-center text-lg font-semibold">
+          <header lang="or" className="border-b pb-3 text-center text-lg font-semibold">
             <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
             {layout.header}
+            {layout.footer && <p className="mt-1 text-sm font-normal">{layout.footer}</p>}
           </header>
-          <p className="whitespace-pre-wrap text-center">{letterNumberLine(draft.language, '—', dispatchDate())}</p>
+          <p lang="or" className="whitespace-pre-wrap text-center">{letterNumberLine('or', '—', dispatchDate())}</p>
           {letterParagraphs({ ...draft, enclosure: '' }).map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
           {dispatchBlocks(draft.body).map((block, index) => {
             if (block.kind === 'table') {
@@ -265,11 +270,13 @@ export function DispatchModule({ profile }: { profile: RIProfile }) {
               part.startsWith('**') && part.endsWith('**') ? <strong key={partIndex}>{part.slice(2, -2)}</strong> : part)}</p>;
           })}
           {draft.enclosure && <p>{draft.language === 'or' ? 'ସଂଲଗ୍ନ' : 'Enclosures'}: {draft.enclosure}</p>}
-          <div className="flex flex-col items-end">
+          <div lang="or" className="flex flex-col items-end">
+            <p>ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ</p>
             {signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Saved signature for this language" />}
-            <p>{profile.riName || 'Revenue Inspector'}</p>
+            <p>{officer}</p>
+            {officer !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
           </div>
-          {layout.footer && <footer className="border-t pt-3 text-center">{layout.footer}</footer>}
+          {layout.footer && <footer lang="or" className="border-t pt-3 text-center">{layout.footer}</footer>}
         </article>
         <button type="button" className={buttonClass} disabled={busy || !draft.body.trim()} onClick={() => void previewPdf()}>
           Download PDF preview

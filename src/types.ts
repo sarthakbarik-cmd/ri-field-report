@@ -22,6 +22,11 @@ export interface RIJurisdiction {
 }
 
 export interface UserProfile {
+  riNameOdia?: string;
+  riCircleOdia?: string;
+  tahasilOdia?: string;
+  districtOdia?: string;
+  interfaceLanguage?: 'or' | 'en';
   jurisdiction?: RIJurisdiction;
   uid: string;
   name: string;
@@ -263,6 +268,10 @@ export interface Witness {
 }
 
 export interface RIProfile {
+  riNameOdia?: string;
+  riCircleOdia?: string;
+  tahasilOdia?: string;
+  districtOdia?: string;
   jurisdiction?: RIJurisdiction;
   riName: string;
   riCircle: string;

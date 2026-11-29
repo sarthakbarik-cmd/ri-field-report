@@ -48,7 +48,7 @@ export function runs(text: string) {
 
 export function dispatchDocument(entry: DispatchEntry, emblem: string, signature?: string) {
   const layout = issuedLetterLayout(entry);
-  const odia = entry.language === 'or';
+  const stationeryLanguage = layout.stationeryLanguage ?? entry.language;
   const paragraphs = letterParagraphs(entry);
   const enclosure = entry.enclosure ? paragraphs.pop() : undefined;
   const body = dispatchBlocks(entry.body).map(block => {
@@ -91,17 +91,18 @@ export function dispatchDocument(entry: DispatchEntry, emblem: string, signature
       { image: emblem, fit: [42, 46], alignment: 'center', margin: [0, 0, 0, 4] },
       { text: runs(layout.header), bold: true, fontSize: 16, alignment: 'center', margin: [0, 0, 0, 3] },
       ...(layout.footer ? [{ text: runs(layout.footer), alignment: 'center', margin: [0, 0, 0, 3] }] : []),
-      { text: runs(letterNumberLine(entry.language, entry.number ? String(entry.number) : '—', entry.date)), bold: true, alignment: 'center', margin: [0, 5, 0, 8] },
+      { text: runs(letterNumberLine(stationeryLanguage, entry.number ? String(entry.number) : '—', entry.date)), bold: true, alignment: 'center', margin: [0, 5, 0, 8] },
       { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 0.6, lineColor: '#81919a' }], margin: [0, 0, 0, 11] },
       ...paragraphs.map(text => ({ text: runs(text), margin: [0, 0, 0, 7] })),
       ...body,
       { unbreakable: true, stack: [
         ...(closingLead ? [closingLead] : []),
         ...(enclosure ? [{ text: runs(enclosure), margin: [0, 0, 0, 7] }] : []),
-        { text: runs(odia ? 'ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ' : 'Yours faithfully'), alignment: 'right' },
+        { text: runs(stationeryLanguage === 'or' ? 'ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ' : 'Yours faithfully'), alignment: 'right' },
         ...(signature ? [{ image: signature, fit: [125, 70], alignment: 'right', margin: [0, 3, 0, 3] }] :
           [{ text: '____________________', alignment: 'right', margin: [0, 13, 0, 4] }]),
         { text: runs(entry.officer), alignment: 'right' },
+        ...(layout.stationeryLanguage && entry.officer !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' ? [{ text: runs('ରାଜସ୍ୱ ନିରୀକ୍ଷକ'), alignment: 'right' }] : []),
       ], margin: [0, 6, 0, 0] },
     ],
   };

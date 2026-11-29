@@ -38,6 +38,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   function applyCloudProfile(profile: UserProfile, uid: string) {
     saveRIProfile({
       riName: profile.name,
+      riNameOdia: profile.riNameOdia,
+      riCircleOdia: profile.riCircleOdia,
+      tahasilOdia: profile.tahasilOdia,
+      districtOdia: profile.districtOdia,
       jurisdiction: profile.jurisdiction,
       riCircle: profile.riCircle || '',
       tahasil: profile.tahasil,
