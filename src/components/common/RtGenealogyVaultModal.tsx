@@ -1,7 +1,10 @@
+import { auth } from '../../lib/firebase';
 import React, { useState, useEffect } from 'react';
 import {
   getAllSavedGenealogies,
   deleteSavedGenealogy,
+  importLegacyVault,
+  legacyVaultImportCount,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
 import { SavedRtGenealogy } from '../../types';
@@ -42,6 +45,9 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   const owner = user?.uid ?? 'guest';
   const [loadedOwner, setLoadedOwner] = useState('');
   const [error, setError] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [message, setMessage] = useState('');
+  const legacyCount = user ? legacyVaultImportCount(user.uid) : 0;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,6 +79,26 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     }
   };
 
+  async function claimLegacy() {
+    if (!user || importing || !legacyCount) return;
+    if (!window.confirm(`Import ${legacyCount} older family records from this browser into ${user.email || 'the signed-in account'}?`)) return;
+    setImporting(true);
+    setError('');
+    setMessage('');
+    try {
+      const count = await importLegacyVault(user.uid);
+      const records = await getAllSavedGenealogies();
+      if (auth.currentUser?.uid !== user.uid) return;
+      setGenealogies(records);
+      setSelectedRecord(records[0] ?? null);
+      setMessage(`Old Vault import complete · ${count} family records.`);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Could not import the old Vault.');
+    } finally {
+      setImporting(false);
+    }
+  }
+
   const filteredGenealogies = genealogies.filter((g) => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return true;
@@ -98,6 +124,12 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
         {error && <p role="status" className="p-2 text-sm text-rose-800">{error}</p>}
+        {message && <p className="p-2 text-sm" role="status">{message}</p>}
+        {legacyCount > 0 && <div className="flex flex-wrap items-center gap-2 border-b bg-amber-50 p-3 text-sm">
+          <span>{legacyCount} older family records found on this browser.</span>
+          <button type="button" disabled={importing} className="font-semibold text-indigo-800 underline"
+            onClick={() => void claimLegacy()}>{importing ? 'Importing…' : 'Import old Vault to this account'}</button>
+        </div>}
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
           <div className="flex items-center space-x-3">

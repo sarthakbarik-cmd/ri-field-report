@@ -47,7 +47,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [showUserMenu, setShowUserMenu] = useState(false);
 
   const homeLabel = language === 'or' ? 'ମୁଖ୍ୟ ପୃଷ୍ଠା' : 'Home';
-  const currentModule = modules.find(module => module.id === activeModule);
+  const currentModule = modules.find(module => module.id === (activeModule === 'COLUMN_2_CAMP' ? 'KHANA_2' : activeModule));
   const goHome = () => {
     setShowModuleMenu(false);
     setShowUserMenu(false);
@@ -81,9 +81,9 @@ export const Header: React.FC<HeaderProps> = ({
           {showModuleMenu && (
             <div id="workspace-menu" className="fixed inset-x-2 top-14 mt-2 rounded-xl border border-slate-200 bg-white p-1 text-sm text-slate-800 shadow-xl sm:absolute sm:left-0 sm:right-auto sm:top-full sm:w-60">
               {modules.map(module => (
-                <button type="button" key={module.id} aria-current={activeModule === module.id ? 'page' : undefined}
+                <button type="button" key={module.id} aria-current={currentModule?.id === module.id ? 'page' : undefined}
                   onClick={() => { setShowModuleMenu(false); onSelectModule(module.id); }}
-                  className={`block w-full rounded-lg px-3 py-2 text-left hover:bg-blue-50 ${activeModule === module.id ? 'bg-blue-50 font-semibold text-blue-900' : ''}`}>
+                  className={`block w-full rounded-lg px-3 py-2 text-left hover:bg-blue-50 ${currentModule?.id === module.id ? 'bg-blue-50 font-semibold text-blue-900' : ''}`}>
                   {language === 'or' ? module.odia : module.title}
                 </button>
               ))}

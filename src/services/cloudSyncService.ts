@@ -155,6 +155,19 @@ export const saveCloudCase = async (userId: string, caseData: CaseData): Promise
   }
 };
 
+export function openOrCreateCloudCorrection(uid: string, initial: CaseData): Promise<CaseData> {
+  if (auth.currentUser?.uid !== uid) throw new Error('Sign in again to continue this case.');
+  const ref = doc(db, 'users', uid, 'cases', initial.id);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const existing = await transaction.get(ref);
+    if (existing.exists()) return existing.data() as CaseData;
+    const record = { ...initial, userId: uid, moduleType: 'KHANA_2', updatedAt: new Date().toISOString() };
+    transaction.set(ref, JSON.parse(JSON.stringify(record)));
+    return record as CaseData;
+  });
+}
+
 export const deleteCloudCase = async (userId: string, caseId: string): Promise<void> => {
   try {
     const caseDocRef = doc(db, 'users', userId, 'cases', caseId);

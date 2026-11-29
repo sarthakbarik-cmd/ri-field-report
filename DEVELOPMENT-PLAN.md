@@ -1,0 +1,45 @@
+# RI Field Report development plan
+
+Use signed-in RI jurisdiction, one shared family Vault, and official Bhulekh land
+records across the portal. Use BhuNaksha to establish circle-to-village membership
+and to find the khata when a lookup starts with a plot number. Bhulekh supplies
+recorded particulars. Keep the recorded area and field-measured occupied area
+separate. Keep the 30-day, account-specific RoR cache with dates and refresh.
+
+## Column 2 / Khana-2
+- Camp Mode prepares Annexure II for data collection and tracks entry into the
+  official Column 2 portal.
+- Offline Correction Mode preserves the existing Khana-2 heir entry, automatic
+  family tree, application, enquiry, report and Annexure III workflow.
+- Continue a camp case as a linked offline correction. Preserve the original
+  camp record and its Annexure II. Verify the exact document order and the
+  Camp/Offline output boundaries before treating the merger as complete.
+
+## Shared family editor and Vault
+- Keep Legal Heir Enquiry and PPAS separate. All three workspaces use the existing
+  Khana-2 heir-entry and automatic-tree behavior as the model.
+- A verified save in any workspace can establish a family, even before a khata is
+  known. Link cases deliberately. Do not merge on a name alone. Review competing
+  Vault revisions. Issued reports retain their own snapshots.
+- Column 2 can reuse a family and separately import reviewed PPAS particulars,
+  with the PPAS source and date. Retain report-specific findings and calculations
+  within the case.
+- Verify both directions between Legal Heir and Column 2, and PPAS to Column 2
+  with Annexure II. Test multiple recorded tenants and deceased branches.
+
+## Access, signatures, Odia, and offline
+- Scope the Vault and RI signatures to the signed-in account. Import old browser
+  Vault records only after confirmation of the current account.
+- Manage English and Odia RI signatures in Profile Settings. Choose by document
+  language, preview and confirm before applying. Keep issued signatures intact.
+- Complete the Odia interface; support Odia and English input, normalized digit
+  processing and original official names. Keep report language independent.
+- Support account-specific offline reading, drafts, and previews. Review conflicts
+  when syncing. Keep official issuance and serial allocation online.
+
+## Current rollout
+The jurisdiction pilot, Bhulekh lookups, shared signatures for Dispatch, G Form
+and Column 2, account-scoped Vault storage, and PPAS case import are implemented.
+The current increment adds old Vault import, unified workspace navigation, and a
+linked Camp-to-Offline handoff. The shared editor migration, document-mode audit,
+remaining signature integrations, and full Odia/offline support are pending.

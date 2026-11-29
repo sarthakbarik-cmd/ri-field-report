@@ -205,6 +205,21 @@ export default function App() {
           />
         )}
 
+        {(activeModule === 'KHANA_2' || activeModule === 'COLUMN_2_CAMP') && (
+          <nav aria-label="Column 2 / Khana-2 mode" className="mx-auto flex max-w-6xl flex-wrap gap-2 px-4 pt-4 print:hidden">
+            <button type="button" aria-pressed={activeModule === 'COLUMN_2_CAMP'}
+              className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-indigo-700 aria-pressed:text-white"
+              onClick={() => { if (activeModule !== 'COLUMN_2_CAMP') handleSelectModule('COLUMN_2_CAMP'); }}>
+              {language === 'or' ? 'କ୍ୟାମ୍ପ' : 'Camp Mode'}
+            </button>
+            <button type="button" aria-pressed={activeModule === 'KHANA_2'}
+              className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-indigo-700 aria-pressed:text-white"
+              onClick={() => { if (activeModule !== 'KHANA_2') handleSelectModule('KHANA_2'); }}>
+              {language === 'or' ? 'ଅଫଲାଇନ ସଂଶୋଧନ' : 'Offline Correction Mode'}
+            </button>
+          </nav>
+        )}
+
         {/* MODULE 1: KHANA-2 RECORD CORRECTION */}
         {activeModule === 'KHANA_2' && (
           <>
@@ -309,10 +324,12 @@ export default function App() {
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule
             onBackToDashboard={() => setActiveModule('HOME')}
-            onOpenInKhana2={(caseId) => {
+            onOpenInKhana2={(correction) => {
               setActiveModule('KHANA_2');
-              refreshCases();
-              handleOpenCase(caseId, 4);
+              setActiveCase(correction);
+              setWorkflowInitialStep(4);
+              setCurrentView('workflow');
+              void refreshCases();
             }}
             language={language}
           />

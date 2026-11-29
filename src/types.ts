@@ -283,6 +283,7 @@ export interface FieldVerification {
 export type CaseStatus = 'Draft' | 'Verification Pending' | 'Completed';
 
 export interface CaseData {
+  sourceCampRecordId?: string;
   id: string; // Case ID: K2-YYYY-TAHASIL-MOUZA-KHATA-RANDOM
   caseNo?: string; // Standardized case no: e.g. COL2/2026/01
   userId?: string;

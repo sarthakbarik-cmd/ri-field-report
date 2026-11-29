@@ -42,6 +42,7 @@ import {
   createNewEmptyColumn2CampRecord,
   getRIProfile,
   getAllCases,
+  getCaseById,
   saveCase,
   createNewEmptyCase,
 } from '../../utils/storage';
@@ -49,7 +50,7 @@ import {
   saveCloudColumn2CampRecord,
   fetchCloudColumn2CampRecords,
   deleteCloudColumn2CampRecord,
-  saveCloudCase,
+  openOrCreateCloudCorrection,
 } from '../../services/cloudSyncService';
 import {
   findMatchingGenealogy,
@@ -64,7 +65,7 @@ import { jsPDF } from 'jspdf';
 
 interface Column2CampModuleProps {
   onBackToDashboard: () => void;
-  onOpenInKhana2?: (caseId: string) => void;
+  onOpenInKhana2?: (correction: CaseData) => void;
   language: 'en' | 'or';
 }
 
@@ -556,8 +557,16 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     );
   };
 
+  const [continuingCorrection, setContinuingCorrection] = useState(false);
   const handleSendToKhana2 = async () => {
+    if (continuingCorrection) return;
+    if (!record.mouza.trim() || !record.khataNo.trim() || !rtGroups.some(group => group.deceasedRtName.trim())) {
+      showNotice('error', 'Enter the mouza, khata and deceased recorded tenant before continuing.');
+      return;
+    }
     const newCase = createNewEmptyCase();
+    newCase.id = `camp-correction-${record.id}`;
+    newCase.sourceCampRecordId = record.id;
     const applicantHeir = livingHeirs.find((h) => h.isApplicant) || livingHeirs[0];
 
     newCase.rorDocument = {
@@ -612,6 +621,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       date: record.enquiryDate,
       riName: record.riName,
       riCircle: record.riCircle,
+      riRemarks: record.remarks || '',
       witnesses: record.witnessSignatures
         .filter((w) => w.signerName.trim().length > 0)
         .map((w, idx) => ({
@@ -625,19 +635,18 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         })),
     };
 
-    const saved = saveCase(newCase);
-    if (user) {
-      try {
-        await saveCloudCase(user.uid, saved);
-      } catch (err) {
-        console.warn('Cloud sync warning:', err);
-      }
-    }
-
-    if (onOpenInKhana2) {
-      onOpenInKhana2(saved.id);
-    } else {
-      showNotice('success', `Created Khana-2 case ${saved.caseNo || saved.id}.`);
+    setContinuingCorrection(true);
+    try {
+      await handleSaveRecord(record.status === 'Draft' ? undefined : record.status);
+      const correction = user
+        ? await openOrCreateCloudCorrection(user.uid, newCase)
+        : getCaseById(newCase.id) ?? saveCase(newCase);
+      if (onOpenInKhana2) onOpenInKhana2(correction);
+      else showNotice('success', `Offline correction ready · Khata ${record.khataNo}.`);
+    } catch (error) {
+      showNotice('error', error instanceof Error ? error.message : 'Could not open the offline correction case.');
+    } finally {
+      setContinuingCorrection(false);
     }
   };
 
@@ -2573,10 +2582,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <button
                     type="button"
                     onClick={handleSendToKhana2}
+                    disabled={continuingCorrection}
                     className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition"
                   >
                     <FileText className="w-4 h-4 text-blue-600" />
-                    <span>Open in Module 1 (Khana-2)</span>
+                    <span>{continuingCorrection ? 'Opening offline correction…' : 'Continue as offline correction'}</span>
                   </button>
 
                   <button
