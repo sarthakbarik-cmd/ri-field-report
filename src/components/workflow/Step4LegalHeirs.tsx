@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirInput, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
@@ -28,6 +28,10 @@ import {
   saveRtGenealogyFromKhana2,
   convertSavedToLegalHeirs,
 } from '../../services/rtGenealogyRegistryService';
+
+const KHANA_HEIR_RELATIONSHIPS = [
+  'Son', 'Daughter', 'Grandson', 'Granddaughter', 'Great-Grandson', 'Great-Granddaughter', 'Daughter-in-law', 'Son-in-law', 'Wife', 'Husband', 'Mother', 'Father', 'Brother', 'Sister', 'Other',
+] as const;
 
 interface Step4LegalHeirsProps {
   caseData: CaseData;
@@ -822,29 +826,12 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                         <label className="block font-medium text-slate-700 mb-1">
                           Relationship to RT *
                         </label>
-                        <select
+                        <HeirRelationshipSelect
                           value={heir.relationship}
-                          onChange={(e) =>
-                            handleHeirChange(heir.id, 'relationship', e.target.value)
-                          }
+                          options={KHANA_HEIR_RELATIONSHIPS}
+                          onValueChange={(value) => handleHeirChange(heir.id, 'relationship', value)}
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 font-semibold"
-                        >
-                          <option value="Son">Son (ପୁଅ)</option>
-                          <option value="Daughter">Daughter (ଝିଅ)</option>
-                          <option value="Grandson">Grandson (ନାତି)</option>
-                          <option value="Granddaughter">Granddaughter (ନାତୁଣୀ)</option>
-                          <option value="Great-Grandson">Great-Grandson (ଅଜା-ନାତି)</option>
-                          <option value="Great-Granddaughter">Great-Granddaughter (ଅଜା-ନାତୁଣୀ)</option>
-                          <option value="Daughter-in-law">Daughter-in-law / Widow (ପୁତ୍ରବଧୂ/ବୋହୂ)</option>
-                          <option value="Son-in-law">Son-in-law (ଜ୍ୱାଇଁ)</option>
-                          <option value="Wife">Wife / Widow (ସ୍ତ୍ରୀ/ବିଧବା)</option>
-                          <option value="Husband">Husband (ସ୍ୱାମୀ)</option>
-                          <option value="Mother">Mother (ମାଆ)</option>
-                          <option value="Father">Father (ବାପା)</option>
-                          <option value="Brother">Brother (ଭାଇ)</option>
-                          <option value="Sister">Sister (ଭଉଣୀ)</option>
-                          <option value="Other">Other (ଅନ୍ୟାନ୍ୟ)</option>
-                        </select>
+                        />
                       </div>
 
                       <div>

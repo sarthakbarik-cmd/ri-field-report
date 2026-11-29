@@ -100,3 +100,61 @@ export function HeirInput({ field, value, onValueChange, placeholder, className 
     />
   );
 }
+
+const relationshipLabels: Record<string, string> = {
+  Son: 'ପୁଅ (Son)',
+  Daughter: 'ଝିଅ (Daughter)',
+  Wife: 'ସ୍ତ୍ରୀ / ବିଧବା (Wife / Widow)',
+  Husband: 'ସ୍ୱାମୀ (Husband)',
+  'Daughter-in-law': 'ବୋହୂ (Daughter-in-law)',
+  'Son-in-law': 'ଜ୍ୱାଇଁ (Son-in-law)',
+  Grandson: 'ନାତି (Grandson)',
+  Granddaughter: 'ନାତୁଣୀ (Granddaughter)',
+  'Granddaughter-in-law': 'ନାତି ବୋହୂ (Granddaughter-in-law)',
+  'Great-Grandson': 'ପଣନାତି (Great-Grandson)',
+  'Great-Granddaughter': 'ପଣନାତୁଣୀ (Great-Granddaughter)',
+  'Great-Granddaughter-in-law': 'ପଣନାତି ବୋହୂ (Great-Granddaughter-in-law)',
+  Mother: 'ମାଆ (Mother)',
+  Father: 'ବାପା (Father)',
+  Brother: 'ଭାଇ (Brother)',
+  Sister: 'ଭଉଣୀ (Sister)',
+  Other: 'ଅନ୍ୟାନ୍ୟ (Other)',
+  'ସ୍ତ୍ରୀ': 'ସ୍ତ୍ରୀ (Wife)',
+  'ବିଧବା ପତ୍ନୀ': 'ବିଧବା ପତ୍ନୀ (Widow)',
+};
+
+const relationshipAliases = new Map([
+  ['ପୁଅ', 'Son'],
+  ['ଝିଅ', 'Daughter'],
+  ['ସ୍ୱାମୀ', 'Husband'],
+  ['ବୋହୂ', 'Daughter-in-law'],
+  ['ନାତି', 'Grandson'],
+  ['ନାତୁଣୀ', 'Granddaughter'],
+  ['ମା', 'Mother'],
+  ['ଭାଇ', 'Brother'],
+  ['ଭଉଣୀ', 'Sister'],
+]);
+
+export function HeirRelationshipSelect<T extends string>({ value, options, onValueChange, className }: {
+  value: string;
+  options: readonly (T | { value: T; label: string })[];
+  onValueChange: (value: T) => void;
+  className: string;
+}) {
+  const choices = options.map(option => typeof option === 'string'
+    ? { value: option, label: relationshipLabels[relationshipAliases.get(option) ?? option] ?? option }
+    : option);
+  return (
+    <select aria-label="ସମ୍ପର୍କ (Relationship)" value={value} className={className}
+      onChange={event => {
+        const selected = choices.find(choice => choice.value === event.currentTarget.value);
+        if (selected) onValueChange(selected.value);
+      }}
+    >
+      {!choices.some(choice => choice.value === value) && (
+        <option value={value} disabled>{value || 'ସମ୍ପର୍କ ବାଛନ୍ତୁ (Select relationship)'}</option>
+      )}
+      {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+    </select>
+  );
+}

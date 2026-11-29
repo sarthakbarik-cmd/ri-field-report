@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirInput, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -63,6 +63,10 @@ import {
   findMatchingGenealogy,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
+
+const ENQUIRY_HEIR_RELATIONSHIPS = [
+  'ପୁଅ', 'ଝିଅ', 'ସ୍ତ୍ରୀ', 'ସ୍ୱାମୀ', 'ବିଧବା ପତ୍ନୀ', 'ବୋହୂ', 'ନାତି', 'ନାତୁଣୀ', 'ମା', 'ଭାଇ', 'ଭଉଣୀ',
+] as const;
 
 interface LegalHeirEnquiryModuleProps {
   onBackToDashboard: () => void;
@@ -1449,25 +1453,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                   ସମ୍ପର୍କ (Relationship) *
                                 </label>
-                                <select
+                                <HeirRelationshipSelect
                                   value={heir.relationship}
-                                  onChange={(e) =>
-                                    handleUpdateLegalHeirRow(heir.id, { relationship: e.target.value })
-                                  }
+                                  options={ENQUIRY_HEIR_RELATIONSHIPS}
+                                  onValueChange={(value) => handleUpdateLegalHeirRow(heir.id, { relationship: value })}
                                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-blue-500"
-                                >
-                                  <option value="ପୁଅ">ପୁଅ (Son)</option>
-                                  <option value="ଝିଅ">ଝିଅ (Daughter)</option>
-                                  <option value="ସ୍ତ୍ରୀ">ସ୍ତ୍ରୀ (Wife)</option>
-                                  <option value="ସ୍ୱାମୀ">ସ୍ୱାମୀ (Husband)</option>
-                                  <option value="ବିଧବା ପତ୍ନୀ">ବିଧବା ପତ୍ନୀ (Widow)</option>
-                                  <option value="ବୋହୂ">ବୋହୂ (Daughter-in-law)</option>
-                                  <option value="ନାତି">ନାତି (Grandson)</option>
-                                  <option value="ନାତୁଣୀ">ନାତୁଣୀ (Granddaughter)</option>
-                                  <option value="ମା">ମା (Mother)</option>
-                                  <option value="ଭାଇ">ଭାଇ (Brother)</option>
-                                  <option value="ଭଉଣୀ">ଭଉଣୀ (Sister)</option>
-                                </select>
+                                />
                               </div>
 
                               <div>

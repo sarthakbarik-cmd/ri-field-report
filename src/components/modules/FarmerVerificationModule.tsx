@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirInput, HeirBranchActions } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -64,6 +64,21 @@ import {
   saveRtGenealogyFromPpas,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
+
+const PPAS_HEIR_RELATIONSHIPS = [
+  ['Son', 'Daughter', 'Wife', 'Husband', 'Mother', 'Brother', 'Sister', 'Other'],
+  [
+    { value: 'Daughter-in-law', label: 'ବୋହୂ / ସ୍ତ୍ରୀ (Daughter-in-law / Widow)' },
+    'Wife', 'Son-in-law', 'Grandson', 'Granddaughter', 'Son', 'Daughter', 'Other'],
+  [
+    { value: 'Granddaughter-in-law', label: 'ନାତି ବୋହୂ / ସ୍ତ୍ରୀ (Granddaughter-in-law / Widow)' },
+    'Wife', 'Daughter-in-law', { value: 'Great-Grandson', label: 'ପଣନାତି (Great-Grandson - 3rd Gen)' }, { value: 'Great-Granddaughter', label: 'ପଣନାତୁଣୀ (Great-Granddaughter - 3rd Gen)' },
+    'Grandson', 'Granddaughter', 'Other'],
+  [
+    { value: 'Great-Granddaughter-in-law', label: 'ପଣନାତି ବୋହୂ / ସ୍ତ୍ରୀ (Great-Granddaughter-in-law / Widow)' },
+    'Granddaughter-in-law', 'Wife', { value: 'Great-Grandson', label: 'ଚଣନାତି (4th Gen)' }, { value: 'Great-Granddaughter', label: 'ଚଣନାତୁଣୀ (4th Gen)' },
+    'Other'],
+] as const;
 
 interface FarmerVerificationModuleProps {
   onBackToDashboard: () => void;
@@ -872,58 +887,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             />
 
             {/* Dynamic Relationship Selector based on level */}
-            <select
+            <HeirRelationshipSelect
               value={node.relationship}
-              onChange={(e) => handleUpdateHeir(node.id, { relationship: e.target.value as any })}
+              options={PPAS_HEIR_RELATIONSHIPS[Math.min(level, 4) - 1]}
+              onValueChange={(value) => handleUpdateHeir(node.id, { relationship: value })}
               className="text-xs p-1.5 border border-slate-300 rounded bg-white"
-            >
-              {level === 1 && (
-                <>
-                  <option value="Son">ପୁଅ (Son)</option>
-                  <option value="Daughter">ଝିଅ (Daughter)</option>
-                  <option value="Wife">ସ୍ତ୍ରୀ / ବିଧବା ପତ୍ନୀ (Wife / Widow)</option>
-                  <option value="Husband">ସ୍ୱାମୀ (Husband)</option>
-                  <option value="Mother">ମାତା (Mother)</option>
-                  <option value="Brother">ଭାଇ (Brother)</option>
-                  <option value="Sister">ଭଉଣୀ (Sister)</option>
-                  <option value="Other">ଅନ୍ୟାନ୍ୟ (Other)</option>
-                </>
-              )}
-              {level === 2 && (
-                <>
-                  <option value="Daughter-in-law">ବୋହୂ / ସ୍ତ୍ରୀ (Daughter-in-law / Widow)</option>
-                  <option value="Wife">ସ୍ତ୍ରୀ / ବିଧବା (Wife / Widow)</option>
-                  <option value="Son-in-law">ଜ୍ୱାଇଁ (Son-in-law)</option>
-                  <option value="Grandson">ନାତି (Grandson)</option>
-                  <option value="Granddaughter">ନାତୁଣୀ (Granddaughter)</option>
-                  <option value="Son">ପୁଅ (Son)</option>
-                  <option value="Daughter">ଝିଅ (Daughter)</option>
-                  <option value="Other">ଅନ୍ୟାନ୍ୟ (Other)</option>
-                </>
-              )}
-              {level === 3 && (
-                <>
-                  <option value="Granddaughter-in-law">ନାତି ବୋହୂ / ସ୍ତ୍ରୀ (Granddaughter-in-law / Widow)</option>
-                  <option value="Wife">ସ୍ତ୍ରୀ / ବିଧବା (Wife / Widow)</option>
-                  <option value="Daughter-in-law">ବୋହୂ (Daughter-in-law)</option>
-                  <option value="Great-Grandson">ପଣନାତି (Great-Grandson - 3rd Gen)</option>
-                  <option value="Great-Granddaughter">ପଣନାତୁଣୀ (Great-Granddaughter - 3rd Gen)</option>
-                  <option value="Grandson">ନାତି (Grandson)</option>
-                  <option value="Granddaughter">ନାତୁଣୀ (Granddaughter)</option>
-                  <option value="Other">ଅନ୍ୟାନ୍ୟ (Other)</option>
-                </>
-              )}
-              {level >= 4 && (
-                <>
-                  <option value="Great-Granddaughter-in-law">ପଣନାତି ବୋହୂ / ସ୍ତ୍ରୀ (Great-Granddaughter-in-law / Widow)</option>
-                  <option value="Granddaughter-in-law">ନାତି ବୋହୂ (Granddaughter-in-law)</option>
-                  <option value="Wife">ସ୍ତ୍ରୀ / ବିଧବା (Wife / Widow)</option>
-                  <option value="Great-Grandson">ଚଣନାତି (4th Gen)</option>
-                  <option value="Great-Granddaughter">ଚଣନାତୁଣୀ (4th Gen)</option>
-                  <option value="Other">ଅନ୍ୟାନ୍ୟ (Other)</option>
-                </>
-              )}
-            </select>
+            />
 
             {/* Living / Deceased Toggle */}
             <button

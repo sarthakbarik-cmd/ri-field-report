@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirInput, heirMobileDigits, HeirBranchActions } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirRelationshipSelect, heirMobileDigits, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
@@ -71,24 +71,8 @@ interface Column2CampModuleProps {
   language: 'en' | 'or';
 }
 
-const RELATIONSHIP_OPTIONS: { value: Column2CampHeir['relationship']; label: string }[] = [
-  { value: 'Son', label: 'Son (ପୁଅ)' },
-  { value: 'Daughter', label: 'Daughter (ଝିଅ)' },
-  { value: 'Wife', label: 'Wife / Widow (ସ୍ତ୍ରୀ / ବିଧବା)' },
-  { value: 'Husband', label: 'Husband (ସ୍ୱାମୀ)' },
-  { value: 'Daughter-in-law', label: 'Daughter-in-law (ବୋହୂ)' },
-  { value: 'Son-in-law', label: 'Son-in-law (ଜ୍ୱାଇଁ)' },
-  { value: 'Grandson', label: 'Grandson (ନାତି)' },
-  { value: 'Granddaughter', label: 'Granddaughter (ନାତୁଣୀ)' },
-  { value: 'Granddaughter-in-law', label: 'Granddaughter-in-law (ନାତି ବୋହୂ)' },
-  { value: 'Great-Grandson', label: 'Great-Grandson (ପଣନାତି)' },
-  { value: 'Great-Granddaughter', label: 'Great-Granddaughter (ପଣନାତୁଣୀ)' },
-  { value: 'Great-Granddaughter-in-law', label: 'Great-Granddaughter-in-law (ପଣନାତି ବୋହୂ)' },
-  { value: 'Mother', label: 'Mother (ମାଆ)' },
-  { value: 'Father', label: 'Father (ବାପା)' },
-  { value: 'Brother', label: 'Brother (ଭାଇ)' },
-  { value: 'Sister', label: 'Sister (ଭଉଣୀ)' },
-  { value: 'Other', label: 'Other (ଅନ୍ୟାନ୍ୟ)' },
+const RELATIONSHIP_OPTIONS: Column2CampHeir['relationship'][] = [
+  'Son', 'Daughter', 'Wife', 'Husband', 'Daughter-in-law', 'Son-in-law', 'Grandson', 'Granddaughter', 'Granddaughter-in-law', 'Great-Grandson', 'Great-Granddaughter', 'Great-Granddaughter-in-law', 'Mother', 'Father', 'Brother', 'Sister', 'Other',
 ];
 
 const formatAadhaarDisplay = (raw?: string): string => {
@@ -1113,21 +1097,12 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             <label className="block font-medium text-slate-700 mb-1">
               Relationship (ସମ୍ପର୍କ) *
             </label>
-            <select
+            <HeirRelationshipSelect
               value={heir.relationship}
-              onChange={(e) =>
-                handleUpdateHeir(rtGroupId, heir.id, {
-                  relationship: e.target.value as Column2CampHeir['relationship'],
-                })
-              }
+              options={RELATIONSHIP_OPTIONS}
+              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { relationship: value })}
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {RELATIONSHIP_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            />
           </div>
 
           <div>
