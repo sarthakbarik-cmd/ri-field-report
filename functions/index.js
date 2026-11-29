@@ -1,12 +1,14 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import { bhunakshaLocations, bhunakshaPlot } from './bhunaksha.js';
 
+import { verifyPlotRoR } from './ror-lookup.js';
+
 export const bhunakshaLookup = onCall({
   region: 'asia-south1',
   cors: ['https://revenue.shopodisha.in'],
   maxInstances: 2,
   concurrency: 4,
-  timeoutSeconds: 40,
+  timeoutSeconds: 55,
 }, async ({ auth, data }) => {
   if (!auth) throw new HttpsError('unauthenticated', 'Sign in to look up a plot.');
 
@@ -26,5 +28,15 @@ export const bhunakshaLookup = onCall({
     throw new HttpsError('unavailable', 'The lookup server could not read the BhuNaksha response. Try again shortly.');
   }
   if (result === null) throw new HttpsError('not-found', 'No matching plot was returned for this village.');
+  if (action === 'plot' && data.verifyRoR === true) {
+    const { plot, khata, fullArea } = result;
+    const particulars = { plot, khata, fullArea };
+    try {
+      return { ...particulars, rorVerification: await verifyPlotRoR(codes, result, auth.uid, data.refreshRoR === true) };
+    } catch (error) {
+      console.warn('Bhulekh verification failed', { reason: error.cause?.code ?? error.message });
+      return { ...particulars, rorVerification: null };
+    }
+  }
   return result;
 });

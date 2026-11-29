@@ -1,28 +1,12 @@
-const ttl = 30 * 24 * 60 * 60 * 1000;
+import { normalizeNumber, parseRoRDocument } from '../functions/ror-fields.js';
+export { normalizeNumber };
 
-export function normalizeNumber(value) {
-  return String(value ?? '').trim().replace(/[୦-୯]/g, digit => String('୦୧୨୩୪୫୬୭୮୯'.indexOf(digit)))
-    .replace(/\s*\/\s*/g, '/');
-}
+const ttl = 30 * 24 * 60 * 60 * 1000;
 
 export function parseRoR(html) {
   const template = document.createElement('template');
   template.innerHTML = html;
-  const table = template.content.querySelector('#gvRorBack');
-  const khata = normalizeNumber(table?.textContent.match(/ଖତିୟାନର\s+କ୍ରମିକ\s+ନଂ\s*:\s*([0-9୦-୯/]+)/u)?.[1]);
-  const rows = [];
-  const plotCells = table?.querySelectorAll('[id$="_lblPlotNo"]') ?? [];
-  for (const cell of plotCells) {
-    const row = cell.closest('tr');
-    const value = suffix => row.querySelector(`[id$="_${suffix}"]`)?.textContent.trim() ?? '';
-    const plot = normalizeNumber(cell.textContent);
-    const acres = normalizeNumber(value('lblAcre'));
-    const fraction = normalizeNumber(value('lblDecimil'));
-    if (!/^\d+(?:\/\d+)*$/.test(plot) || !/^\d+$/.test(acres) || !/^\d{0,4}$/.test(fraction)) continue;
-    rows.push({ plot, kisam: value('lbllType') || value('lblKisama'), area: `${acres}.${fraction.padStart(4, '0')}` });
-  }
-  if (!khata || !rows.length) throw new Error('The Bhulekh page did not include a readable khata and plot table.');
-  return { khata, rows, complete: rows.length === plotCells.length, fetchedAt: Date.now() };
+  return parseRoRDocument(template.content);
 }
 
 export function parsePastedRoR(khataInput, text) {

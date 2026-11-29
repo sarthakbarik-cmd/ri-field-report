@@ -50,14 +50,12 @@
         <div id="particulars" hidden>
           <h3>BhuNaksha lookup</h3>
           <div class="fields">
-            <label>Khata<input id="khata"></label>
-            <label>Recorded plot area (acres)<input id="fullArea" inputmode="decimal"></label>
-            <label>Tenant / RT details (BhuNaksha)<textarea id="tenantDetails" rows="3" readonly></textarea></label>
+            <label>Khata<input id="khata" readonly></label>
+            <label>Recorded plot area (acres)<input id="fullArea" readonly inputmode="decimal"></label>
           </div>
-          <p>Verify tenant and land particulars against the Bhulekh RoR. The BhuNaksha text can vary by plot.</p>
           <div class="links">
             <a id="rorFront" target="_blank" rel="noopener">Open Bhulekh RoR</a>
-            <button type="button" id="verifyRor">Verify with Bhulekh RoR</button>
+            <button type="button" id="verifyRor">Refresh RoR</button>
           </div>
           <p id="rorUnavailable" hidden>No khata number was returned for a direct RoR link. <a href="https://bhulekh.ori.nic.in/" target="_blank" rel="noopener">Search Bhulekh manually</a>.</p>
           <p id="rorStatus" role="status"></p>
@@ -70,7 +68,7 @@
               <div><dt>RoR plot area (acres)</dt><dd id="verifiedArea"></dd></div>
               <div><dt>RoR kisam</dt><dd id="verifiedKisam"></dd></div>
             </dl>
-            <button type="button" id="applyKisam" disabled>Apply RoR kisam</button>
+
           </div>
           <details id="rorImport">
             <summary>Enter or paste RoR rows</summary>
@@ -81,7 +79,7 @@
           </details>
           <h3>Complete the G Form particulars</h3>
           <div class="fields">
-            <label>Kisam (verify in RoR)<input id="kisam"></label>
+            <label>Kisam (Bhulekh RoR)<input id="kisam" readonly></label>
             <label>Field-measured occupied area (acres)<input id="occupiedArea" inputmode="decimal"></label>
           </div>
         </div>

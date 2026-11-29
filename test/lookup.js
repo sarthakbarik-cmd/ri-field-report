@@ -4,7 +4,7 @@ import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, googleProvider } from '../src/lib/firebase';
 
 const signIn = document.querySelector('#signIn');
-const lookup = httpsCallable(getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 42000 });
+const lookup = httpsCallable(getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 57000 });
 const form = document.querySelector('form');
 const locations = Array.from(form.querySelectorAll('select'));
 const button = form.querySelector('button');
@@ -77,17 +77,17 @@ form.addEventListener('submit', async event => {
   status.textContent = 'Looking up the plot…';
   try {
     const codes = locations.map(select => select.value);
-    const record = await read('plot', { levels: codes.join(','), plot }, activeRequest.signal);
+    const record = await read('plot', { levels: codes.join(','), plot, verifyRoR: true }, activeRequest.signal);
     if (current !== operation || plot !== document.querySelector('#plot').value.trim()) return;
     document.querySelector('#occupiedArea').value = '';
     document.querySelector('#kisam').value = '';
     document.querySelector('#khata').value = record.khata ?? '';
     document.querySelector('#fullArea').value = record.fullArea ?? '';
     // The existing callable returns the BhuNaksha details under the legacy key.
-    document.querySelector('#tenantDetails').value = record.kisam || 'No details returned.';
-    selectRoR(record, codes, auth.currentUser?.uid ?? 'local-dev');
+    selectRoR(record, codes, auth.currentUser?.uid ?? 'local-dev', signal =>
+      read('plot', { levels: codes.join(','), plot, verifyRoR: true, refreshRoR: true }, signal));
     particulars.hidden = false;
-    status.textContent = 'Review the fetched particulars, then use Bhulekh RoR to verify the kisam.';
+    status.textContent = 'Enter the occupied area measured in the field.';
   } catch (error) {
     if (current === operation) status.textContent = error.message;
   } finally {
