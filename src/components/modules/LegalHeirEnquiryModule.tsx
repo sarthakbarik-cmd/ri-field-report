@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -1436,10 +1436,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                   ନାମ (Name) *
                                 </label>
-                                <input
-                                  type="text"
+                                <HeirInput
+                                  field="name"
                                   value={heir.name}
-                                  onChange={(e) => handleUpdateLegalHeirRow(heir.id, { name: e.target.value })}
+                                  onValueChange={(value) => handleUpdateLegalHeirRow(heir.id, { name: value })}
                                   placeholder="e.g. ସରୋଜିନୀ ମହାନ୍ତ"
                                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-blue-500"
                                 />
@@ -1474,10 +1474,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 <label className="block text-[11px] font-semibold text-slate-700 mb-1">
                                   ବୟସ (Age)
                                 </label>
-                                <input
-                                  type="text"
+                                <HeirInput
+                                  field="age"
                                   value={heir.age || ''}
-                                  onChange={(e) => handleUpdateLegalHeirRow(heir.id, { age: e.target.value })}
+                                  onValueChange={(value) => handleUpdateLegalHeirRow(heir.id, { age: value })}
                                   placeholder="e.g. ୫୭"
                                   className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-blue-500"
                                 />

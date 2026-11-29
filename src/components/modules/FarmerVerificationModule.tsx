@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirBranchActions } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -863,10 +863,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               {index + 1}
             </span>
 
-            <input
-              type="text"
+            <HeirInput
+              field="name"
               value={node.name}
-              onChange={(e) => handleUpdateHeir(node.id, { name: e.target.value })}
+              onValueChange={(value) => handleUpdateHeir(node.id, { name: value })}
               placeholder={level === 1 ? 'ନାମ (Heir Name)' : level === 2 ? 'ନାତି/ବୋହୂଙ୍କ ନାମ' : 'ପଣନାତି / ପରବର୍ତ୍ତୀ ୱାରିଶ୍'}
               className="font-bold text-xs p-1.5 border border-slate-300 rounded flex-1 min-w-[120px]"
             />

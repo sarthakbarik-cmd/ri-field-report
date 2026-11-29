@@ -1,4 +1,5 @@
 import { GitBranch, Plus, Skull } from 'lucide-react';
+import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { lineageCandidates } from '../../utils/heirLineage';
 
 export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
@@ -60,4 +61,42 @@ export function HeirParentSelect<T extends Member>({ member, members, rootName, 
       </option>)}
     </select>
   </label>;
+}
+
+const heirFieldLabels = {
+  name: 'Heir name (ଉତ୍ତରାଧିକାରୀଙ୍କ ନାମ)',
+  firstName: 'Given name (ନାମ)',
+  lastName: 'Surname (ସାଙ୍ଗିଆ)',
+  relative: 'Father or husband (ପିତା ବା ସ୍ୱାମୀ)',
+  mobile: 'Mobile number (ମୋବାଇଲ ନମ୍ବର)',
+  age: 'Age (ବୟସ)',
+};
+
+export function heirMobileDigits(value: string) {
+  return normalizeNumber(value).replace(/\D/g, '');
+}
+
+export function HeirInput({ field, value, onValueChange, placeholder, className }: {
+  field: keyof typeof heirFieldLabels;
+  value: string;
+  onValueChange: (value: string) => void;
+  placeholder: string;
+  className: string;
+}) {
+  return (
+    <input
+      aria-label={heirFieldLabels[field]}
+      type={field === 'mobile' ? 'tel' : 'text'}
+      inputMode={field === 'mobile' || field === 'age' ? 'numeric' : undefined}
+      value={value}
+      onChange={(event) => {
+        const entered = event.currentTarget.value;
+        onValueChange(field === 'mobile' ? heirMobileDigits(entered).slice(0, 10)
+          : field === 'age' ? entered.replace(/[୦-୯]/g, digit => normalizeNumber(digit))
+          : entered);
+      }}
+      placeholder={placeholder}
+      className={className}
+    />
+  );
 }

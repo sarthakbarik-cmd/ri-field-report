@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirBranchActions } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, heirMobileDigits, HeirBranchActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
@@ -312,11 +312,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const livingHeirs = livingHeirsWithBranch;
 
   const contactCoverage = useMemo(() => {
-    const withMobile = livingHeirs.filter((h) => (h.mobileNumber || '').replace(/\D/g, '').length === 10).length;
+    const withMobile = livingHeirs.filter((h) => heirMobileDigits(h.mobileNumber || '').length === 10).length;
     const withAadhaar = livingHeirs.filter((h) => (h.aadhaarNumber || '').replace(/\D/g, '').length === 12).length;
     const withBoth = livingHeirs.filter(
       (h) =>
-        (h.mobileNumber || '').replace(/\D/g, '').length === 10 &&
+        heirMobileDigits(h.mobileNumber || '').length === 10 &&
         (h.aadhaarNumber || '').replace(/\D/g, '').length === 12
     ).length;
     const hasAtLeastOneContact = withBoth > 0 || (withMobile > 0 && withAadhaar > 0);
@@ -1025,7 +1025,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     level: number
   ): React.ReactNode => {
     const childHeirs = allRtHeirs.filter((h) => h.parentHeirId === heir.id);
-    const mobileDigits = (heir.mobileNumber || '').replace(/\D/g, '');
+    const mobileDigits = heirMobileDigits(heir.mobileNumber || '');
     const aadhaarDigits = (heir.aadhaarNumber || '').replace(/\D/g, '');
 
     return (
@@ -1100,10 +1100,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             <label className="block font-medium text-slate-700 mb-1">
               Full Name (ନାମ) *
             </label>
-            <input
-              type="text"
+            <HeirInput
+              field="name"
               value={heir.name}
-              onChange={(e) => handleUpdateHeir(rtGroupId, heir.id, { name: e.target.value })}
+              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { name: value })}
               placeholder="e.g. କାହ୍ନୁ କାରୁଆ / Kanhu Karua"
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -1134,10 +1134,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             <label className="block font-medium text-slate-700 mb-1">
               Father / Husband (ପିତା/ସ୍ୱାମୀ)
             </label>
-            <input
-              type="text"
+            <HeirInput
+              field="relative"
               value={heir.fatherOrHusbandName}
-              onChange={(e) => handleUpdateHeir(rtGroupId, heir.id, { fatherOrHusbandName: e.target.value })}
+              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { fatherOrHusbandName: value })}
               placeholder="Father or Husband name"
               className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
@@ -1150,13 +1150,12 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <span className="text-[11px] text-emerald-700 font-semibold">✓ 10d</span>
               )}
             </label>
-            <input
-              type="tel"
-              maxLength={10}
+            <HeirInput
+              field="mobile"
               value={heir.mobileNumber || ''}
-              onChange={(e) =>
+              onValueChange={(value) =>
                 handleUpdateHeir(rtGroupId, heir.id, {
-                  mobileNumber: e.target.value.replace(/\D/g, '').slice(0, 10),
+                  mobileNumber: value,
                 })
               }
               placeholder="10-digit mobile"

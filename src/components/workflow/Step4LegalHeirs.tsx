@@ -1,4 +1,4 @@
-import { DirectHeirActions, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
+import { DirectHeirActions, HeirInput, HeirBranchActions, HeirParentSelect } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
@@ -781,11 +781,11 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                         <label className="block font-medium text-slate-700 mb-1">
                           First Name (ପ୍ରଥମ ନାମ) *
                         </label>
-                        <input
-                          type="text"
+                        <HeirInput
+                          field="firstName"
                           placeholder="e.g. ନରେଶ / ସୁରେଶ"
                           value={heir.firstName ?? (heir.name ? heir.name.split(' ')[0] : '')}
-                          onChange={(e) => handleHeirChange(heir.id, 'firstName', e.target.value)}
+                          onValueChange={(value) => handleHeirChange(heir.id, 'firstName', value)}
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
@@ -794,11 +794,11 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                         <label className="block font-medium text-slate-700 mb-1">
                           Last Name / Surname *
                         </label>
-                        <input
-                          type="text"
+                        <HeirInput
+                          field="lastName"
                           placeholder="e.g. ମହାନ୍ତି"
                           value={heir.lastName ?? activeSurname}
-                          onChange={(e) => handleHeirChange(heir.id, 'lastName', e.target.value)}
+                          onValueChange={(value) => handleHeirChange(heir.id, 'lastName', value)}
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
                         />
                       </div>
@@ -807,12 +807,12 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                         <label className="block font-medium text-slate-700 mb-1">
                           Father / Husband Name *
                         </label>
-                        <input
-                          type="text"
+                        <HeirInput
+                          field="relative"
                           placeholder="Father or Husband name"
                           value={heir.fatherOrHusbandName}
-                          onChange={(e) =>
-                            handleHeirChange(heir.id, 'fatherOrHusbandName', e.target.value)
+                          onValueChange={(value) =>
+                            handleHeirChange(heir.id, 'fatherOrHusbandName', value)
                           }
                           className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
                         />
@@ -852,12 +852,11 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                           <span>Mobile No. (ମୋବାଇଲ)</span>
                         </label>
                         <div className="relative">
-                          <input
-                            type="tel"
-                            maxLength={10}
+                          <HeirInput
+                            field="mobile"
                             placeholder="Mobile number"
                             value={heir.phone || ''}
-                            onChange={(e) => handleHeirChange(heir.id, 'phone', e.target.value.replace(/\D/g, ''))}
+                            onValueChange={(value) => handleHeirChange(heir.id, 'phone', value)}
                             className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-500 placeholder-slate-300"
                           />
                         </div>
