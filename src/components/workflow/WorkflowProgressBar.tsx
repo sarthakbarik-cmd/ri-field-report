@@ -1,5 +1,5 @@
 import React from 'react';
-import { Check, Upload, FileCheck, CheckSquare, Users, FileSignature, FileText } from 'lucide-react';
+import { Check, Search, FileCheck, CheckSquare, Users, FileSignature, FileText } from 'lucide-react';
 
 interface WorkflowProgressBarProps {
   currentStep: number; // 1 to 6
@@ -8,7 +8,7 @@ interface WorkflowProgressBarProps {
 }
 
 export const WORKFLOW_STEPS = [
-  { id: 1, label: 'Upload ROR', icon: Upload, desc: 'Upload PDF' },
+  { id: 1, label: 'Select RoR', icon: Search, desc: 'Bhulekh lookup' },
   { id: 2, label: 'Verify ROR', icon: FileCheck, desc: 'Verify ROR Data' },
   { id: 3, label: 'Select RTs', icon: CheckSquare, desc: 'Select Offline RTs' },
   { id: 4, label: 'Legal Heirs', icon: Users, desc: 'Genealogy Entry' },

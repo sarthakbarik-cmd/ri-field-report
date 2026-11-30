@@ -318,7 +318,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                   <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700">
                     + New Khana-2 Inquiry
                   </span>
-                  <p className="text-[11px] text-slate-500">Upload RoR PDF &amp; map deceased tenants</p>
+                  <p className="text-[11px] text-slate-500">Select the Bhulekh RoR and verify recorded tenants</p>
                 </div>
                 <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600" />
               </button>

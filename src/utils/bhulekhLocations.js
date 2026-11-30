@@ -27,3 +27,17 @@ export async function fetchBhulekhLocations(dCode, tCode, signal) {
   return options;
 }
 
+
+export async function fetchBhulekhKhatas(dCode, tCode, vCode, signal) {
+  const query = new URLSearchParams({ dCode, tCode, vCode });
+  const response = await fetch(`https://bhulekh.ori.nic.in/bhulekhservice.asmx/KhatiyanUnicode?${query}`, {
+    credentials: 'omit',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+  });
+  if (!response.ok) throw new Error(`Bhulekh returned HTTP ${response.status}.`);
+  const xml = new DOMParser().parseFromString(await response.text(), 'application/xml');
+  if (xml.querySelector('parsererror') || !xml.querySelector('DataSet')) throw new Error('Bhulekh returned an unreadable khata list.');
+  const khatas = Array.from(xml.querySelectorAll('NewDataSet > Table > okhata_no'), row =>
+    row.textContent.trim().replace(/[୦-୯]/g, digit => String(digit.charCodeAt(0) - 0x0b66)));
+  return [...new Set(khatas.filter(number => /^\d+(?:\/\d+)*$/.test(number)))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+}

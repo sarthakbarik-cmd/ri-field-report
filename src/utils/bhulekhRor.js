@@ -3,12 +3,27 @@ export { normalizeNumber };
 
 const ttl = 30 * 24 * 60 * 60 * 1000;
 
-export function parseRoR(html) {
+function readRoRPage(html) {
   const template = document.createElement('template');
   template.innerHTML = html;
-  const record = parseRoRDocument(template.content);
-  const recordedTenantsText = template.content.querySelector('#gvfront [id$="_lblName"]')?.textContent.trim() ?? '';
-  return { ...record, recordedTenantsText };
+  return template.content;
+}
+
+function frontParticulars(document) {
+  const field = name => document.querySelector(`#gvfront [id$="_${name}"]`);
+  const tenants = field('lblName');
+  tenants?.querySelectorAll('br').forEach(line => line.replaceWith('\n'));
+  return {
+    recordedTenantsText: tenants?.textContent.trim() ?? '',
+    thana: field('lblThana')?.textContent.trim() ?? '',
+    frontKhata: normalizeNumber(field('lblKhatiyanslNo')?.textContent),
+  };
+}
+
+export function parseRoR(html) {
+  const document = readRoRPage(html);
+  const record = parseRoRDocument(document);
+  return { ...record, ...frontParticulars(document) };
 }
 
 export function parsePastedRoR(khataInput, text) {
@@ -60,7 +75,7 @@ export function rorCacheKey(codes, khata, uid) {
   return `ri-test-ror:v1:${JSON.stringify([uid, district, tahasil, village, khata])}`;
 }
 
-export async function fetchBrowserRoR(source, abortSignal) {
+export async function fetchBrowserRoR(source, abortSignal, allowFrontOnly = false) {
   const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(15000)]);
   const read = async url => {
     const response = await fetch(url, { credentials: 'omit', signal });
@@ -73,6 +88,13 @@ export async function fetchBrowserRoR(source, abortSignal) {
   } catch {
     const back = new URL(source);
     back.searchParams.set('type', 'back');
-    return { ...parseRoR(await read(back)), source: back.href };
+    const front = frontParticulars(readRoRPage(html));
+    try {
+      const record = parseRoR(await read(back));
+      return { ...record, ...(front.frontKhata === record.khata ? front : {}), source };
+    } catch (error) {
+      if (!allowFrontOnly || signal.aborted || !front.frontKhata || !front.recordedTenantsText) throw error;
+      return { ...front, khata: front.frontKhata, rows: [], complete: false, fetchedAt: Date.now(), source };
+    }
   }
 }

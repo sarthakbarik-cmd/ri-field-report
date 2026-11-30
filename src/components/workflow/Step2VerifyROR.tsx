@@ -136,19 +136,25 @@ export const Step2VerifyROR: React.FC<Step2VerifyRORProps> = ({
             {language === 'or' ? 'ପଟ୍ଟା ସୂଚନା ଯାଞ୍ଚ ଏବଂ ସଂଶୋଧନ' : 'ROR Information Verification'}
           </h2>
           <p className="text-sm text-slate-600">
-            Verify AI-extracted ROR details and recorded tenants. Correct any OCR mistakes, add missing RTs, or update plot details.
+            {doc.bhulekhSource ? 'Check the recorded tenants and plot particulars against the official Bhulekh RoR before proceeding.' : 'Review the saved RoR, recorded tenants, and plot details.'}
           </p>
         </div>
 
-        {/* View Original PDF Toggle */}
-        <button
+        {doc.bhulekhSource && <a className="text-indigo-800 underline" href={doc.bhulekhSource} target="_blank" rel="noopener">
+          {language === 'or' ? 'ସରକାରୀ ଭୂଲେଖ ଖତିୟାନ ଖୋଲନ୍ତୁ' : 'Open official Bhulekh RoR'}
+        </a>}
+        {caseData.pdfBase64 && <button
           onClick={() => setShowPDFSplit(!showPDFSplit)}
           className="inline-flex items-center space-x-2 px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 font-semibold text-xs sm:text-sm shadow-sm transition shrink-0"
         >
           <Split className="w-4 h-4 text-amber-400" />
           <span>{showPDFSplit ? 'Hide ROR PDF' : 'View Original ROR PDF'}</span>
-        </button>
+        </button>}
       </div>
+      {doc.sourceTenantsText && <details className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <summary>{language === 'or' ? 'ଭୂଲେଖର ମୂଳ ରୟତ ବିବରଣୀ' : 'Original tenant text from Bhulekh'}</summary>
+        <p className="mt-2 whitespace-pre-wrap">{doc.sourceTenantsText}</p>
+      </details>}
 
       {/* Main Container: Split View or Standard View */}
       <div className={`grid grid-cols-1 ${showPDFSplit && caseData.pdfBase64 ? 'lg:grid-cols-12 gap-6' : ''}`}>

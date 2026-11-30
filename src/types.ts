@@ -141,6 +141,8 @@ export interface DisasterCaseData {
 }
 
 export interface RORDocument {
+  bhulekhSource?: string;
+  sourceTenantsText?: string;
   district: string;
   tahasil: string;
   mouza: string;

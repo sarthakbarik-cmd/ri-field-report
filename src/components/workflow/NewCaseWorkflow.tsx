@@ -1,15 +1,18 @@
 import { auth } from '../../lib/firebase';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState } from 'react';
-import { CaseData, RORExtractionResult, OfflineCorrection, FieldVerification } from '../../types';
-import { WORKFLOW_STEPS, WorkflowProgressBar } from './WorkflowProgressBar';
-import { Step1UploadROR } from './Step1UploadROR';
+import { CaseData, OfflineCorrection, FieldVerification } from '../../types';
+import { WorkflowProgressBar } from './WorkflowProgressBar';
+import { BhulekhKhataLookup } from '../modules/BhulekhKhataLookup';
+import type { CorrectionKhata } from '../modules/BhulekhKhataLookup';
+import { getRIProfile, generateCaseId, saveCase } from '../../utils/storage';
+import { useAuth } from '../../lib/AuthContext';
+import { readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { Step2VerifyROR } from './Step2VerifyROR';
 import { Step3SelectRTs } from './Step3SelectRTs';
 import { Step4LegalHeirs } from './Step4LegalHeirs';
 import { Step5FieldVerification } from './Step5FieldVerification';
 import { Step6ReviewReport } from './Step6ReviewReport';
-import { generateCaseId, saveCase } from '../../utils/storage';
 
 interface NewCaseWorkflowProps {
   caseData: CaseData;
@@ -59,68 +62,27 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
     return saved;
   };
 
-  // Step 1 Success Handler
-  const handleExtractionSuccess = (
-    result: RORExtractionResult,
-    rawJsonString: string,
-    pdfBase64: string,
-    fileName: string
-  ) => {
-    const doc = result.document;
-    const tenants = (result.recordedTenants || []).map((rt, idx) => ({
-      ...rt,
-      id: 'rt_' + Date.now() + '_' + idx,
-      serialNo: rt.serialNo || idx + 1,
-    }));
+  const { user } = useAuth();
+  const profile = getRIProfile(user?.uid ?? null);
+  const odia = language === 'or';
 
-    const plots = (result.plots || []).map((p, idx) => ({
-      ...p,
-      id: 'plot_' + Date.now() + '_' + idx,
-    }));
-
-    // Generate real Case ID
-    const newCaseId = generateCaseId(doc.tahasil, doc.mouza, doc.khataNumber);
-
-    const updatedCase: CaseData = {
-      ...caseData,
-      id: caseData.id.includes('DRAFT') ? newCaseId : caseData.id,
-      pdfBase64,
-      pdfFileName: fileName,
+  const handleBhulekhSelection = (land: CorrectionKhata) => {
+    handlePartialUpdate({
       rorDocument: {
-        district: doc.district || '',
-        tahasil: doc.tahasil || '',
-        mouza: doc.mouza || doc.village || '',
-        village: doc.village || doc.mouza || '',
-        thana: doc.thana || '',
-        khataNumber: doc.khataNumber || '',
-        totalRakba: doc.totalRakba || '',
-        sourceFileName: fileName,
-        pageCount: doc.pageCount || 1,
+        district: profile.district ?? '', tahasil: profile.tahasil ?? '',
+        mouza: land.village, village: land.village, thana: land.thana,
+        khataNumber: land.khata, totalRakba: land.area ? `Ac. ${land.area}` : '',
+        sourceFileName: 'Bhulekh RoR', pageCount: 2, bhulekhSource: land.source,
+        sourceTenantsText: land.recordedTenantsText,
       },
-      recordedTenants: tenants,
-      plots,
-      remarks: result.remarks || '',
-      uncertainFields: result.uncertainFields || [],
-      selectedRTIds: tenants.slice(0, 1).map((t) => t.id), // Default select first RT for convenience
-      verification: {
-        ...caseData.verification,
-        place: doc.mouza || doc.village || '',
-      },
-      aiExtractionLog: {
-        timestamp: new Date().toISOString(),
-        modelUsed: 'gemini-3.1-flash-lite',
-        rawResponseJson: rawJsonString,
-        uncertainFieldsCount: (result.uncertainFields || []).length,
-      },
-    };
-
-    saveCase(updatedCase);
-    onUpdateCase(updatedCase);
-    goToStep(2);
-  };
-
-  // Manual Entry fallback
-  const handleManualEntry = () => {
+      recordedTenants: readBhulekhTenants(land.recordedTenantsText),
+      plots: land.plots.map((plot, index) => ({
+        id: `bhulekh-plot-${index + 1}`, plotNo: plot.plot,
+        kisam: plot.kisam, area: `Ac. ${plot.area}`, sourcePage: 2,
+      })),
+      selectedRTIds: [],
+      verification: { ...caseData.verification, place: land.village },
+    });
     goToStep(2);
   };
 
@@ -136,12 +98,18 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
       {/* Workflow Step Views */}
       <main className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         {currentStep === 1 && (
-          <Step1UploadROR
-            caseData={caseData}
-            onExtractionSuccess={handleExtractionSuccess}
-            onManualEntry={handleManualEntry}
-            language={language}
-          />
+          <section className="mx-auto max-w-4xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+            <h2 className="text-xl font-bold">{odia ? 'ଭୂଲେଖରୁ ଖତିୟାନ ବାଛନ୍ତୁ' : 'Select a Bhulekh Record of Rights'}</h2>
+            {caseData.rorDocument.khataNumber ? (
+              <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-white" onClick={() => goToStep(2)}>
+                {odia ? 'ସଂରକ୍ଷିତ ଖତିୟାନ ସହ ଆଗକୁ ବଢ଼ନ୍ତୁ' : 'Continue with saved RoR'}
+              </button>
+            ) : user && profile.jurisdiction ? (
+              <div key={JSON.stringify([user.uid, profile.jurisdiction])}><BhulekhKhataLookup uid={user.uid} profile={profile} onCorrection={handleBhulekhSelection} /></div>
+            ) : <p className="text-sm">{user
+              ? (odia ? 'ପ୍ରୋଫାଇଲରେ ନିଜ ରାଜସ୍ୱ ମଣ୍ଡଳ ଯାଞ୍ଚ କରି ସଂରକ୍ଷଣ କରନ୍ତୁ।' : 'Verify and save your RI jurisdiction in Profile Settings.')
+              : (odia ? 'ନିଜ ମଣ୍ଡଳର ମୌଜା ବାଛିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।' : 'Sign in to select a village in your RI circle.')}</p>}
+          </section>
         )}
 
         {currentStep === 2 && (
