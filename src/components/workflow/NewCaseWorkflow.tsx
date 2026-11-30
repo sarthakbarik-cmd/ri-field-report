@@ -17,7 +17,6 @@ import { Step6ReviewReport } from './Step6ReviewReport';
 interface NewCaseWorkflowProps {
   caseData: CaseData;
   onUpdateCase: (updated: CaseData) => void;
-  onFinishCase: () => void;
   language: 'en' | 'or';
   initialStep?: number;
 }
@@ -25,7 +24,6 @@ interface NewCaseWorkflowProps {
 export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
   caseData,
   onUpdateCase,
-  onFinishCase,
   language,
   initialStep = 1,
 }) => {
@@ -170,7 +168,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
                 });
                 try {
                   if (uid) await saveFamiliesFromCompletedCase(uid, { kind: 'KHANA_2', data: completed });
-                  onFinishCase();
+                  // Stay on the report review so issuance can follow completion.
                 } catch {
                   setCompleteError('Case saved. The family Vault could not sync. Complete the case again to retry.');
                 } finally {

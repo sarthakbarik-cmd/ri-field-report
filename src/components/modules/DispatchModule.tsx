@@ -1,10 +1,11 @@
+import { GeneratedPdf, pdfBlob } from '../common/GeneratedPdf';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, readDispatchPdf, issueDispatch, letterTypes, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -31,6 +32,17 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [id, setId] = useState(() => crypto.randomUUID());
   const [entries, setEntries] = useState<DispatchEntry[]>([]);
   const [issued, setIssued] = useState<DispatchEntry>();
+  const [draftPdf, setDraftPdf] = useState<Blob>();
+  const [finalPdf, setFinalPdf] = useState<Blob>();
+  const [signed, setSigned] = useState(false);
+  useEffect(() => {
+    setFinalPdf(undefined);
+    if (!user?.uid || !issued?.pdfParts) return;
+    let current = true;
+    void readDispatchPdf(user.uid, issued).then(pdf => { if (current) setFinalPdf(pdf); })
+      .catch(error => { if (current) setNotice(error.message); });
+    return () => { current = false; };
+  }, [user?.uid, issued]);
   const [paper, setPaper] = useState('');
   const [filter, setFilter] = useState('');
   const [notice, setNotice] = useState('');
@@ -40,7 +52,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [pasted, setPasted] = useState('');
   const [signatures, setSignatures] = useState<Partial<Record<LetterDraft['language'], string>>>({});
   const [signatureChoice, setSignatureChoice] = useState<LetterDraft['language']>();
-  const [confirming, setConfirming] = useState(false);
   const signatureLanguage = signatureChoice ?? draft.language;
   const signature = signatures[signatureLanguage];
   const [signatureLoading, setSignatureLoading] = useState(false);
@@ -114,12 +125,8 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       const bytes = await renderDispatchPdf({
         ...draft, id, number: 0, date: dispatchDate(), office, layout,
         officer,
-      }, signature);
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
-      link.download = 'Dispatch-layout-preview.pdf';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+      }, signed ? signature : undefined);
+      setDraftPdf(pdfBlob(bytes));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Could not generate the preview PDF.');
     } finally {
@@ -158,10 +165,10 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setYear(row.date.slice(0, 4));
       setNotice(`Letter ${row.number} issued. Saving PDF…`);
       setDraft({ ...blank, language: interfaceLanguage });
+      setDraftPdf(undefined);
       setId(crypto.randomUUID());
       setSource('');
       setPasted('');
-      setConfirming(false);
       if (!row.pdfParts) await archivePdf(uid, row);
       setNotice(`Issued letter ${row.number} on ${row.date}. PDF saved in the register.`);
     } catch (error) {
@@ -176,7 +183,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     if (!uid || busy) return;
     setBusy(true);
     try {
-      if (row.pdfParts) await downloadDispatchPdf(uid, row);
+      if (row.pdfParts) setFinalPdf(await readDispatchPdf(uid, row));
       else {
         await archivePdf(uid, row);
         setNotice(`PDF saved for letter ${row.number}.`);
@@ -194,7 +201,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       <h2 className="text-xl font-semibold">Format and issue a letter</h2>
       <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
         <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
-        <textarea lang={draft.language} className={fieldClass} rows={5} value={pasted} disabled={busy || confirming} onChange={event => {
+        <textarea lang={draft.language} className={fieldClass} rows={5} value={pasted} disabled={busy} onChange={event => {
         const text = event.target.value;
         setPasted(text);
         const fields = parsePastedLetter(text);
@@ -221,7 +228,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       {(draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
         type={draft.type}
         language={draft.language}
-        disabled={busy || confirming}
+        disabled={busy}
         onGenerate={generated => {
           setDraft(previous => ({
             ...previous,
@@ -236,7 +243,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       <label>Letter body<textarea className={fieldClass} rows={7} value={draft.body} required onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
       <details>
         <summary>Preview official letter</summary>
-        <article className="my-3 space-y-4 rounded border bg-white p-5" lang={draft.language}>
+        {!draftPdf && <article className="my-3 space-y-4 rounded border bg-white p-5" lang={draft.language}>
           <header lang="or" className="border-b pb-3 text-center text-lg font-semibold">
             <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
             {layout.header}
@@ -277,16 +284,17 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             {officer !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
           </div>
           {layout.footer && <footer lang="or" className="border-t pt-3 text-center">{layout.footer}</footer>}
-        </article>
+        </article>}
+        {draftPdf && <GeneratedPdf pdf={draftPdf} filename="Dispatch-preview.pdf" language={interfaceLanguage} />}
         <button type="button" className={buttonClass} disabled={busy || !draft.body.trim()} onClick={() => void previewPdf()}>
-          Download PDF preview
+          Preview PDF
         </button>
       </details>
       {uid ? <>
         {(!entries.length || year !== currentYear) && <label>Last paper dispatch number for {currentYear}, or 0 for a new series<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
         <p>Check the letter before issuing. The register assigns its official number and date.</p>
         {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
-        <label>Signature<select className={fieldClass} disabled={busy || confirming} value={signatureLanguage}
+        <label>Signature<select className={fieldClass} disabled={busy} value={signatureLanguage}
           onChange={event => setSignatureChoice(event.target.value as LetterDraft['language'])}>
           <option value="en">English{signatures.en ? ' (saved)' : ''}</option>
           <option value="or">Odia{signatures.or ? ' (saved)' : ''}</option>
@@ -295,27 +303,20 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         <details>
           <summary>Manage signatures</summary>
           <label className="block pt-2">{signatureLanguage === 'or' ? 'Odia' : 'English'} signature PNG
-            <input className={fieldClass} type="file" accept="image/png,.png" disabled={busy || confirming || signatureLoading} onChange={event => {
+            <input className={fieldClass} type="file" accept="image/png,.png" disabled={busy || signatureLoading} onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = '';
               if (file) void uploadSignature(file);
             }} />
           </label>
         </details>
-        {confirming ? <div className="space-y-2 rounded border border-indigo-200 bg-indigo-50 p-3">
-          <p>Apply the selected signature and assign the next official dispatch number?</p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(true)}>Confirm signing and issue</button>
-            <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
-          </div>
-        </div> : <div className="flex flex-wrap gap-2">
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue()}>Issue unsigned</button>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => {
-            const blocker = issueBlocker(true);
-            if (blocker) setNotice(blocker);
-            else { setNotice(''); setConfirming(true); }
-          }}>Sign &amp; issue</button>
-        </div>}
+        <div className="flex flex-wrap items-center gap-2">
+          <label>Signature mode<select className={fieldClass} disabled={busy} value={signed ? 'signed' : 'unsigned'}
+            onChange={event => { setSigned(event.target.value === 'signed'); setDraftPdf(undefined); }}>
+            <option value="unsigned">Unsigned</option><option value="signed">Signed</option>
+          </select></label>
+          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>Issue &amp; Preview PDF</button>
+        </div>
       </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>Sign in with Google to issue</button>}
       <p role="status" className="text-sm text-slate-700">{notice}</p>
     </form>
@@ -324,8 +325,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <button type="button" className={buttonClass} disabled={busy} onClick={() => void openPdf(issued)}>
-        {issued.pdfParts ? 'Download archived PDF' : issued.pdfParts === 0 ? 'Retry PDF archive' : 'Generate PDF from register'}
+        {issued.pdfParts ? 'Open archived PDF' : issued.pdfParts === 0 ? 'Retry PDF archive' : 'Generate PDF from register'}
       </button>}
+      {finalPdf && <GeneratedPdf pdf={finalPdf} filename={`Letter-${issued.date.slice(0, 4)}-${issued.number}.pdf`} language={interfaceLanguage} />}
       {!issued.cancelledReason && uid && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
         if (!cancelReason.trim() || busy) return;

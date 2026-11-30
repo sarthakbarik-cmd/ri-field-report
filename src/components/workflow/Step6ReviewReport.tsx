@@ -1,10 +1,8 @@
 import { CaseDispatchPanel } from '../common/CaseDispatchPanel';
-import React, { useRef, useState } from 'react';
+import React from 'react';
 import {
   FileText,
   Edit3,
-  Download,
-  Printer,
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
@@ -14,12 +12,9 @@ import {
   Calendar,
   Clock,
   Sparkles,
-  Loader2,
 } from 'lucide-react';
 import { CaseData } from '../../types';
 import { ReportPDFView } from '../ReportPDFView';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 interface Step6ReviewReportProps {
   caseData: CaseData;
@@ -36,8 +31,6 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
   completing = false,
   language,
 }) => {
-  const [isExporting, setIsExporting] = useState(false);
-  const reportRef = useRef<HTMLDivElement>(null);
 
   const doc = caseData.rorDocument;
   const ver = caseData.verification;
@@ -64,78 +57,9 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
 
   const allPassed = checks.every((c) => c.passed);
 
-  // Print function
-  const handlePrint = () => {
-    window.print();
-  };
-
-  // Export PDF using html2canvas & jsPDF with multi-page handling
-  const handleDownloadPDF = async () => {
-    setIsExporting(true);
-    try {
-      const pageElements = document.querySelectorAll<HTMLElement>('.pdf-page');
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = 210;
-      const pdfHeight = 297;
-
-      if (pageElements && pageElements.length > 0) {
-        for (let i = 0; i < pageElements.length; i++) {
-          const el = pageElements[i];
-          const canvas = await html2canvas(el, {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-          });
-          const imgData = canvas.toDataURL('image/png');
-          if (i > 0) {
-            pdf.addPage();
-          }
-
-          const elHeightMm = (canvas.height * pdfWidth) / canvas.width;
-          if (elHeightMm <= pdfHeight) {
-            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, elHeightMm);
-          } else {
-            // Scale to fit on 1 A4 page exactly rather than pushing signatures to a blank page
-            const scale = pdfHeight / elHeightMm;
-            const scaledWidth = pdfWidth * scale;
-            const offsetX = (pdfWidth - scaledWidth) / 2;
-            pdf.addImage(imgData, 'PNG', offsetX, 0, scaledWidth, pdfHeight);
-          }
-        }
-      } else {
-        const reportElement = document.getElementById('khana2-official-report');
-        if (reportElement) {
-          const canvas = await html2canvas(reportElement, {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-          });
-          const imgData = canvas.toDataURL('image/png');
-          const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-          pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, Math.min(imgHeight, pdfHeight));
-        }
-      }
-
-      const fileName = `Khana2_Report_${doc.mouza || 'Mouza'}_Khata${doc.khataNumber || '0'}_${caseData.id}.pdf`;
-      pdf.save(fileName);
-    } catch (err) {
-      console.error('PDF export failed:', err);
-      window.print();
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-4 print:p-0 print:m-0 print:space-y-0 print:max-w-none">
+    <div className="case-report max-w-5xl mx-auto space-y-4 print:p-0 print:m-0 print:space-y-0 print:max-w-none">
       {/* Top Action Controls Banner */}
       <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
@@ -171,27 +95,7 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
             <span>Edit Genealogy / Data</span>
           </button>
 
-          <button
-            onClick={handlePrint}
-            className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow transition flex items-center space-x-1.5"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print Report (Ctrl+P)</span>
-          </button>
-
-          <button
-            onClick={handleDownloadPDF}
-            disabled={isExporting}
-            className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs shadow transition flex items-center space-x-1.5"
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{isExporting ? 'Generating...' : 'Save PDF'}</span>
-          </button>
-
+          {caseData.status !== 'Completed' && (
           <button
             onClick={onCompleteCase}
             disabled={completing}
@@ -200,13 +104,14 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
             <CheckCircle2 className="w-4 h-4" />
             <span>{completing ? 'Saving…' : 'Complete & Archive'}</span>
           </button>
+          )}
         </div>
-      </div>
-
       <CaseDispatchPanel kind="offline-correction" caseId={caseData.id} targetId="khana2-official-report" language={language}
         blocked={caseData.status !== 'Completed' ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ଅଫଲାଇନ୍ ସଂଶୋଧନ ମାମଲା ସମ୍ପୂର୍ଣ୍ଣ କରି ସଂରକ୍ଷଣ କରନ୍ତୁ।' : 'Complete and archive the Offline Correction case before issuing.') : undefined}
         draft={{ type: 'Annexure III', language: 'or', recipient: doc.tahasil ? `Tahasildar, ${doc.tahasil}` : 'Tahasildar',
           subject: `Annexure III · ${doc.mouza} · Khata ${doc.khataNumber}`, reference: '', deadline: '', body: '', enclosure: '' }} />
+
+      </div>
 
       {/* Verification Checklist Summary (Interactive Preview Only) */}
       <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-3 print:hidden">
@@ -246,8 +151,8 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
       </div>
 
       {/* Consolidated Full Document Layout (Multi-Page Output) */}
-      <div ref={reportRef}>
-        <ReportPDFView caseData={caseData} />
+      <div data-report-source>
+        <ReportPDFView caseData={caseData} showActions={false} />
       </div>
     </div>
   );

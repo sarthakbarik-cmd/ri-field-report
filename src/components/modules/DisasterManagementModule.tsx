@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import React, { useState, useEffect, useRef } from 'react';
 import {
   DisasterDamageRecord,
@@ -1428,7 +1429,7 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
 
         {/* TAB 4: OFFICIAL PRINTABLE REPORT */}
         {activeTab === 'print' && (
-          <div className="space-y-5">
+          <div className="case-report space-y-5">
             {/* Print Header Bar */}
             <div className="bg-white border border-slate-200/90 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-xs">
               <div>
@@ -1440,18 +1441,12 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition"
-              >
-                <Printer className="w-4 h-4" />
-                <span>Print Document (Ctrl + P)</span>
-              </button>
+              
             </div>
 
+            <ReportPreviewAction targetId="disaster-report" filename="Disaster-Damage-Report.pdf" />
             {/* A4 High-Contrast White Sheet Container */}
-            <div className="bg-white text-slate-900 p-8 sm:p-12 rounded-2xl border border-slate-300 shadow-md max-w-5xl mx-auto space-y-6 print:p-0 print:border-none print:shadow-none print:max-w-none">
+            <div id="disaster-report" data-report-source className="bg-white text-slate-900 p-8 sm:p-12 rounded-2xl border border-slate-300 shadow-md max-w-5xl mx-auto space-y-6 print:p-0 print:border-none print:shadow-none print:max-w-none">
               {/* Header */}
               <div className="text-center border-b-2 border-slate-900 pb-4 space-y-1">
                 <p className="text-xs font-bold uppercase tracking-widest text-slate-600">
@@ -1529,8 +1524,8 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
                     <p className="text-slate-600">Date: {eventConfig.reportDate}</p>
                   </div>
 
-                  <div className="text-center space-y-1">
-                    <div className="w-48 border-b border-slate-900 mb-1"></div>
+                  <div data-ri-signoff className="text-center space-y-1">
+                    <div data-ri-signature-slot className="w-48 border-b border-slate-900 mb-1"></div>
                     <p className="font-bold uppercase">{riProfile.riName || eventConfig.officerName || 'Revenue Inspector'}</p>
                     <p className="text-slate-600">
                       Revenue Inspector, {eventConfig.riCircle} Circle

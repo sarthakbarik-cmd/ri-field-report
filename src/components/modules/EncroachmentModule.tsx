@@ -1,3 +1,4 @@
+import { GeneratedPdf, pdfBlob } from '../common/GeneratedPdf';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { useEffect, useState } from 'react';
@@ -7,7 +8,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { watchProfileSignature } from '../../services/profileSignatures';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  archiveGForm, changeGStart, downloadGForm, financialYear, followUpFields, gSerial, issueGForm,
+  archiveGForm, changeGStart, readGFormPdf, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
 import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
@@ -89,6 +90,17 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
   const [start, setStart] = useState('');
   const [rows, setRows] = useState<GEntry[]>([]);
   const [active, setActive] = useState<GEntry>();
+  const [draftPdf, setDraftPdf] = useState<Blob>();
+  const [finalPdf, setFinalPdf] = useState<Blob>();
+  const [signed, setSigned] = useState(true);
+  useEffect(() => {
+    setFinalPdf(undefined);
+    if (!uid || !active?.pdfParts) return;
+    let current = true;
+    void readGFormPdf(uid, active).then(pdf => { if (current) setFinalPdf(pdf); })
+      .catch(error => { if (current) setNotice(error.message); });
+    return () => { current = false; };
+  }, [uid, active]);
   const [followUp, setFollowUp] = useState<FollowUp>({});
   const [signatureLanguage, setSignatureLanguage] = useState<'en' | 'or'>(form.format === 'odia' ? 'or' : 'en');
   const [signatures, setSignatures] = useState<Partial<Record<'en' | 'or', string>>>({});
@@ -152,7 +164,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
     if (busy || confirming || lookingUpPlot) return;
     if (!uid) return void perform(async () => { await login(); });
     if (next === undefined) return setNotice('Wait until the financial-year counter has loaded.');
-    if (!signature) return setNotice('Choose a saved signature. Add missing signatures in Profile Settings.');
+    if (signed && !signature) return setNotice('Choose a saved signature. Add missing signatures in Profile Settings.');
     const requiredText = [form.circle, form.tahasil, form.subdivision, form.district, form.officer, form.name, form.father,
       form.address, form.village, form.khata, form.plot, form.kisam, form.landClass, form.income,
       form.occupation, form.previousCase, form.remarks];
@@ -168,9 +180,10 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
   }
 
   async function signAndIssue() {
-    if (!uid || !signature || !confirming) return;
+    if (!uid || (signed && !signature) || !confirming) return;
     await perform(async () => {
-      const entry = await issueGForm(uid, id, finalizedForm, signature);
+      const entry = await issueGForm(uid, id, finalizedForm, signed ? signature : undefined);
+      setDraftPdf(undefined);
       setYear(entry.year);
       setActive(entry);
       setFollowUp(entry.followUp);
@@ -188,7 +201,6 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
     });
   }
 
-  const pdfBlob = (bytes: Uint8Array) => new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
 
   return <section className="mx-auto max-w-6xl space-y-5 p-4">
     <h1 className="text-2xl font-bold">G Form &amp; Register IV</h1>
@@ -234,19 +246,25 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
         </select>
       </label>}
       {uid && !signature && <button className={outline} type="button" disabled={busy || confirming} onClick={onSignatures}>Manage signatures in Profile Settings</button>}
+      <label>Signature mode<select className={input} disabled={busy || confirming} value={signed ? 'signed' : 'unsigned'}
+        onChange={event => { setSigned(event.target.value === 'signed'); setDraftPdf(undefined); }}>
+        <option value="signed">Signed</option><option value="unsigned">Unsigned</option>
+      </select></label>
       {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
-        <p>Apply this signature and issue the next G Form serial for {currentYear}?</p>
-        {signature ? <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" /> : <p>The selected signature is unavailable.</p>}
-        <button className={button} type="button" disabled={busy || !signature} onClick={() => void signAndIssue()}>Confirm and issue</button>
+        <p>Issue the next G Form serial for {currentYear} {signed ? 'with the selected signature' : 'unsigned'}?</p>
+        {signed && signature && <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" />}
+        <button className={button} type="button" disabled={busy || (signed && !signature)} onClick={() => void signAndIssue()}>Issue &amp; Preview PDF</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
       </div> : <div className="flex flex-wrap gap-2">
         <button className={outline} type="button" disabled={busy || lookingUpPlot} onClick={() => void perform(async () => {
           const { renderGForm } = await import('../../utils/encroachmentPdf');
           const entry: GEntry = { ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0 };
-          downloadFile(pdfBlob(await renderGForm(entry)), 'G-Form-preview.pdf');
-        })}>Download unsigned preview</button>
-        <button className={button} disabled={busy || lookingUpPlot}>{uid ? 'Sign & issue Form G' : 'Sign in to issue Form G'}</button>
+          if (signed && !signature) throw new Error('Choose a saved signature first.');
+          setDraftPdf(pdfBlob(await renderGForm(entry, signed ? signature : undefined)));
+        })}>Preview PDF</button>
+        <button className={button} disabled={busy || lookingUpPlot}>{uid ? 'Continue to issue Form G' : 'Sign in to issue Form G'}</button>
       </div>}
+      {draftPdf && <GeneratedPdf pdf={draftPdf} filename="G-Form-preview.pdf" />}
     </form>
 
     <p role="status" className="text-sm text-slate-700">{notice}</p>
@@ -260,12 +278,13 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
       <h2 className="text-xl font-semibold">Form G {gSerial(active)}</h2>
       <p>{active.name} · {active.village} · Plot {active.plot}</p>
       <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
-        if (active.pdfParts) await downloadGForm(uid, active);
+        if (active.pdfParts) setFinalPdf(await readGFormPdf(uid, active));
         else {
           setActive({ ...active, pdfParts: await archiveGForm(uid, active) });
           setNotice(`PDF archived for ${gSerial(active)}.`);
         }
-      })}>{active.pdfParts ? 'Download signed Form G' : 'Retry PDF archive'}</button>
+      })}>{active.pdfParts ? 'Open archived PDF' : 'Retry PDF archive'}</button>
+      {finalPdf && <GeneratedPdf pdf={finalPdf} filename={`G-Form-${active.serial}-${active.year}.pdf`} />}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {followUpFields.map(([key, label]) => <label key={key}>{label}<input className={input} value={followUp[key] ?? ''}
           onChange={event => setFollowUp(previous => ({ ...previous, [key]: event.target.value }))} /></label>)}

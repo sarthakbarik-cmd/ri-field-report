@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, readBhulekhTenants } from '../../utils/bhulekhCorrection';
@@ -853,10 +854,6 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Print function
-  const handlePrint = () => {
-    if (genealogyReady) window.print();
-  };
-
   // Recursive renderer for Heir Nodes in Form Builder
   const renderHeirNode = (
     node: FarmerHeirNode,
@@ -1583,14 +1580,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             <span>{savedSuccess ? 'Saved!' : 'Save Case'}</span>
           </button>
 
-          <button
-            onClick={handlePrint}
-            disabled={!genealogyReady}
-            className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Print Report (Ctrl+P)</span>
-          </button>
+
         </div>
       </div>
 
@@ -2293,22 +2283,18 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
       {/* ==================== TAB 2: PRINTABLE SINGLE-PAGE FIELD REPORT ==================== */}
       {activeTab === 'report' && genealogyReady && (
-        <div className="space-y-4">
+        <div className="case-report space-y-4">
           <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex items-center justify-between print:hidden text-xs text-amber-900">
             <span>
               💡 ଏହି ରିପୋର୍ଟଟି A4 ସାଇଜ୍ ର ସିଙ୍ଗଲ୍ ପେଜ୍ (Single Page) ଫିଲ୍ଡ ତଦନ୍ତ ଫର୍ମାଟ୍ ରେ ପ୍ରସ୍ତୁତ । ପ୍ରିଣ୍ଟ କରିବା ପାଇଁ 'Print Report' ବଟନ୍ ଦବାନ୍ତୁ ।
             </span>
-            <button
-              onClick={handlePrint}
-              className="px-3 py-1 bg-slate-900 text-white rounded font-bold hover:bg-slate-800 transition shadow-sm"
-            >
-              Print A4 Report
-            </button>
+            
           </div>
 
           {/* THE SINGLE-PAGE REPORT CONTAINER */}
-          <div
-            id="farmer-verification-single-page"
+          <ReportPreviewAction targetId="farmer-verification-single-page" filename="PPAS-Report.pdf" language={language} />
+            <div
+            id="farmer-verification-single-page" data-report-source
             className="bg-white p-6 sm:p-8 rounded-xl border border-slate-300 shadow-md text-slate-900 font-sans space-y-2.5 print:p-2 print:m-0 print:border-none print:shadow-none"
           >
             {/* Header Title */}
@@ -2537,8 +2523,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 </div>
 
                 {/* Right: Revenue Inspector Signature & Seal */}
-                <div className="text-center space-y-0.5">
-                  <div className="border-b border-slate-700 w-48 mx-auto h-5"></div>
+                <div data-ri-signoff className="text-center space-y-0.5">
+                  <div data-ri-signature-slot className="border-b border-slate-700 w-48 mx-auto h-5"></div>
                   <p className="font-bold text-slate-900">{caseData.riName || 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ'}</p>
                   <p className="font-semibold text-slate-800 text-[11px]">
                     {caseData.riCircleOffice || `ରାଜସ୍ୱ ନିରୀକ୍ଷକ, ${caseData.riCircle}`}

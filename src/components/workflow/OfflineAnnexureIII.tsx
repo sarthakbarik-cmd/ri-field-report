@@ -130,7 +130,10 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
             </div>
           </div>
           <p className="mt-3">ବଂଶାବଳୀ ବୃକ୍ଷ ପ୍ରତିବେଦନରେ ଦିଆଯାଇଛି ।</p>
-          <p className="mt-4 text-right font-semibold">ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସ୍ୱାକ୍ଷର ____________________</p>
+          <div data-ri-signoff className="mt-4 text-right">
+            <div data-ri-signature-slot className="ml-auto h-8 w-36 border-b border-slate-400" />
+            <p className="font-semibold">ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସ୍ୱାକ୍ଷର</p>
+          </div>
         </div>
       )}
     </section>

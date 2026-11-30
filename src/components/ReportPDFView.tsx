@@ -1,18 +1,17 @@
-import React, { useState } from 'react';
-import { Printer, Download, FileText, Loader2 } from 'lucide-react';
+import React from 'react';
+import { ReportPreviewAction } from './common/ReportPreviewAction';
+import { FileText } from 'lucide-react';
 import { CaseData } from '../types';
 import { OfflineAnnexureIII } from './workflow/OfflineAnnexureIII';
 import { FamilyTreeChart } from './workflow/FamilyTreeChart';
 import { getRIProfile } from '../utils/storage';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 interface ReportPDFViewProps {
   caseData: CaseData;
+  showActions?: boolean;
 }
 
-export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
-  const [isExporting, setIsExporting] = useState(false);
+export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActions = true }) => {
   const doc = caseData.rorDocument;
   const ver = caseData.verification;
   const riProfile = getRIProfile();
@@ -64,76 +63,9 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
     });
   };
 
-  const handlePrint = () => {
-    window.print();
-  };
-
-  const handleDownloadPDF = async () => {
-    setIsExporting(true);
-    try {
-      const pageElements = document.querySelectorAll<HTMLElement>('.pdf-page');
-
-      const pdf = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-      });
-
-      const pdfWidth = 210;
-      const pdfHeight = 297;
-
-      if (pageElements && pageElements.length > 0) {
-        for (let i = 0; i < pageElements.length; i++) {
-          const el = pageElements[i];
-          const canvas = await html2canvas(el, {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-          });
-          const imgData = canvas.toDataURL('image/png');
-          if (i > 0) {
-            pdf.addPage();
-          }
-
-          const elHeightMm = (canvas.height * pdfWidth) / canvas.width;
-          if (elHeightMm <= pdfHeight) {
-            pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, elHeightMm);
-          } else {
-            // Scale to fit on 1 A4 page exactly rather than pushing signatures to a blank page
-            const scale = pdfHeight / elHeightMm;
-            const scaledWidth = pdfWidth * scale;
-            const offsetX = (pdfWidth - scaledWidth) / 2;
-            pdf.addImage(imgData, 'PNG', offsetX, 0, scaledWidth, pdfHeight);
-          }
-        }
-      } else {
-        const reportElement = document.getElementById('khana2-official-report');
-        if (reportElement) {
-          const canvas = await html2canvas(reportElement, {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            backgroundColor: '#ffffff',
-          });
-          const imgData = canvas.toDataURL('image/png');
-          const imgHeight = (canvas.height * pdfWidth) / canvas.width;
-          pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, Math.min(imgHeight, pdfHeight));
-        }
-      }
-
-      const fileName = `Khana2_Report_${doc.mouza || 'Mouza'}_Khata${doc.khataNumber || '0'}_${caseData.id}.pdf`;
-      pdf.save(fileName);
-    } catch (err) {
-      console.error('PDF export failed:', err);
-      window.print();
-    } finally {
-      setIsExporting(false);
-    }
-  };
 
   return (
-    <div className="max-w-4xl mx-auto my-2 print:m-0 print:p-0 print:max-w-none">
+    <div className="case-report max-w-4xl mx-auto my-2 print:m-0 print:p-0 print:max-w-none">
       {/* Top Floating Action Bar */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 mb-6 print:hidden">
         <div className="flex items-center space-x-2">
@@ -150,33 +82,13 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
           </div>
         </div>
 
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handlePrint}
-            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow-sm"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print Report (Ctrl+P)</span>
-          </button>
-
-          <button
-            onClick={handleDownloadPDF}
-            disabled={isExporting}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition shadow-sm"
-          >
-            {isExporting ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <Download className="w-4 h-4" />
-            )}
-            <span>{isExporting ? 'Generating...' : 'Save as PDF'}</span>
-          </button>
-        </div>
       </div>
+
+      {showActions && <ReportPreviewAction targetId="khana2-official-report" filename="Khana2-Report.pdf" />}
 
       {/* PRINTABLE DOCUMENT BODY (CLEAN OFFICIAL REVENUE DOSSIER - NO BOX BORDERS) */}
       <div
-        id="khana2-official-report"
+        id="khana2-official-report" data-report-source
         className="space-y-6 print:space-y-0 text-slate-900 font-serif leading-normal text-xs sm:text-sm"
       >
         {/* ==================== SECTION 1: COVER REPORT LETTER (RI TO TAHASILDAR) ==================== */}
@@ -255,9 +167,9 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData }) => {
           </div>
 
           {/* RI Signature Block */}
-          <div className="signature-block pt-4 flex justify-end text-xs sm:text-sm">
+          <div data-ri-signoff className="signature-block pt-4 flex justify-end text-xs sm:text-sm">
             <div className="text-center space-y-0.5">
-              <div className="border-b border-slate-400 w-48 mx-auto h-6"></div>
+              <div data-ri-signature-slot className="border-b border-slate-400 w-48 mx-auto h-6"></div>
               <p className="font-bold">ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ</p>
               <p className="font-bold text-slate-900">{effectiveRIName}</p>
               <p className="font-semibold text-slate-800">ରାଜସ୍ୱ ନିରୀକ୍ଷକ, ସର୍କଲ: {effectiveRICircle}</p>

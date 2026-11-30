@@ -1,6 +1,6 @@
 import { collection, doc, getDoc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { dispatchDate, downloadArchivedPdf, saveArchivedPdf } from './dispatchRegister';
+import { dispatchDate, downloadArchivedPdf, readArchivedPdf, saveArchivedPdf } from './dispatchRegister';
 
 export const followUpFields = [
   ['caseNo', 'Encroachment case no.'],
@@ -68,6 +68,7 @@ export interface GForm {
 }
 
 export interface GEntry extends GForm {
+  signed?: boolean;
   id: string;
   year: string;
   serial: number;
@@ -113,7 +114,7 @@ export function changeGStart(uid: string, year: string, next: number) {
   });
 }
 
-export function issueGForm(uid: string, id: string, form: GForm, signature: string) {
+export function issueGForm(uid: string, id: string, form: GForm, signature?: string) {
   const reportDate = dispatchDate();
   const year = financialYear(reportDate);
   const counter = yearRef(uid, year);
@@ -124,10 +125,10 @@ export function issueGForm(uid: string, id: string, form: GForm, signature: stri
     const sequence = await transaction.get(counter);
     const serial = sequence.get('next') ?? 1;
     if (!Number.isSafeInteger(serial) || serial < 1 || serial >= Number.MAX_SAFE_INTEGER) throw new Error('The G Form sequence is invalid.');
-    const entry: GEntry = { ...form, id, year, serial, reportDate, pdfParts: 0, followUp: {} };
+    const entry: GEntry = { ...form, id, year, serial, reportDate, pdfParts: 0, followUp: {}, signed: Boolean(signature) };
     transaction.set(counter, { next: serial + 1, lastIssued: serial }, { merge: true });
     transaction.set(ref, entry);
-    transaction.set(doc(ref, 'files', 'signature'), { image: signature });
+    if (signature) transaction.set(doc(ref, 'files', 'signature'), { image: signature });
     return entry;
   });
 }
@@ -138,10 +139,14 @@ export function saveGFollowUp(uid: string, entry: GEntry, followUp: FollowUp) {
 
 export async function archiveGForm(uid: string, entry: GEntry) {
   const ref = entryRef(uid, entry);
-  const image = (await getDoc(doc(ref, 'files', 'signature'))).get('image');
-  if (!image) throw new Error('The signature saved when this report was issued is unavailable.');
+  const image = entry.signed === false ? undefined : (await getDoc(doc(ref, 'files', 'signature'))).get('image');
+  if (entry.signed !== false && !image) throw new Error('The signature saved when this report was issued is unavailable.');
   const { renderGForm } = await import('../utils/encroachmentPdf');
   return saveArchivedPdf(ref, await renderGForm(entry, image));
+}
+
+export function readGFormPdf(uid: string, entry: GEntry) {
+  return readArchivedPdf(entryRef(uid, entry), entry.pdfParts);
 }
 
 export function downloadGForm(uid: string, entry: GEntry) {

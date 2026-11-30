@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, buildCampTenantBranches, readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches } from '../../utils/heirLineage';
@@ -65,8 +66,6 @@ import {
 import { useAuth } from '../../lib/AuthContext';
 import { RevenueLineGenealogyTree, GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
 
 interface Column2CampModuleProps {
   onBackToDashboard: () => void;
@@ -164,7 +163,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const [khana2SearchQuery, setKhana2SearchQuery] = useState('');
   const [foundVaultMatches, setFoundVaultMatches] = useState<Record<string, SavedRtGenealogy>>({});
   const [isExtractingPdf, setIsExtractingPdf] = useState(false);
-  const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [maskAadhaarInPrint, setMaskAadhaarInPrint] = useState(false);
   const [copiedFieldKey, setCopiedFieldKey] = useState<string | null>(null);
 
@@ -909,116 +907,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     }
   };
 
-  const handleDownloadPdf = async () => {
-    const el = document.getElementById('column2-camp-annexure2-print');
-    if (!el) return;
-    setIsExportingPdf(true);
-    try {
-      const elRect = el.getBoundingClientRect();
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-      });
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pdfWidth = 210;
-      const pdfHeight = 297;
-      const imgHeightMm = (canvas.height * pdfWidth) / canvas.width;
-
-      if (imgHeightMm <= pdfHeight) {
-        const imgData = canvas.toDataURL('image/png');
-        pdf.addImage(imgData, 'PNG', 0, 0, pdfWidth, imgHeightMm);
-      } else if (imgHeightMm <= pdfHeight * 1.1) {
-        // Fit slight overflow onto a single crisp A4 sheet
-        const imgData = canvas.toDataURL('image/png');
-        const scale = pdfHeight / imgHeightMm;
-        const scaledW = pdfWidth * scale;
-        pdf.addImage(imgData, 'PNG', (pdfWidth - scaledW) / 2, 0, scaledW, pdfHeight);
-      } else {
-        // Multi-page A4 pagination for multiple Deceased RTs without shrinking text or trees
-        const pxScale = canvas.width / Math.max(elRect.width, 1);
-        const indivisibleBlocks = Array.from(
-          el.querySelectorAll('.keep-together, .signature-block, tbody tr')
-        ).map((node) => {
-          const rect = node.getBoundingClientRect();
-          return {
-            topPx: Math.max(0, (rect.top - elRect.top) * pxScale),
-            bottomPx: Math.max(0, (rect.bottom - elRect.top) * pxScale),
-          };
-        });
-
-        let currentY = 0;
-        let pageIndex = 0;
-
-        while (currentY < canvas.height) {
-          const topMarginMm = pageIndex === 0 ? 0 : 8;
-          const bottomMarginMm = 8;
-          const usableHeightMm = pdfHeight - topMarginMm - bottomMarginMm;
-          const maxSlicePx = Math.floor((usableHeightMm * canvas.width) / pdfWidth);
-
-          let nextY = Math.min(canvas.height, currentY + maxSlicePx);
-
-          if (nextY < canvas.height) {
-            // Avoid slicing through a genealogy tree, table row, or signature pad
-            const crossingBlock = indivisibleBlocks.find(
-              (b) => b.topPx < nextY && b.bottomPx > nextY && b.topPx > currentY + maxSlicePx * 0.2
-            );
-            if (crossingBlock) {
-              const safeBreak = Math.floor(crossingBlock.topPx - 4);
-              if (safeBreak > currentY) {
-                nextY = safeBreak;
-              }
-            }
-          }
-
-          const sliceHeightPx = Math.max(1, nextY - currentY);
-          const sliceCanvas = document.createElement('canvas');
-          sliceCanvas.width = canvas.width;
-          sliceCanvas.height = sliceHeightPx;
-          const sliceCtx = sliceCanvas.getContext('2d');
-          if (sliceCtx) {
-            sliceCtx.fillStyle = '#ffffff';
-            sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
-            sliceCtx.drawImage(
-              canvas,
-              0,
-              currentY,
-              canvas.width,
-              sliceHeightPx,
-              0,
-              0,
-              canvas.width,
-              sliceHeightPx
-            );
-          }
-
-          if (pageIndex > 0) {
-            pdf.addPage();
-          }
-          const sliceHeightMm = (sliceHeightPx * pdfWidth) / canvas.width;
-          pdf.addImage(
-            sliceCanvas.toDataURL('image/png'),
-            'PNG',
-            0,
-            topMarginMm,
-            pdfWidth,
-            sliceHeightMm
-          );
-
-          currentY = nextY;
-          pageIndex += 1;
-        }
-      }
-
-      pdf.save(`Annexure2_Column2Camp_${record.mouza || 'Mouza'}_Khata${record.khataNo || '0'}.pdf`);
-    } catch (err) {
-      console.error('PDF generation failed:', err);
-      window.print();
-    } finally {
-      setIsExportingPdf(false);
-    }
-  };
 
   // Recursive Interactive Heir Card Renderer (matching app's other genealogy modules)
   const renderHeirEditorNode = (
@@ -2235,7 +2123,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
         {/* ==================== TAB 2: OFFICIAL A4 ANNEXURE-II PRINT VIEW ==================== */}
         {activeTab === 'print' && (
-          <div className="space-y-5 print:space-y-0">
+          <div className="case-report space-y-5 print:space-y-0">
             {/* Print Controls Bar */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
               <div className="flex items-center gap-3 text-xs text-slate-600">
@@ -2250,26 +2138,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </label>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
-                >
-                  <Printer className="w-4 h-4" />
-                  <span>Print Annexure-II</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={isExportingPdf}
-                  className="px-4 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
-                >
-                  {isExportingPdf ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-                  <span>{isExportingPdf ? 'Generating PDF...' : 'Save as PDF'}</span>
-                </button>
-              </div>
+              
             </div>
+
+            <ReportPreviewAction targetId="column2-camp-annexure2-print" filename={`Annexure-II-${record.khataNo || 'draft'}.pdf`} language={language} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -2291,7 +2163,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
             {/* A4 PRINTABLE ANNEXURE-II DOCUMENT */}
             <div
-              id="column2-camp-annexure2-print"
+              id="column2-camp-annexure2-print" data-report-source
               className="bg-white text-slate-950 font-serif p-6 sm:p-10 mx-auto max-w-[210mm] border border-slate-200 print:border-none print:p-0 print:max-w-none space-y-4"
             >
               {/* Top Right Label */}
@@ -2471,9 +2343,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               </div>
 
               {/* RI Signature & Seal (Bottom Right) */}
-              <div className="pt-6 flex justify-end signature-block">
+              <div data-ri-signoff className="pt-6 flex justify-end signature-block">
                 <div className="text-center w-64 space-y-1">
-                  <div className="h-14 flex items-end justify-center">
+                  <div data-ri-signature-slot className="h-14 flex items-end justify-center">
                     {record.riSignatureDataUrl ? (
                       <img
                         src={record.riSignatureDataUrl}

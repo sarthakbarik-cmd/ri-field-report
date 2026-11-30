@@ -87,7 +87,7 @@ export async function readCaseDispatch(uid: string, kind: CaseDispatchKind, case
 
 export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: string, draft: LetterDraft,
   office: string, officer: string, lastPaperNumber: number | null,
-  buildPdf: (number: number, date: string) => Uint8Array) {
+  buildPdf: (number: number, date: string) => Promise<Uint8Array>, signed: boolean) {
   const date = dispatchDate();
   const year = date.slice(0, 4);
   const counterRef = register(uid, year);
@@ -107,10 +107,10 @@ export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: s
       throw new Error('Enter the last number in the paper register, or 0 for a new series.');
     }
     const number = lastNumber + 1;
-    const pdf = buildPdf(number, date);
+    const pdf = await buildPdf(number, date);
     const pdfParts = writePdfParts(transaction, ref, pdf);
     const row: DispatchEntry = { ...draft, id: index.id, number, date, office, officer, pdfParts,
-      signedBy: uid, signedAt: new Date().toISOString() };
+      ...(signed ? { signedBy: uid, signedAt: new Date().toISOString() } : {}) };
     transaction.set(counterRef, { lastNumber: number });
     transaction.set(ref, row);
     transaction.set(index, { year });
@@ -175,7 +175,15 @@ export function downloadDispatchPdf(uid: string, entry: DispatchEntry) {
   return downloadArchivedPdf(entryRef(uid, entry), entry.pdfParts, `Letter-${entry.date.slice(0, 4)}-${entry.number}.pdf`);
 }
 
+export function readDispatchPdf(uid: string, entry: DispatchEntry) {
+  return readArchivedPdf(entryRef(uid, entry), entry.pdfParts);
+}
+
 export async function downloadArchivedPdf(ref: DocumentReference, count: number | undefined, filename: string) {
+  downloadFile(await readArchivedPdf(ref, count), filename);
+}
+
+export async function readArchivedPdf(ref: DocumentReference, count: number | undefined) {
   if (!count) throw new Error('The PDF is pending.');
   const parts = await Promise.all(Array.from({ length: count }, async (_, index) => {
     const snapshot = await getDoc(doc(ref, 'files', `pdf-${index}`));
@@ -183,7 +191,7 @@ export async function downloadArchivedPdf(ref: DocumentReference, count: number 
     if (!bytes) throw new Error('The archived PDF is incomplete.');
     return new Uint8Array(bytes.toUint8Array());
   }));
-  downloadFile(new Blob(parts, { type: 'application/pdf' }), filename);
+  return new Blob(parts, { type: 'application/pdf' });
 }
 
 export function downloadFile(blob: Blob, filename: string) {

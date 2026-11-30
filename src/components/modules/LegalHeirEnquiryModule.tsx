@@ -480,11 +480,6 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     }
   };
 
-  // Print Document
-  const handlePrint = () => {
-    window.print();
-  };
-
   // Filtered cases in list view
   const filteredCases = useMemo(() => {
     return savedCasesList.filter((c) => {
@@ -738,14 +733,6 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 <span>{savedSuccess ? 'Saved!' : 'Save Case'}</span>
               </button>
 
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition shadow-sm"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print A4</span>
-              </button>
             </>
           )}
         </div>
@@ -1722,7 +1709,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
             </div>
           ) : (
             /* ==================== 4. OFFICIAL A4 PRINT PREVIEW ==================== */
-            <div className="space-y-4">
+            <div className="case-report space-y-4">
               <div className="flex items-center justify-between bg-blue-50 border border-blue-200 p-4 rounded-2xl print:hidden">
                 <div className="flex items-center space-x-2">
                   <Printer className="w-5 h-5 text-blue-700" />
@@ -1744,14 +1731,6 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   >
                     Edit Data
                   </button>
-                  <button
-                    type="button"
-                    onClick={handlePrint}
-                    className="px-4 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-sm flex items-center gap-1.5"
-                  >
-                    <Printer className="w-4 h-4" />
-                    <span>Print Document</span>
-                  </button>
                 </div>
               </div>
 
@@ -1763,7 +1742,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   reference: caseData.onlineApplicationReference?.trim() ?? '', deadline: '', body: '', enclosure: '' }} />
 
               {/* Exact 1:1 Official Document Paper Page */}
-              <div id="legal-heir-issue-report" className="bg-white border border-slate-300 rounded-lg p-8 sm:p-12 max-w-4xl mx-auto text-slate-900 font-serif leading-relaxed shadow-lg print:border-none print:shadow-none print:p-0 print:m-0">
+              <div id="legal-heir-issue-report" data-report-source className="bg-white border border-slate-300 rounded-lg p-8 sm:p-12 max-w-4xl mx-auto text-slate-900 font-serif leading-relaxed shadow-lg print:border-none print:shadow-none print:p-0 print:m-0">
                 
                 {/* Header Title */}
                 {(() => {

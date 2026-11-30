@@ -29,7 +29,7 @@ import {
   subscribeToCloudCases,
 } from './services/cloudSyncService';
 import { useAuth } from './lib/AuthContext';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
@@ -274,10 +274,6 @@ export default function App() {
                   setActiveCase(updated);
                   refreshCases();
                 }}
-                onFinishCase={() => {
-                  setCurrentView('dashboard');
-                  refreshCases();
-                }}
                 language={language}
                 initialStep={workflowInitialStep}
               />
@@ -295,14 +291,6 @@ export default function App() {
                   </button>
 
                   <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => window.print()}
-                      className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
-                    >
-                      <Printer className="w-4 h-4" />
-                      <span>Print Consolidated PDF</span>
-                    </button>
-
                     <button
                       onClick={() => handleOpenCase(activeCase.id, 6)}
                       className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"

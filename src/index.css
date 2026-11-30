@@ -134,3 +134,7 @@
     font-weight: 700 !important;
   }
 }
+
+@media screen {
+  .case-report:has([data-final-pdf]) [data-report-source] { display: none; }
+}
