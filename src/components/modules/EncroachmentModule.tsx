@@ -77,7 +77,8 @@ const groups: { name: string; fields: FieldProps[] }[] = [
   ] },
 ];
 
-export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfile; onSignatures: () => void }) {
+export function EncroachmentModule({ language, profile, onSignatures }: { language: 'en' | 'or'; profile: RIProfile; onSignatures: () => void }) {
+  const formName = language === 'or' ? 'ଖ ଫର୍ମ' : 'Form G';
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
@@ -194,22 +195,22 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
       try {
         const pdfParts = entry.pdfParts || await archiveGForm(uid, entry);
         setActive({ ...entry, pdfParts });
-        setNotice(`Form G ${gSerial(entry)} issued and archived.`);
+        setNotice(`${formName} ${gSerial(entry)} issued and archived.`);
       } catch (error) {
-        setNotice(`Form G ${gSerial(entry)} was issued. Retry the PDF archive from its entry. ${error instanceof Error ? error.message : ''}`);
+        setNotice(`${formName} ${gSerial(entry)} was issued. Retry the PDF archive from its entry. ${error instanceof Error ? error.message : ''}`);
       }
     });
   }
 
 
   return <section className="mx-auto max-w-6xl space-y-5 p-4">
-    <h1 className="text-2xl font-bold">G Form &amp; Register IV</h1>
-    <p className="text-slate-700">One plot per G Form. Create a separate report and serial for each additional plot.</p>
-    {uid && <p className="text-sm">Next G Form serial: <strong>{next === undefined ? 'Loading…' : `${next}/${currentYear}`}</strong>
+    <h1 className="text-2xl font-bold">{language === 'or' ? 'ଖ ଫର୍ମ ଓ ରେଜିଷ୍ଟର IV' : 'G Form & Register IV'}</h1>
+    <p className="text-slate-700">One plot per {formName}. Create a separate report and serial for each additional plot.</p>
+    {uid && <p className="text-sm">Next {formName} serial: <strong>{next === undefined ? 'Loading…' : `${next}/${currentYear}`}</strong>
       <a href="#g-form-numbering" onClick={event => { event.preventDefault(); document.getElementById('g-form-numbering')?.scrollIntoView(); }}
         className="ml-3 text-indigo-800 underline">Change next serial</a></p>}
     <form onSubmit={review} className="space-y-4 rounded-xl bg-white p-4 shadow-sm">
-      <h2 className="text-xl font-semibold">Form G</h2>
+      <h2 className="text-xl font-semibold">{formName}</h2>
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
@@ -251,7 +252,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
         <option value="signed">Signed</option><option value="unsigned">Unsigned</option>
       </select></label>
       {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
-        <p>Issue the next G Form serial for {currentYear} {signed ? 'with the selected signature' : 'unsigned'}?</p>
+        <p>Issue the next {formName} serial for {currentYear} {signed ? 'with the selected signature' : 'unsigned'}?</p>
         {signed && signature && <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" />}
         <button className={button} type="button" disabled={busy || (signed && !signature)} onClick={() => void signAndIssue()}>Issue &amp; Preview PDF</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
@@ -262,7 +263,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
           if (signed && !signature) throw new Error('Choose a saved signature first.');
           setDraftPdf(pdfBlob(await renderGForm(entry, signed ? signature : undefined)));
         })}>Preview PDF</button>
-        <button className={button} disabled={busy || lookingUpPlot}>{uid ? 'Continue to issue Form G' : 'Sign in to issue Form G'}</button>
+        <button className={button} disabled={busy || lookingUpPlot}>{uid ? `Continue to issue ${formName}` : `Sign in to issue ${formName}`}</button>
       </div>}
       {draftPdf && <GeneratedPdf pdf={draftPdf} filename="G-Form-preview.pdf" />}
     </form>
@@ -275,7 +276,7 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
         setNotice(`Follow-up saved for ${gSerial(active)}.`);
       });
     }}>
-      <h2 className="text-xl font-semibold">Form G {gSerial(active)}</h2>
+      <h2 className="text-xl font-semibold">{formName} {gSerial(active)}</h2>
       <p>{active.name} · {active.village} · Plot {active.plot}</p>
       <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
         if (active.pdfParts) setFinalPdf(await readGFormPdf(uid, active));
@@ -299,10 +300,10 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
           void perform(async () => {
             await changeGStart(uid, currentYear, Number(start));
             setStart('');
-            setNotice('Next G Form serial updated.');
+            setNotice(`Next ${formName} serial updated.`);
           });
         }} className="flex flex-wrap items-end gap-2">
-          <label>Next G Form serial for {currentYear}<input className={input} type="number" min="1" step="1" required
+          <label>Next {formName} serial for {currentYear}<input className={input} type="number" min="1" step="1" required
             placeholder={String(next ?? '')} value={start} onChange={event => setStart(event.target.value)} /></label>
           <button className={outline} disabled={busy}>Set next serial</button>
         </form>

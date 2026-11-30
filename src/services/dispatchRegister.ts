@@ -46,11 +46,13 @@ export function watchDispatch(uid: string, year: string, onEntries: (entries: Di
   }, onError);
 }
 
-export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string) {
+export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
+  buildPdf?: (number: number) => Promise<Uint8Array>) {
   const date = dispatchDate();
   const year = register(uid, date.slice(0, 4));
   const entry = doc(year, 'entries', id);
   return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
     const existing = await transaction.get(entry);
     if (existing.exists()) return existing.data() as DispatchEntry;
     const counter = await transaction.get(year);
@@ -59,6 +61,7 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       throw new Error('Enter the last number in the paper register, or 0 for a new series.');
     }
     const issued: DispatchEntry = { ...draft, id, number: lastNumber + 1, date, office, officer, layout, pdfParts: 0 };
+    if (buildPdf) issued.pdfParts = writePdfParts(transaction, entry, await buildPdf(issued.number));
     if (signature) {
       issued.signedBy = uid;
       issued.signedAt = new Date().toISOString();
@@ -142,14 +145,14 @@ export async function readIssuedSignature(uid: string, entry: DispatchEntry) {
 }
 
 const partSize = 700_000;
-const maxPdfSize = 6_000_000;
+export const maxPdfSize = 6_000_000;
 
 export function saveDispatchPdf(uid: string, entry: DispatchEntry, pdf: Uint8Array) {
   return saveArchivedPdf(entryRef(uid, entry), pdf);
 }
 
 export async function saveArchivedPdf(ref: DocumentReference, pdf: Uint8Array) {
-  if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The generated PDF exceeds the 6 MB archive limit.');
+  if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The PDF is empty or exceeds the 6 MB archive limit.');
   return runTransaction(db, async transaction => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error('The dispatch entry is unavailable.');
@@ -162,7 +165,7 @@ export async function saveArchivedPdf(ref: DocumentReference, pdf: Uint8Array) {
 }
 
 function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array) {
-  if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The generated PDF exceeds the 6 MB archive limit.');
+  if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The PDF is empty or exceeds the 6 MB archive limit.');
   const count = Math.ceil(pdf.length / partSize);
   for (let index = 0; index < count; index++) {
     const bytes = Bytes.fromUint8Array(pdf.subarray(index * partSize, (index + 1) * partSize));

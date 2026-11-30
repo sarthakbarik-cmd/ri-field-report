@@ -88,9 +88,9 @@ export function gFormDocument(entry: GEntry, signature?: string) {
     `ବାସଗୃହ ବ୍ୟତୀତ: ${acres(entry.ownLand)} / ବାସଗୃହ: ${acres(entry.homestead)}`;
   return {
     pageSize: 'A4', pageMargins: [40, 35, 40, 34], defaultStyle: { ...defaultStyle, font: 'Odia', fontSize: 11, lineHeight: 1.08 },
-    info: { title: entry.serial ? `ଗ ଫରମ ${gSerial(entry)}` : 'ଗ ଫରମ' },
+    info: { title: entry.serial ? `ଖ ଫର୍ମ ${gSerial(entry)}` : 'ଖ ଫର୍ମ' },
     content: [
-      { text: runs('ଫରମ ‘G’'), fontSize: 18, bold: true, alignment: 'center', margin: [0, 0, 0, 3] },
+      { text: runs('ଖ ଫର୍ମ'), fontSize: 18, bold: true, alignment: 'center', margin: [0, 0, 0, 3] },
       { text: '[ନିୟମ ୩(୧) ଦ୍ରଷ୍ଟବ୍ୟ]', alignment: 'center', margin: [0, 1, 0, 4] },
       { text: 'ସରକାରୀ ଜମିର ବେଆଇନ ଦଖଲ ସମ୍ବନ୍ଧୀୟ ବିବରଣୀ', bold: true, alignment: 'center', fontSize: 13, margin: [0, 0, 0, 8] },
       { text: runs(`ଗ୍ରାମ: ${entry.village}  |  ରାଜସ୍ୱ ମଣ୍ଡଳ: ${entry.circle}  |  ତହସିଲ: ${entry.tahasil}\nଉପଖଣ୍ଡ: ${entry.subdivision}  |  ଜିଲ୍ଲା: ${entry.district}  |  ରିପୋର୍ଟ ମାସ: ${reportMonth}`),

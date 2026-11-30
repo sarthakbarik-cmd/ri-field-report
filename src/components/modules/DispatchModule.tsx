@@ -5,7 +5,7 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, readDispatchPdf, issueDispatch, letterTypes, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, readDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -48,6 +48,12 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [draftPdf, setDraftPdf] = useState<Blob>();
   const [finalPdf, setFinalPdf] = useState<Blob>();
   const [signed, setSigned] = useState(false);
+  const [scanId, setScanId] = useState(() => crypto.randomUUID());
+  const [scanFile, setScanFile] = useState<File>();
+  const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
+  const [scanSubject, setScanSubject] = useState('');
+  const [scanRecipient, setScanRecipient] = useState('');
+  const [scanNotice, setScanNotice] = useState('');
   useEffect(() => {
     setFinalPdf(undefined);
     if (!user?.uid || !issued?.pdfParts) return;
@@ -192,6 +198,37 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
+  async function issueScan() {
+    if (!uid || busy || !scanFile) return;
+    if (!office) return setScanNotice(t('Set your RI office or circle in your profile.', 'ପ୍ରୋଫାଇଲ୍‌ରେ ଆର୍‌ଆଇ କାର୍ଯ୍ୟାଳୟ ବା ମଣ୍ଡଳ ବାଛନ୍ତୁ।'));
+    if (!scanFile.size || scanFile.size > maxPdfSize) {
+      return setScanNotice(t('Choose a non-empty PDF up to 6 MB.', '୬ MB ପର୍ଯ୍ୟନ୍ତ ଏକ PDF ବାଛନ୍ତୁ।'));
+    }
+    setBusy(true);
+    setScanNotice('');
+    try {
+      const { numberScannedLetter } = await import('../../utils/scannedDispatchPdf');
+      const sourcePdf = await scanFile.arrayBuffer();
+      const row = await issueDispatch(uid, scanId, {
+        ...blank, type: scanType, language: interfaceLanguage,
+        subject: scanSubject.trim(), recipient: scanRecipient.trim(),
+      }, office, officer, parseDispatchStart(paper), layout, undefined,
+      number => numberScannedLetter(sourcePdf, number));
+      setIssued(row);
+      setYear(row.date.slice(0, 4));
+      setScanId(crypto.randomUUID());
+      setScanFile(undefined);
+      setScanType('Other');
+      setScanSubject('');
+      setScanRecipient('');
+      setScanNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
+    } catch (error) {
+      setScanNotice(error instanceof Error ? error.message : t('Could not archive the scanned letter.', 'ସ୍କାନ୍ ପତ୍ର ସଂରକ୍ଷଣ ହୋଇପାରିଲା ନାହିଁ।'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openPdf(row: DispatchEntry) {
     if (!uid || busy) return;
     setBusy(true);
@@ -208,8 +245,36 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
+  const paperField = (!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
+
   return <section className="mx-auto max-w-5xl space-y-5 p-4">
     <h1 className="text-2xl font-bold">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>
+    {uid && <details className="rounded-xl bg-white p-4 shadow-sm">
+      <summary className="cursor-pointer text-xl font-semibold">{t('Number a scanned letter', 'ସ୍କାନ୍ ପତ୍ରକୁ ସଂଖ୍ୟା ଦିଅନ୍ତୁ')}</summary>
+      <form className="mt-3 grid gap-3" onSubmit={event => { event.preventDefault(); void issueScan(); }}>
+        <p>{t('Upload the finished letter as a PDF. The dispatch number goes above the first page, and the numbered PDF and today’s date are saved in the register.', 'ପ୍ରସ୍ତୁତ ପତ୍ରର PDF ବାଛନ୍ତୁ। ପ୍ରଥମ ପୃଷ୍ଠା ଉପରେ ପ୍ରେରଣ ସଂଖ୍ୟା ଯୋଡ଼ାଯିବ ଏବଂ ସଂଖ୍ୟା ସହ PDF ଓ ଆଜିର ତାରିଖ ପଞ୍ଜିରେ ସଂରକ୍ଷିତ ହେବ।')}</p>
+        <label>{t('Scanned PDF (up to 6 MB)', 'ସ୍କାନ୍ PDF (୬ MB ପର୍ଯ୍ୟନ୍ତ)')}
+          <input key={scanId} className={fieldClass} type="file" accept="application/pdf,.pdf" required disabled={busy}
+            onChange={event => setScanFile(event.target.files?.[0])} />
+        </label>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label>{t('Letter type', 'ପତ୍ରର ପ୍ରକାର')}
+            <select className={fieldClass} value={scanType} disabled={busy} onChange={event => setScanType(event.target.value as LetterDraft['type'])}>
+              {letterTypes.map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
+            </select>
+          </label>
+          <label>{t('Subject (optional)', 'ବିଷୟ (ଇଚ୍ଛାଧୀନ)')}
+            <input className={fieldClass} value={scanSubject} disabled={busy} onChange={event => setScanSubject(event.target.value)} />
+          </label>
+          <label>{t('Recipient (optional)', 'ପ୍ରାପ୍ତକର୍ତ୍ତା (ଇଚ୍ଛାଧୀନ)')}
+            <input className={fieldClass} value={scanRecipient} disabled={busy} onChange={event => setScanRecipient(event.target.value)} />
+          </label>
+        </div>
+        {paperField}
+        <button className={buttonClass + ' justify-self-start'} disabled={busy || !scanFile}>{t('Number & save PDF', 'ସଂଖ୍ୟା ଦେଇ PDF ସଂରକ୍ଷଣ କରନ୍ତୁ')}</button>
+        <p role="status" className="text-sm text-slate-700">{scanNotice}</p>
+      </form>
+    </details>}
     <form className="grid gap-3 rounded-xl bg-white p-4 shadow-sm" onSubmit={event => event.preventDefault()}>
       <h2 className="text-xl font-semibold">{t("Format and issue a letter", "ପତ୍ର ପ୍ରସ୍ତୁତ ଓ ଜାରି କରନ୍ତୁ")}</h2>
       <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
@@ -304,7 +369,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         </button>
       </details>
       {uid ? <>
-        {(!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
+        {paperField}
         <p>{t("Check the letter before issuing. The register assigns its official number and date.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
         {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
         <label>{t("Signature", "ସ୍ୱାକ୍ଷର")}<select className={fieldClass} disabled={busy} value={signatureLanguage}

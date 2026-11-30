@@ -4,7 +4,7 @@ import type { ModuleType } from './types';
 
 export const modules = [
   { id: 'DISPATCH', icon: Mail, title: 'Dispatch & Letters', odia: 'ପତ୍ର ଓ ପ୍ରେରଣ ରେଜିଷ୍ଟର', description: 'Prepare letters, sign PDFs, and review the annual dispatch register.', odiaDescription: 'ପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ, PDFରେ ସ୍ୱାକ୍ଷର କରନ୍ତୁ ଓ ବାର୍ଷିକ ପ୍ରେରଣ ପଞ୍ଜି ଦେଖନ୍ତୁ।' },
-  { id: 'ENCROACHMENT', icon: MapPin, title: 'G Form & Register IV', odia: 'ଗ ଫରମ ଓ ରେଜିଷ୍ଟର IV', description: 'Issue encroachment reports and export Register IV.', odiaDescription: 'ଜବରଦଖଲ ରିପୋର୍ଟ ଜାରି କରନ୍ତୁ ଓ ରେଜିଷ୍ଟର IV ଡାଉନଲୋଡ୍ କରନ୍ତୁ।' },
+  { id: 'ENCROACHMENT', icon: MapPin, title: 'G Form & Register IV', odia: 'ଖ ଫର୍ମ ଓ ରେଜିଷ୍ଟର IV', description: 'Issue encroachment reports and export Register IV.', odiaDescription: 'ଜବରଦଖଲ ରିପୋର୍ଟ ଜାରି କରନ୍ତୁ ଓ ରେଜିଷ୍ଟର IV ଡାଉନଲୋଡ୍ କରନ୍ତୁ।' },
   { id: 'KHANA_2', icon: FileText, title: 'Column 2 / Khana-2', odia: 'ଖାନା-୨ କ୍ୟାମ୍ପ ଓ ସଂଶୋଧନ', description: 'Collect camp enquiries or prepare offline correction documents.', odiaDescription: 'କ୍ୟାମ୍ପ ତଦନ୍ତ ତଥ୍ୟ ସଂଗ୍ରହ କରନ୍ତୁ କିମ୍ବା ଅଫଲାଇନ୍ ସଂଶୋଧନ କାଗଜପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
   { id: 'FARMER_VERIFICATION', icon: TreeDeciduous, title: 'Farmer Land Share (PPAS)', odia: 'କୃଷକ ବଂଶାବଳୀ ଓ ଜମି ଭାଗ', description: 'Verify farmer genealogy and prepare land-share reports.', odiaDescription: 'କୃଷକଙ୍କ ବଂଶାବଳୀ ଯାଞ୍ଚ କରି ଜମି ଭାଗ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
   { id: 'LEGAL_HEIR_ENQUIRY', icon: Users, title: 'Legal Heir Enquiry', odia: 'ଉତ୍ତରାଧିକାରୀ ପ୍ରମାଣପତ୍ର ତଦନ୍ତ', description: 'Record family details and prepare legal-heir enquiry reports.', odiaDescription: 'ପରିବାର ତଥ୍ୟ ଲେଖନ୍ତୁ ଓ ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
