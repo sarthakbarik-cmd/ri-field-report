@@ -1,8 +1,10 @@
+import { QuickLandLookup } from './modules/QuickLandLookup';
 import { odiaProfileLabels } from '../utils/profileOdia';
 import React, { useState, useEffect } from 'react';
 import { modules } from '../modules';
 import {
   PlusCircle,
+  CalendarDays,
   FileText,
   Clock,
   CheckCircle2,
@@ -183,7 +185,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       <div className="max-w-7xl mx-auto space-y-7">
         
         {/* ==================== 1. PERSONALIZED WELCOME HERO BANNER ==================== */}
-        <div className="bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 rounded-2xl shadow-md border border-slate-700 p-6 sm:p-7 text-white flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="jade-glass jade-hero rounded-2xl p-6 sm:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
           {/* Subtle decorative background graphic */}
           <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 w-64 h-64 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
 
@@ -212,25 +214,18 @@ export const Dashboard: React.FC<DashboardProps> = ({
               {isCloudSynced && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40">
                   <Cloud className="w-3 h-3 text-emerald-400" />
-                  Cloud Synced
+                  {odia ? 'କ୍ଲାଉଡ୍ ସହ ସମନ୍ୱିତ' : 'Cloud synced'}
                 </span>
               )}
             </div>
 
             {/* Personalized greeting */}
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex flex-wrap items-baseline gap-2">
               <span>{odia ? 'ସ୍ୱାଗତ' : 'Welcome'}, {profileLabels.name || (odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector')}</span>
               <span className="text-blue-400 font-normal text-lg sm:text-xl">
                 {riProfile.designation ? `(${odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : riProfile.designation})` : ''}
               </span>
             </h1>
-
-            {/* One-stop solution description */}
-            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl font-normal">
-              One-stop digital operational suite for Odisha Revenue Officers — integrated platform for{' '}
-              <strong className="text-white font-semibold">Khana-2 RoR corrections</strong> and{' '}
-              <strong className="text-white font-semibold">Farmer PPAS genealogy trees & land share verification</strong>.
-            </p>
 
             {syncSuccessMsg && (
               <p className="text-xs font-bold text-emerald-300 bg-emerald-950/90 px-3 py-1.5 rounded-lg border border-emerald-500/40 inline-flex items-center gap-1.5 mt-1">
@@ -241,7 +236,11 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
 
           {/* Header Quick Actions */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0 z-10">
+          <div className="flex flex-wrap items-center gap-2.5 z-10 lg:max-w-sm lg:justify-end">
+            <div className="flex items-center gap-2 rounded-xl border border-green-900/10 bg-white/60 px-3 py-2 text-sm font-semibold">
+              <CalendarDays aria-hidden="true" className="h-4 w-4" />
+              {new Intl.DateTimeFormat(odia ? 'or-IN' : 'en-IN', { dateStyle: 'medium', timeZone: 'Asia/Kolkata' }).format(new Date())}
+            </div>
             {onOpenRIProfile && (
               <button
                 type="button"
@@ -250,7 +249,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 title="Update your RI Name, Circle, Tahasil, and Office details"
               >
                 <Edit3 className="w-3.5 h-3.5 text-amber-400" />
-                <span>RI Profile Details</span>
+                <span>{odia ? 'ଅଧିକାରୀଙ୍କ ପ୍ରୋଫାଇଲ୍' : 'RI Profile Details'}</span>
               </button>
             )}
 
@@ -263,7 +262,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 title="Synchronize all cases across devices"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${isSyncingAll ? 'animate-spin' : ''}`} />
-                <span>{isSyncingAll ? 'Syncing...' : 'Sync Cloud'}</span>
+                <span>{isSyncingAll ? (odia ? 'ସମନ୍ୱୟ ଚାଲିଛି…' : 'Syncing…') : (odia ? 'କ୍ଲାଉଡ୍ ସମନ୍ୱୟ' : 'Sync Cloud')}</span>
               </button>
             )}
           </div>
@@ -283,7 +282,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 key={id}
                 type="button"
                 onClick={() => onSelectModule(id)}
-                className="group flex h-full min-w-0 flex-col items-start rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+                className="jade-glass jade-workspace group flex h-full min-w-0 flex-col items-start rounded-2xl p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
               >
                 <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
                   <Icon aria-hidden="true" className="h-5 w-5" />
@@ -296,6 +295,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             ))}
           </div>
         </section>
+
+        <QuickLandLookup uid={user?.uid} profile={riProfile} language={language} onProfile={onOpenRIProfile} />
 
         {/* ==================== 3. SYSTEM STATS & QUICK ACCESS ==================== */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

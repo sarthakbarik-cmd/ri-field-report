@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-40 flex min-h-14 items-center justify-between gap-2 bg-[#142843] px-2 py-2 text-white shadow-md sm:px-6 print:hidden">
+    <header className="ri-header sticky top-0 z-40 flex min-h-14 items-center justify-between gap-2 bg-[#142843] px-2 py-2 text-white shadow-md sm:px-6 print:hidden">
       <nav aria-label="Main navigation" className="flex min-w-0 items-center gap-2 sm:gap-3">
         <button type="button" onClick={goHome} aria-label="RI Field Report home"
           className="flex shrink-0 items-center gap-2 rounded-md p-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
@@ -77,7 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex min-h-9 max-w-full items-center gap-1 rounded-lg border border-white/25 px-2 text-sm font-medium hover:bg-white/15"
           >
             <Layers aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span className="hidden truncate lg:inline">{currentModule ? (language === 'or' ? currentModule.odia : currentModule.title) : 'Workspaces'}</span>
+            <span className="hidden truncate lg:inline">{currentModule ? (language === 'or' ? currentModule.odia : currentModule.title) : (language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces')}</span>
             <ChevronDown aria-hidden="true" className="h-3 w-3 shrink-0" />
           </button>
           {showModuleMenu && (
@@ -159,7 +159,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <p className="font-semibold text-white truncate max-w-[120px]">
                   {user.displayName || 'Officer'}
                 </p>
-                <p className="text-[9px] text-blue-200">Logged in</p>
+                <p className="text-[9px] text-blue-200">{language === 'or' ? 'ଲଗ୍‌ଇନ୍ ହୋଇଛି' : 'Logged in'}</p>
               </div>
             </button>
 
@@ -177,7 +177,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center space-x-2 font-medium"
                 >
                   <UserIcon className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Officer Profile & Circle</span>
+                  <span>{language === 'or' ? 'ଅଧିକାରୀ ପ୍ରୋଫାଇଲ୍ ଓ ମଣ୍ଡଳ' : 'Officer Profile & Circle'}</span>
                 </button>
                 <button
                   onClick={() => {

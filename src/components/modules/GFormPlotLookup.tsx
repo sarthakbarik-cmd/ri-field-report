@@ -1,3 +1,4 @@
+import { odiaProfileLabels } from '../../utils/profileOdia';
 import { useEffect, useRef, useState } from 'react';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import type { RIProfile } from '../../types';
@@ -15,7 +16,10 @@ const lookup = httpsCallable<{ action: string; levels: string; plot?: string; ve
   getFunctions(app, 'asia-south1'), 'bhunakshaLookup', { timeout: 57000 },
 );
 
-export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: string; profile: RIProfile; onMatch: (plot: VerifiedPlot) => void; onPending: (pending: boolean) => void }) {
+export function GFormPlotLookup({ uid, profile, onMatch, onPending, referenceOnly = false, language = 'en' }: { uid: string; profile: RIProfile; onMatch?: (plot: VerifiedPlot) => void; onPending?: (pending: boolean) => void; referenceOnly?: boolean; language?: 'en' | 'or' }) {
+  const t = (en: string, or: string) => language === 'or' ? or : en;
+  const localized = odiaProfileLabels(profile);
+  const [verified, setVerified] = useState<VerifiedPlot>();
   const jurisdiction = profile.jurisdiction;
   function fixedLocation(): Option[] {
     if (!jurisdiction) return [];
@@ -41,6 +45,7 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
     setLoading(true);
     setStatus(message);
     setSource('');
+    setVerified(undefined);
     return controller.signal;
   }
 
@@ -64,7 +69,7 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
 
   useEffect(() => {
     if (!jurisdiction) void loadLocations([]);
-    return () => { request.current?.abort(); onPending(false); };
+    return () => { request.current?.abort(); onPending?.(false); };
   }, [uid]);
 
   function choose(index: number, code: string) {
@@ -77,6 +82,7 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
     setLoading(false);
     setStatus('');
     setSource('');
+    setVerified(undefined);
     setCanRetry(false);
     if (choice && selection.length < fields.length) void loadLocations(selection);
   }
@@ -84,11 +90,11 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
   async function fetchPlot(refresh = false) {
     const number = normalizeNumber(plot);
     if (!/^\d+(?:\/\d+)*$/.test(number)) {
-      setStatus('Enter a valid plot number, including any slash suffix.');
+      setStatus(t('Enter a valid plot number, including any slash suffix.', 'ସ୍ଲାସ୍ ସହିତ ସମ୍ପୂର୍ଣ୍ଣ ପ୍ଲଟ ସଂଖ୍ୟା ଲେଖନ୍ତୁ।'));
       return;
     }
-    const signal = begin('Fetching and verifying land particulars…');
-    onPending(true);
+    const signal = begin(t('Fetching and verifying land particulars…', 'ଜମି ବିବରଣୀ ଆଣି ଯାଞ୍ଚ କରାଯାଉଛି…'));
+    onPending?.(true);
     const codes = selected.map(item => item.code);
     try {
       const { data } = await lookup({ action: 'plot', levels: codes.join(','), plot: number, verifyRoR: true, refreshRoR: refresh });
@@ -114,33 +120,37 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
         return;
       }
       const [district, tahasil, circle, village] = selected.map(item => item.name);
-      onMatch({ district, tahasil, circle, village, plot: number, khata: result.khata, fullArea: result.fullArea, kisam: verification.row.kisam });
-      setStatus(`Verified against Bhulekh RoR for plot ${number}. Enter the field-measured occupied area.`);
+      const details = { district, tahasil, circle, village, plot: number, khata: result.khata, fullArea: result.fullArea, kisam: verification.row.kisam };
+      if (referenceOnly) setVerified(details);
+      onMatch?.(details);
+      setStatus(referenceOnly ? t('Verified against the Bhulekh RoR.', 'ଭୂଲେଖ ସହ ମେଳ ଯାଞ୍ଚ ହୋଇଛି।')
+        : `Verified against Bhulekh RoR for plot ${number}. Enter the field-measured occupied area.`);
     } catch (error) {
       if (!signal.aborted) setStatus(`Could not complete verification. ${error instanceof Error ? error.message : ''} You can check the official RoR and enter the particulars manually.`);
     } finally {
       if (!signal.aborted) {
         setLoading(false);
-        onPending(false);
+        onPending?.(false);
       }
     }
   }
 
   return <fieldset className="mb-4 space-y-3 rounded-lg border border-indigo-100 bg-indigo-50 p-3">
-    <legend className="px-1 font-semibold">Fetch verified land particulars</legend>
-    {jurisdiction && <p className="text-sm">Location follows your RI profile. {jurisdiction.villages.length} verified villages.</p>}
+    <legend className="px-1 font-semibold">{t('Fetch verified land particulars', 'ଜମି ବିବରଣୀ ଖୋଜନ୍ତୁ')}</legend>
+    {jurisdiction && <p className="text-sm">{t('Villages in your RI circle', 'ଆପଣଙ୍କ ରାଜସ୍ୱ ମଣ୍ଡଳର ମୌଜା')} · {jurisdiction.villages.length}</p>}
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      {fields.map((label, index) => <label key={label}>{label}
+      {fields.map((label, index) => <label key={label}>{t(label, ['ଜିଲ୍ଲା', 'ତହସିଲ', 'ରାଜସ୍ୱ ମଣ୍ଡଳ', 'ମୌଜା'][index])}
         <select className={input} value={selected[index]?.code ?? ''} disabled={loading || !options[index]?.length || Boolean(jurisdiction && index < 3)}
           onChange={event => choose(index, event.target.value)}>
-          <option value="">Select</option>
-          {options[index]?.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}
+          <option value="">{t('Select', 'ବାଛନ୍ତୁ')}</option>
+          {options[index]?.map(option => <option key={option.code} value={option.code}>{language === 'or' && jurisdiction && index < 3 ? [localized.district, localized.tahasil, localized.circle][index] : option.name}</option>)}
         </select>
       </label>)}
-      <label>Plot number to look up
+      <label>{t('Plot number to look up', 'ପ୍ଲଟ ସଂଖ୍ୟା' )}
         <input className={input} value={plot} maxLength={24} disabled={loading} onChange={event => {
           setPlot(event.target.value);
           setSource('');
+          setVerified(undefined);
           setStatus('');
         }} onKeyDown={event => {
           if (event.key !== 'Enter') return;
@@ -151,11 +161,16 @@ export function GFormPlotLookup({ uid, profile, onMatch, onPending }: { uid: str
     </div>
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-white disabled:opacity-50"
-        disabled={loading || selected.length !== fields.length || !plot.trim()} onClick={() => void fetchPlot()}>Fetch particulars</button>
+        disabled={loading || selected.length !== fields.length || !plot.trim()} onClick={() => void fetchPlot()}>{t('Fetch particulars', 'ବିବରଣୀ ଆଣନ୍ତୁ' )}</button>
       {canRetry && <button type="button" onClick={() => void loadLocations(selected)}>Retry locations</button>}
-      {source && <><a className="text-indigo-800 underline" href={source} target="_blank" rel="noopener">Open Bhulekh RoR</a>
-        <button type="button" className="text-indigo-800 underline" disabled={loading} onClick={() => void fetchPlot(true)}>Refresh RoR</button></>}
+      {source && <><a className="text-indigo-800 underline" href={source} target="_blank" rel="noopener">{t('Open Bhulekh RoR', 'ଭୂଲେଖ ଖତିୟାନ ଖୋଲନ୍ତୁ' )}</a>
+        <button type="button" className="text-indigo-800 underline" disabled={loading} onClick={() => void fetchPlot(true)}>{t('Refresh RoR', 'ପୁଣି ଆଣନ୍ତୁ' )}</button></>}
     </div>
+    {referenceOnly && verified && <dl className="grid grid-cols-2 gap-3 rounded-lg bg-white p-3 text-sm sm:grid-cols-4">
+      {[[t('Plot', 'ପ୍ଲଟ'), verified.plot], [t('Khata', 'ଖତିୟାନ'), verified.khata],
+        [t('Kisam', 'କିସମ'), verified.kisam], [t('Area (acres)', 'ରକବା (ଏକର)'), verified.fullArea]].map(([label, value]) =>
+        <div key={label}><dt className="text-slate-600">{label}</dt><dd className="font-semibold">{value}</dd></div>)}
+    </dl>}
     {status && <p className="text-sm" role="status">{status}</p>}
   </fieldset>;
 }

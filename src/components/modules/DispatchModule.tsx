@@ -11,6 +11,17 @@ import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
 import { dispatchEmblem, odiaLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
 
+const odiaLetterTypes: Record<LetterDraft['type'], string> = {
+  "Birth enquiry": "ଜନ୍ମ ତଦନ୍ତ",
+  "Death enquiry": "ମୃତ୍ୟୁ ତଦନ୍ତ",
+  "Genealogy": "ବଂଶାବଳୀ",
+  "Land schedule": "ଜମି ତଫସିଲ",
+  "Grievance": "ଅଭିଯୋଗ",
+  "Annexure III": "ପରିଶିଷ୍ଟ III",
+  "Legal Heir Enquiry": "ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ",
+  "Other": "ଅନ୍ୟାନ୍ୟ"
+};
+
 const blank: LetterDraft = { type: 'Other', language: 'en', recipient: '', subject: '', reference: '', deadline: '', body: '', enclosure: '' };
 const fieldClass = 'block w-full rounded border border-slate-300 p-2';
 const buttonClass = 'rounded bg-indigo-700 px-3 py-2 text-white disabled:opacity-50';
@@ -25,6 +36,8 @@ function classify(subject: string): LetterDraft['type'] {
 }
 
 export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProfile; interfaceLanguage: LetterDraft['language'] }) {
+  const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
+  const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
   const { user, login } = useAuth();
   const currentYear = dispatchDate().slice(0, 4);
   const [year, setYear] = useState(currentYear);
@@ -196,9 +209,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   }
 
   return <section className="mx-auto max-w-5xl space-y-5 p-4">
-    <h1 className="text-2xl font-bold">Dispatch &amp; Letters</h1>
+    <h1 className="text-2xl font-bold">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>
     <form className="grid gap-3 rounded-xl bg-white p-4 shadow-sm" onSubmit={event => event.preventDefault()}>
-      <h2 className="text-xl font-semibold">Format and issue a letter</h2>
+      <h2 className="text-xl font-semibold">{t("Format and issue a letter", "ପତ୍ର ପ୍ରସ୍ତୁତ ଓ ଜାରି କରନ୍ତୁ")}</h2>
       <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
         <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
         <textarea lang={draft.language} className={fieldClass} rows={5} value={pasted} disabled={busy} onChange={event => {
@@ -208,21 +221,21 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         setDraft(previous => ({ ...previous, ...fields, type: fields.subject ? classify(fields.subject) : previous.type }));
         setNotice(text.trim() ? 'Review the detected details below before issuing.' : '');
       }} /></label>
-      <label>Reply to a received PDF<input className={fieldClass} type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => {
+      <label>{t("Reply to a received PDF", "ପ୍ରାପ୍ତ PDF ପତ୍ରର ଉତ୍ତର")}<input className={fieldClass} type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = '';
         if (file) void readMemo(file);
       }} /></label>
-      {source && <details><summary>Read extracted memo text</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
+      {source && <details><summary>{t("Read extracted memo text", "ପ୍ରାପ୍ତ ପତ୍ରର ପାଠ୍ୟ")}</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
       <div className="grid gap-3 sm:grid-cols-2">
-        <label>Type<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
-          {letterTypes.filter(type => type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type}>{type}</option>)}
+        <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
+          {letterTypes.filter(type => type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
         </select></label>
         <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
           <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
         </select></label>
-        <label>Recipient<textarea className={fieldClass} rows={2} value={draft.recipient} required onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
-        {([['subject', 'Subject'], ['reference', 'Incoming memo number and date'], ['deadline', 'Response deadline'], ['enclosure', 'Enclosures']] as const).map(([key, label]) =>
+        <label>{t("Recipient", "ପ୍ରାପ୍ତକର୍ତ୍ତା")}<textarea className={fieldClass} rows={2} value={draft.recipient} required onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
+        {([['subject', t('Subject', 'ବିଷୟ')], ['reference', t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')], ['deadline', t('Response deadline', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ')], ['enclosure', t('Enclosures', 'ସଂଲଗ୍ନକ')]] as const).map(([key, label]) =>
           <label key={key}>{label}<input className={fieldClass} value={draft[key]} required={key === 'subject'} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
       </div>
       {(draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
@@ -240,9 +253,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
           setNotice('Template filled. Review the letter and add any verified findings before issuing.');
         }}
       /></div>}
-      <label>Letter body<textarea className={fieldClass} rows={7} value={draft.body} required onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
+      <label>{t("Letter body", "ପତ୍ରର ମୂଳ ପାଠ୍ୟ")}<textarea className={fieldClass} rows={7} value={draft.body} required onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
       <details>
-        <summary>Preview official letter</summary>
+        <summary>{t("Preview official letter", "ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ")}</summary>
         {!draftPdf && <article className="my-3 space-y-4 rounded border bg-white p-5" lang={draft.language}>
           <header lang="or" className="border-b pb-3 text-center text-lg font-semibold">
             <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
@@ -287,21 +300,21 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         </article>}
         {draftPdf && <GeneratedPdf pdf={draftPdf} filename="Dispatch-preview.pdf" language={interfaceLanguage} />}
         <button type="button" className={buttonClass} disabled={busy || !draft.body.trim()} onClick={() => void previewPdf()}>
-          Preview PDF
+          {t('Preview PDF', 'PDF ଦେଖନ୍ତୁ')}
         </button>
       </details>
       {uid ? <>
-        {(!entries.length || year !== currentYear) && <label>Last paper dispatch number for {currentYear}, or 0 for a new series<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
-        <p>Check the letter before issuing. The register assigns its official number and date.</p>
+        {(!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>}
+        <p>{t("Check the letter before issuing. The register assigns its official number and date.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
         {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
-        <label>Signature<select className={fieldClass} disabled={busy} value={signatureLanguage}
+        <label>{t("Signature", "ସ୍ୱାକ୍ଷର")}<select className={fieldClass} disabled={busy} value={signatureLanguage}
           onChange={event => setSignatureChoice(event.target.value as LetterDraft['language'])}>
-          <option value="en">English{signatures.en ? ' (saved)' : ''}</option>
-          <option value="or">Odia{signatures.or ? ' (saved)' : ''}</option>
+          <option value="en">{t('English', 'ଇଂରାଜୀ')}{signatures.en ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
+          <option value="or">{t('Odia', 'ଓଡ଼ିଆ')}{signatures.or ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
         </select></label>
         {signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Signature selected for this letter" />}
         <details>
-          <summary>Manage signatures</summary>
+          <summary>{t("Manage signatures", "ସ୍ୱାକ୍ଷର ପରିଚାଳନା")}</summary>
           <label className="block pt-2">{signatureLanguage === 'or' ? 'Odia' : 'English'} signature PNG
             <input className={fieldClass} type="file" accept="image/png,.png" disabled={busy || signatureLoading} onChange={event => {
               const file = event.target.files?.[0];
@@ -311,13 +324,13 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
           </label>
         </details>
         <div className="flex flex-wrap items-center gap-2">
-          <label>Signature mode<select className={fieldClass} disabled={busy} value={signed ? 'signed' : 'unsigned'}
+          <label>{t("Signature mode", "ସ୍ୱାକ୍ଷର ବିକଳ୍ପ")}<select className={fieldClass} disabled={busy} value={signed ? 'signed' : 'unsigned'}
             onChange={event => { setSigned(event.target.value === 'signed'); setDraftPdf(undefined); }}>
-            <option value="unsigned">Unsigned</option><option value="signed">Signed</option>
+            <option value="unsigned">{t("Unsigned", "ବିନା ସ୍ୱାକ୍ଷରରେ")}</option><option value="signed">{t("Signed", "ସ୍ୱାକ୍ଷର ସହିତ")}</option>
           </select></label>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>Issue &amp; Preview PDF</button>
+          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>{t("Issue & Preview PDF", "ଜାରି କରି PDF ଦେଖନ୍ତୁ")}</button>
         </div>
-      </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>Sign in with Google to issue</button>}
+      </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
       <p role="status" className="text-sm text-slate-700">{notice}</p>
     </form>
     {issued && <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm">
@@ -325,7 +338,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <button type="button" className={buttonClass} disabled={busy} onClick={() => void openPdf(issued)}>
-        {issued.pdfParts ? 'Open archived PDF' : issued.pdfParts === 0 ? 'Retry PDF archive' : 'Generate PDF from register'}
+        {issued.pdfParts ? t('Open archived PDF', 'ସଂରକ୍ଷିତ PDF ଖୋଲନ୍ତୁ') : issued.pdfParts === 0 ? t('Retry PDF archive', 'PDF ପୁଣି ସଂରକ୍ଷଣ କରନ୍ତୁ') : t('Generate PDF from register', 'ପଞ୍ଜିରୁ PDF ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}
       </button>}
       {finalPdf && <GeneratedPdf pdf={finalPdf} filename={`Letter-${issued.date.slice(0, 4)}-${issued.number}.pdf`} language={interfaceLanguage} />}
       {!issued.cancelledReason && uid && <form className="flex flex-wrap gap-2" onSubmit={event => {
@@ -337,26 +350,26 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
           setCancelReason('');
           setNotice('Letter cancelled. Its dispatch number remains in the register.');
         }).catch(error => setNotice(error.message)).finally(() => setBusy(false));
-      }}><input className="rounded border p-2" aria-label="Cancellation reason" placeholder="Cancellation reason" value={cancelReason} required onChange={event => setCancelReason(event.target.value)} />
-      <button className="rounded border px-3 py-2" disabled={busy}>Cancel issued letter</button></form>}
+      }}><input className="rounded border p-2" aria-label={t('Cancellation reason', 'ବାତିଲର କାରଣ')} placeholder={t('Cancellation reason', 'ବାତିଲର କାରଣ')} value={cancelReason} required onChange={event => setCancelReason(event.target.value)} />
+      <button className="rounded border px-3 py-2" disabled={busy}>{t("Cancel issued letter", "ଜାରି ପତ୍ର ବାତିଲ କରନ୍ତୁ")}</button></form>}
     </section>}
     <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
-      <h2 className="text-xl font-semibold">Dispatch register</h2>
+      <h2 className="text-xl font-semibold">{t("Dispatch register", "ପ୍ରେରଣ ପଞ୍ଜି")}</h2>
       <div className="flex flex-wrap gap-3">
-        <label>Year<select className={fieldClass} value={year} onChange={event => setYear(event.target.value)}>
+        <label>{t("Year", "ବର୍ଷ")}<select className={fieldClass} value={year} onChange={event => setYear(event.target.value)}>
           {Array.from({ length: 10 }, (_, index) => String(Number(currentYear) - index)).map(option => <option key={option}>{option}</option>)}
         </select></label>
-        <label>Type<select className={fieldClass} value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="">All types</option>{letterTypes.map(type => <option key={type}>{type}</option>)}
+        <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={filter} onChange={event => setFilter(event.target.value)}>
+          <option value="">{t("All types", "ସମସ୍ତ ପ୍ରକାର")}</option>{letterTypes.map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
         </select></label>
       </div>
       <div className="overflow-x-auto"><table className="w-full text-left">
-        <thead><tr>{['Number', 'Date', 'Type', 'Recipient', 'Subject', 'Status'].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
+        <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{entries.filter(entry => !filter || entry.type === filter).map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{entry.type}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? 'Cancelled' : entry.pdfParts === 0 ? 'PDF pending' : 'Issued'}</td></tr>)}</tbody>
+            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td></tr>)}</tbody>
       </table></div>
-      {!entries.length && <p>{uid ? 'No letters in this year’s register.' : 'Sign in to view your register.'}</p>}
+      {!entries.length && <p>{uid ? t('No letters in this year’s register.', 'ଏହି ବର୍ଷର ପଞ୍ଜିରେ ପତ୍ର ନାହିଁ।') : t('Sign in to view your register.', 'ପଞ୍ଜି ଦେଖିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
     </section>
   </section>;
 }

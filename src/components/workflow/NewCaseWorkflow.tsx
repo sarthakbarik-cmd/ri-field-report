@@ -103,7 +103,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
                 {odia ? 'ସଂରକ୍ଷିତ ଖତିୟାନ ସହ ଆଗକୁ ବଢ଼ନ୍ତୁ' : 'Continue with saved RoR'}
               </button>
             ) : user && profile.jurisdiction ? (
-              <div key={JSON.stringify([user.uid, profile.jurisdiction])}><BhulekhKhataLookup uid={user.uid} profile={profile} onCorrection={handleBhulekhSelection} /></div>
+              <div key={JSON.stringify([user.uid, profile.jurisdiction])}><BhulekhKhataLookup language={language} uid={user.uid} profile={profile} onCorrection={handleBhulekhSelection} /></div>
             ) : <p className="text-sm">{user
               ? (odia ? 'ପ୍ରୋଫାଇଲରେ ନିଜ ରାଜସ୍ୱ ମଣ୍ଡଳ ଯାଞ୍ଚ କରି ସଂରକ୍ଷଣ କରନ୍ତୁ।' : 'Verify and save your RI jurisdiction in Profile Settings.')
               : (odia ? 'ନିଜ ମଣ୍ଡଳର ମୌଜା ବାଛିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।' : 'Sign in to select a village in your RI circle.')}</p>}

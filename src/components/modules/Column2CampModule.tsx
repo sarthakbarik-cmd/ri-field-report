@@ -1467,7 +1467,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {activeTab === 'collect' && (
           <div className="space-y-6">
               {user && !record.bhulekhTenants && !hasExistingGenealogy &&
-                <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
+                <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
                   const tenants = readBhulekhTenants(land.recordedTenantsText);
                   if (!tenants.length) {
                     showNotice('error', 'Bhulekh did not return readable tenant names. Check the official RoR and retry.');

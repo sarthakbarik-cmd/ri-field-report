@@ -138,3 +138,96 @@
 @media screen {
   .case-report:has([data-final-pdf]) [data-report-source] { display: none; }
 }
+
+@font-face {
+  font-family: "RI Odia";
+  src: url("/fonts/NotoSansOriya-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "RI Odia";
+  src: url("/fonts/NotoSansOriya-Bold.ttf") format("truetype");
+  font-weight: 600 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "RI Sans";
+  src: url("/fonts/NotoSans-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "RI Sans";
+  src: url("/fonts/NotoSans-Bold.ttf") format("truetype");
+  font-weight: 600 900;
+  font-display: swap;
+}
+
+@media screen {
+  .ri-app {
+    --font-sans: "RI Sans", "RI Odia", system-ui, sans-serif;
+    --font-serif: var(--font-sans);
+    --color-blue-50: #edf5ec;
+    --color-blue-100: #e2efe1;
+    --color-blue-200: #cce0ce;
+    --color-blue-400: #77a988;
+    --color-blue-500: #548869;
+    --color-blue-600: #387151;
+    --color-blue-700: #2e6245;
+    --color-blue-800: #25523b;
+    --color-blue-900: #1e4632;
+    --color-indigo-50: var(--color-blue-50);
+    --color-indigo-100: var(--color-blue-100);
+    --color-indigo-200: var(--color-blue-200);
+    --color-indigo-500: var(--color-blue-500);
+    --color-indigo-600: var(--color-blue-600);
+    --color-indigo-700: var(--color-blue-700);
+    --color-indigo-800: var(--color-blue-800);
+    --color-indigo-900: var(--color-blue-900);
+    background: radial-gradient(ellipse at 95% 0%, #d5e7d4 0, transparent 47%),
+      radial-gradient(ellipse at 0% 35%, #f0f1df 0, transparent 50%), #f8f6ec;
+  }
+
+  .ri-app :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+    font-family: inherit;
+  }
+
+  .ri-app :is(button, input, textarea, select, summary, a):focus-visible {
+    outline: 2px solid #467758;
+    outline-offset: 2px;
+  }
+
+  .ri-app .ri-header {
+    background: rgba(255, 253, 243, .94);
+    color: #153d2a;
+    border-bottom: 1px solid #d7e3d5;
+  }
+
+  .ri-header :is(button, a, svg, .text-emerald-200, .text-amber-200, .text-white, .text-blue-200) { color: inherit; }
+  .ri-header button { border-color: #cbdcca; }
+  .ri-header button:hover { background-color: #e5efe1; }
+
+  .jade-glass {
+    background: linear-gradient(135deg, rgba(255,253,246,.92), rgba(235,245,231,.84));
+    border: 1px solid rgba(255,255,255,.94);
+    box-shadow: 0 12px 30px rgba(47,83,57,.09), 0 1px 4px rgba(47,83,57,.08);
+    backdrop-filter: blur(12px);
+    color: #153d2a;
+  }
+
+  .jade-hero :is(h1, h2, span, p, strong, svg) { color: inherit; }
+  .jade-hero .bg-emerald-950\/90 { background: #dcebd8; }
+  .jade-hero :is(.bg-slate-700\/60, .bg-blue-600\/40, .bg-emerald-950\/80) {
+    background: rgba(216, 233, 214, .75);
+    border-color: #c6dac8;
+  }
+  .jade-hero button { border-color: #b8cfba; background-color: #e1eddf; color: #1b4932; }
+  .jade-hero button:hover { background-color: #d2e5d2; }
+
+  .jade-workspace { min-height: 10rem; }
+  .jade-workspace:hover { border-color: #86af92; transform: translateY(-2px); }
+  @media (prefers-reduced-motion: reduce) {
+    .jade-workspace:hover { transform: none; }
+  }
+}

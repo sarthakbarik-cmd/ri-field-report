@@ -1649,7 +1649,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
 
           {user && !caseData.bhulekhSource && !caseData.recordedTenantName && !caseData.heirs.length && !caseData.coTenants?.length &&
-            <div key={`bhulekh:${user.uid}:${caseData.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
+            <div key={`bhulekh:${user.uid}:${caseData.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
               const tenants = readBhulekhTenants(land.recordedTenantsText);
               if (!tenants.length) {
                 setActionNotice({ type: 'error', message: 'Bhulekh did not return readable tenant names. Check the official RoR and retry.' });
