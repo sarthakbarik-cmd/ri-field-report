@@ -14,9 +14,6 @@ import {
   MapPin,
   Cloud,
   RefreshCw,
-  UserCheck,
-  ChevronRight,
-  ShieldCheck,
   Edit3,
   LayoutGrid,
 } from 'lucide-react';
@@ -181,7 +178,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 p-4 sm:p-6 lg:p-8">
+    <div className="jade-dashboard min-h-screen text-slate-800 p-4 sm:p-6 lg:p-8">
       <div className="max-w-7xl mx-auto space-y-7">
         
         {/* ==================== 1. PERSONALIZED WELCOME HERO BANNER ==================== */}
@@ -271,10 +268,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
         <section aria-labelledby="workspace-heading" className="space-y-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">{language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces'}</h2>
-            {user && <button type="button" onClick={onOpenVault}
-              className="rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
-              {language === 'or' ? 'ଆର୍‌ଟି ବଂଶାବଳୀ ଭଣ୍ଡାର' : 'RT Genealogy Vault'}
-            </button>}
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onNewCase}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
+                <PlusCircle aria-hidden="true" className="h-4 w-4" />
+                {odia ? 'ନୂଆ ଖାନା-୨ ମାମଲା' : 'New Khana-2 case'}
+              </button>
+              {user && <button type="button" onClick={onOpenVault}
+                className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
+                {odia ? 'ଆର୍‌ଟି ବଂଶାବଳୀ ଭଣ୍ଡାର' : 'RT Genealogy Vault'}
+              </button>}
+            </div>
           </div>
           <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {modules.map(({ id, icon: Icon, title, odia, description, odiaDescription }) => (
@@ -297,138 +301,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
         </section>
 
         <QuickLandLookup uid={user?.uid} profile={riProfile} language={language} onProfile={onOpenRIProfile} />
-
-        {/* ==================== 3. SYSTEM STATS & QUICK ACCESS ==================== */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          {/* Quick Action Start */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <PlusCircle className="w-4 h-4 text-blue-600" />
-              <span>Quick Create Inquiries</span>
-            </h4>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onSelectModule('KHANA_2');
-                  onNewCase();
-                }}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition flex items-center justify-between group"
-              >
-                <div>
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-blue-700">
-                    + New Khana-2 Inquiry
-                  </span>
-                  <p className="text-[11px] text-slate-500">Select the Bhulekh RoR and verify recorded tenants</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-blue-600" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectModule('COLUMN_2_CAMP')}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 transition flex items-center justify-between group"
-              >
-                <div>
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-indigo-700">
-                    + New Annexure-II (Column 2 Camp)
-                  </span>
-                  <p className="text-[11px] text-slate-500">Field genealogy, Aadhaar &amp; Apple Pencil signing</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectModule('FARMER_VERIFICATION')}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition flex items-center justify-between group"
-              >
-                <div>
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-emerald-700">
-                    + New Farmer Verification
-                  </span>
-                  <p className="text-[11px] text-slate-500">Compute PPAS land share genealogy</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => onSelectModule('LEGAL_HEIR_ENQUIRY')}
-                className="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50/40 transition flex items-center justify-between group"
-              >
-                <div>
-                  <span className="text-xs font-bold text-slate-800 group-hover:text-amber-700">
-                    + New Legal Heir Certificate Enquiry
-                  </span>
-                  <p className="text-[11px] text-slate-500">Field inquiry report with genealogy tree</p>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600" />
-              </button>
-            </div>
-          </div>
-
-          {/* Operational Guidance */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Odisha Revenue Standards</span>
-            </h4>
-            <div className="space-y-2.5 text-xs text-slate-600">
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                <strong className="text-slate-900 font-semibold block">Master RT Genealogy Vault</strong>
-                <span>Cross-Khata family tree synchronization and automated legal heir tagging.</span>
-              </div>
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                <strong className="text-slate-900 font-semibold block">Farmer Land Share (PPAS)</strong>
-                <span>Automatic multi-generation branch fractions and acre calculations for PACS paddy procurement.</span>
-              </div>
-              <div className="p-2.5 bg-slate-50 rounded-xl border border-slate-200/80">
-                <strong className="text-slate-900 font-semibold block">Offline First & Cloud Synchronized</strong>
-                <span>All case records are preserved in local storage and synced automatically with Firestore.</span>
-              </div>
-            </div>
-          </div>
-
-          {/* RI Office Summary */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
-            <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-              <Building2 className="w-4 h-4 text-blue-600" />
-              <span>{odia ? 'ଅଧିକାର କ୍ଷେତ୍ର ଓ ଅଧିକାରୀଙ୍କ ପ୍ରୋଫାଇଲ୍' : 'Jurisdiction & RI Profile'}</span>
-            </h4>
-            <div className="space-y-2 text-xs text-slate-700 bg-slate-50 p-4 rounded-xl border border-slate-200">
-              <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">{odia ? 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' : 'Revenue Inspector'}</span>
-                <span className="font-bold text-slate-900">{profileLabels.name || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">{odia ? 'ରାଜସ୍ୱ ମଣ୍ଡଳ' : 'RI Circle'}</span>
-                <span className="font-bold text-slate-900">{profileLabels.circle || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">{odia ? 'ତହସିଲ' : 'Tahasil'}</span>
-                <span className="font-bold text-slate-900">{profileLabels.tahasil || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
-              </div>
-              <div className="flex justify-between border-b border-slate-200/80 pb-1.5">
-                <span className="text-slate-500">{odia ? 'ଜିଲ୍ଲା' : 'District'}</span>
-                <span className="font-bold text-slate-900">{profileLabels.district || (odia ? 'ସେଟ୍ ହୋଇନାହିଁ' : 'Not configured')}</span>
-              </div>
-              <div className="flex justify-between pt-0.5">
-                <span className="text-slate-500">Dispatch Prefix:</span>
-                <span className="font-mono font-bold text-slate-900">{riProfile.letterNoPrefix || 'RI/2025'}</span>
-              </div>
-            </div>
-            {onOpenRIProfile && (
-              <button
-                type="button"
-                onClick={onOpenRIProfile}
-                className="w-full py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition"
-              >
-                Edit RI Profile Information
-              </button>
-            )}
-          </div>
-        </div>
 
       </div>
     </div>

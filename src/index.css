@@ -231,3 +231,14 @@
     .jade-workspace:hover { transform: none; }
   }
 }
+
+@media screen {
+  .jade-dashboard {
+    background-color: #f8f6ec;
+    background-image: linear-gradient(180deg, rgba(248, 246, 236, .05), rgba(248, 246, 236, .02)),
+      url("/assets/jade-landscape.webp");
+    background-repeat: no-repeat;
+    background-position: center, center bottom;
+    background-size: cover;
+  }
+}

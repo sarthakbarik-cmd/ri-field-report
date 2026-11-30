@@ -378,7 +378,7 @@ export default function App() {
       /></div>}
 
       {/* System Footer */}
-      <footer className="h-8 bg-slate-800 text-slate-400 text-[10px] flex items-center justify-between px-4 sm:px-6 mt-auto border-t border-slate-700 print:hidden">
+      {activeModule !== 'HOME' && <footer className="h-8 bg-slate-800 text-slate-400 text-[10px] flex items-center justify-between px-4 sm:px-6 mt-auto border-t border-slate-700 print:hidden">
         <div className="flex gap-4">
           <span>System Date: {new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span>
           <span className="hidden sm:inline">•</span>
@@ -389,7 +389,7 @@ export default function App() {
           <span className="text-slate-600 hidden md:inline">|</span>
           <span className="hidden md:inline font-semibold text-amber-300">Created by Sarthak</span>
         </div>
-      </footer>
+      </footer>}
     </div>
   );
 }

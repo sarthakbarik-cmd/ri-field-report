@@ -105,12 +105,12 @@ export const Header: React.FC<HeaderProps> = ({
           {isCloudSynced ? (
             <>
               <Cloud className="w-3.5 h-3.5 text-emerald-300" />
-              <span className="text-emerald-200">Cloud Synced</span>
+              <span className="text-emerald-200">{language === 'or' ? 'କ୍ଲାଉଡ୍ ସହ ସମନ୍ୱିତ' : 'Cloud Synced'}</span>
             </>
           ) : (
             <>
               <CloudOff className="w-3.5 h-3.5 text-amber-300" />
-              <span className="text-amber-200">Local Only</span>
+              <span className="text-amber-200">{language === 'or' ? 'ଏହି ଡିଭାଇସ୍‌ରେ' : 'Local Only'}</span>
             </>
           )}
         </div>
@@ -119,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={onToggleLanguage}
           className="flex items-center space-x-1 px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-white text-xs font-medium border border-white/20 transition"
-          title="Toggle Language"
+          title={language === 'or' ? 'ଇଂରାଜୀ ବାଛନ୍ତୁ' : 'Switch to Odia'}
         >
           <Languages className="w-3.5 h-3.5 text-amber-300" />
           <span className="hidden min-[380px]:inline">{language === 'en' ? 'ଓଡ଼ିଆ' : 'Eng'}</span>
@@ -187,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({
                   className="w-full text-left px-3 py-2 hover:bg-rose-50 text-rose-600 flex items-center space-x-2 font-semibold border-t border-slate-100"
                 >
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Logout</span>
+                  <span>{language === 'or' ? 'ଲଗ୍‌ଆଉଟ୍' : 'Logout'}</span>
                 </button>
               </div>
             )}
@@ -198,7 +198,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center space-x-1.5 px-3 py-1 rounded bg-white text-blue-900 hover:bg-blue-50 text-xs font-bold shadow transition"
           >
             <LogIn className="w-3.5 h-3.5 text-blue-600" />
-            <span>Login</span>
+            <span>{language === 'or' ? 'ଲଗ୍‌ଇନ୍' : 'Login'}</span>
           </button>
         )}
       </div>
