@@ -143,12 +143,14 @@
   font-family: "RI Odia";
   src: url("/fonts/NotoSansOriya-Regular.ttf") format("truetype");
   font-weight: 400;
+  unicode-range: U+0B00-0B7F, U+200C-200D, U+25CC;
   font-display: swap;
 }
 @font-face {
   font-family: "RI Odia";
   src: url("/fonts/NotoSansOriya-Bold.ttf") format("truetype");
   font-weight: 600 900;
+  unicode-range: U+0B00-0B7F, U+200C-200D, U+25CC;
   font-display: swap;
 }
 @font-face {
@@ -166,7 +168,7 @@
 
 @media screen {
   .ri-app {
-    --font-sans: "RI Sans", "RI Odia", system-ui, sans-serif;
+    --font-sans: "RI Odia", "RI Sans", system-ui, sans-serif;
     --font-serif: var(--font-sans);
     --color-blue-50: #edf5ec;
     --color-blue-100: #e2efe1;
@@ -187,6 +189,11 @@
     --color-indigo-900: var(--color-blue-900);
     background: radial-gradient(ellipse at 95% 0%, #d5e7d4 0, transparent 47%),
       radial-gradient(ellipse at 0% 35%, #f0f1df 0, transparent 50%), #f8f6ec;
+  }
+
+  html:lang(or) .ri-app,
+  html:lang(or) .ri-app :is(.tracking-tight, .tracking-tighter, .tracking-wide, .tracking-wider, .tracking-widest) {
+    letter-spacing: normal;
   }
 
   .ri-app :is(input:not([type="checkbox"], [type="radio"]), select, textarea) {
