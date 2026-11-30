@@ -1,3 +1,6 @@
+import { BhulekhKhataLookup } from './BhulekhKhataLookup';
+import { TenantVitalStatus } from '../common/TenantVitalStatus';
+import { allTenantStatusesSet, readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches } from '../../utils/heirLineage';
 import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -278,8 +281,13 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Switch Active RT Branch for current Case
+  const bhulekhTenantsReviewed = allTenantStatusesSet(caseData.coTenants?.map(tenant => tenant.vitalStatus) ?? []);
+  const genealogyReady = !caseData.bhulekhSource || (bhulekhTenantsReviewed &&
+    Boolean(caseData.coTenants?.some(tenant => tenant.id === caseData.selectedRtId && tenant.vitalStatus === 'Deceased')));
+
   const handleSelectActiveRt = (rtId: string) => {
     const rts = caseData.coTenants || [];
+    if (caseData.bhulekhSource && (!bhulekhTenantsReviewed || caseData.heirs.length || !rts.some(rt => rt.id === rtId && rt.vitalStatus === 'Deceased'))) return;
     const totalKhataAcres = caseData.totalKhataAreaAcres ?? caseData.totalLandAreaAcres;
     const { updatedRts, activeRt, activeAcres, activeDecimals } = updateRtSharesAndActive(
       rts,
@@ -308,6 +316,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Add new RT to Multi-RT Khata
   const handleAddRecordedTenant = () => {
+    if (caseData.bhulekhSource) return;
     const currentRts = caseData.coTenants || [];
     const newId = `rt_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const totalKhataAcres = caseData.totalKhataAreaAcres ?? caseData.totalLandAreaAcres;
@@ -400,11 +409,16 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       coTenants: currentRts,
       ...(isCurrentActive && field === 'name' ? { recordedTenantName: value } : {}),
       ...(isCurrentActive && field === 'fatherOrHusbandName' ? { recordedTenantFather: value } : {}),
+      ...(caseData.bhulekhSource && isCurrentActive && field === 'vitalStatus' && value !== 'Deceased' ? {
+        coTenants: currentRts.map(tenant => ({ ...tenant, isSubjectRT: false })),
+        selectedRtId: '', recordedTenantName: '', recordedTenantFather: '',
+      } : {}),
     }));
   };
 
   // Toggle Multi-RT mode on/off
   const handleToggleMultiRt = (enable: boolean) => {
+    if (caseData.bhulekhSource) return;
     if (enable) {
       const totalAcres = caseData.totalKhataAreaAcres || caseData.totalLandAreaAcres || 1.0;
       const rts: RecordedTenantBranch[] = [
@@ -459,6 +473,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Instant Instantiate New Case for Sibling RT Branch
   const handleInstantiateSiblingBranchCase = (siblingRt: RecordedTenantBranch) => {
+    if (caseData.bhulekhSource && (!bhulekhTenantsReviewed || siblingRt.vitalStatus !== 'Deceased')) return;
     const totalKhataAcres = caseData.totalKhataAreaAcres ?? caseData.totalLandAreaAcres;
     const now = new Date().toISOString();
     const dispatch = generateNextDispatchForModule('FR');
@@ -481,6 +496,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       mouza: caseData.mouza,
       village: caseData.village,
       khataNo: caseData.khataNo,
+      bhulekhSource: caseData.bhulekhSource,
       plotNos: caseData.plotNos,
       isMultiRtKhata: true,
       totalKhataAreaAcres: totalKhataAcres,
@@ -674,13 +690,13 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       const updated = saveFarmerCase({
         ...caseData,
         heirs: computedHeirs,
-        status: 'Report Generated',
+        status: genealogyReady ? 'Report Generated' : 'Draft',
       });
       if (user) {
         await saveCloudFarmerCase(user.uid, updated);
       }
 
-      if (user) {
+      if (user && genealogyReady) {
         try {
           await saveFamiliesFromCompletedCase(user.uid, { kind: 'PPAS', data: updated });
         } catch {
@@ -690,7 +706,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       }
 
       setSavedSuccess(true);
-      setActionNotice({ type: 'success', message: 'Case saved. Available family details were saved to the Vault.' });
+      setActionNotice({ type: 'success', message: genealogyReady ? 'Case saved. Available family details were saved to the Vault.' : 'Draft saved.' });
       refreshSavedCases();
       setTimeout(() => {
         setSavedSuccess(false);
@@ -838,7 +854,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Print function
   const handlePrint = () => {
-    window.print();
+    if (genealogyReady) window.print();
   };
 
   // Recursive renderer for Heir Nodes in Form Builder
@@ -1280,7 +1296,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                           onClick={() => {
                             handleLoadCase(c);
                             setViewMode('editor');
-                            setActiveTab('report');
+                            setActiveTab(c.bhulekhSource && c.status === 'Draft' ? 'form' : 'report');
                           }}
                           className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
                           title="View / Print Statutory Report"
@@ -1512,6 +1528,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           {/* Quick Action: Link / Import from Khana-2 */}
           <button
             onClick={() => setShowKhana2Modal(true)}
+            disabled={Boolean(caseData.bhulekhSource)}
             className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition"
             title="Prefill RT, Khata & Legal Heirs from Khana-2 Module"
           >
@@ -1534,6 +1551,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             </button>
             <button
               onClick={() => setActiveTab('report')}
+              disabled={!genealogyReady}
               className={`px-3 py-1 rounded-md text-xs font-bold transition flex items-center space-x-1.5 ${
                 activeTab === 'report'
                   ? 'bg-white text-emerald-800 shadow-sm'
@@ -1567,6 +1585,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
           <button
             onClick={handlePrint}
+            disabled={!genealogyReady}
             className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -1639,6 +1658,39 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             )}
           </div>
 
+          {user && !caseData.bhulekhSource && !caseData.recordedTenantName && !caseData.heirs.length && !caseData.coTenants?.length &&
+            <div key={`bhulekh:${user.uid}:${caseData.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
+              const tenants = readBhulekhTenants(land.recordedTenantsText);
+              if (!tenants.length) {
+                setActionNotice({ type: 'error', message: 'Bhulekh did not return readable tenant names. Check the official RoR and retry.' });
+                return;
+              }
+              const profile = getRIProfile(user.uid);
+              const total = Number(land.area) || 0;
+              const count = tenants.length;
+              setCaseData(previous => ({
+                ...previous,
+                district: profile.district ?? previous.district, tahasil: profile.tahasil ?? previous.tahasil,
+                riCircle: profile.riCircle, mouza: land.village, village: land.village,
+                khataNo: land.khata, plotNos: land.plots.map(plot => plot.plot).join(', '), bhulekhSource: land.source,
+                totalKhataAreaAcres: total, totalKhataAreaDecimals: Number((total * 100).toFixed(2)),
+                totalLandAreaAcres: 0, totalLandAreaDecimals: 0, isMultiRtKhata: true,
+                selectedRtId: '', selectedRtShareFraction: '', recordedTenantName: '', recordedTenantFather: '',
+                coTenants: tenants.map(tenant => ({
+                  id: tenant.id, name: tenant.name, fatherOrHusbandName: tenant.fatherOrHusbandName,
+                  shareFraction: `1/${count}`, shareAcres: Number((total / count).toFixed(3)),
+                  shareDecimals: Number((total * 100 / count).toFixed(2)), isSubjectRT: false,
+                })),
+              }));
+            }} /></div>}
+          {caseData.bhulekhSource && <a href={caseData.bhulekhSource} target="_blank" rel="noopener" className="text-sm text-indigo-800 underline">
+            Open official Bhulekh RoR
+          </a>}
+          {caseData.bhulekhSource && !genealogyReady && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+            {!bhulekhTenantsReviewed ? 'Mark each tenant as alive or deceased.' :
+              caseData.coTenants?.some(tenant => tenant.vitalStatus === 'Deceased') ? 'Select a deceased tenant to open their genealogy.' : 'All tenants are alive. No genealogy is needed.'}
+          </p>}
+
           {/* Section 1: Applicant & Land Particulars */}
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -1676,6 +1728,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.district}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => setCaseData({ ...caseData, district: e.target.value })}
                   className="w-full p-2 border border-slate-300 rounded-lg font-medium"
                 />
@@ -1686,6 +1739,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.tahasil}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => setCaseData({ ...caseData, tahasil: e.target.value })}
                   className="w-full p-2 border border-slate-300 rounded-lg font-medium"
                 />
@@ -1696,6 +1750,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.riCircle}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => setCaseData({ ...caseData, riCircle: e.target.value })}
                   className="w-full p-2 border border-slate-300 rounded-lg font-medium"
                 />
@@ -1706,6 +1761,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.mouza}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => setCaseData({ ...caseData, mouza: e.target.value })}
                   className="w-full p-2 border border-slate-300 rounded-lg font-medium"
                 />
@@ -1716,6 +1772,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.khataNo}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => setCaseData({ ...caseData, khataNo: e.target.value })}
                   placeholder="e.g. 67"
                   className="w-full p-2 border border-slate-300 rounded-lg font-medium"
@@ -1767,6 +1824,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.recordedTenantName}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => {
                     const val = e.target.value;
                     setCaseData((prev) => {
@@ -1790,6 +1848,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 <input
                   type="text"
                   value={caseData.recordedTenantFather}
+                  readOnly={Boolean(caseData.bhulekhSource)}
                   onChange={(e) => {
                     const val = e.target.value;
                     setCaseData((prev) => {
@@ -1879,6 +1938,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                       <input
                         type="checkbox"
                         checked={!!caseData.isMultiRtKhata}
+                        disabled={Boolean(caseData.bhulekhSource)}
                         onChange={(e) => handleToggleMultiRt(e.target.checked)}
                         className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4"
                       />
@@ -1887,7 +1947,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                       </span>
                     </label>
 
-                    {caseData.isMultiRtKhata && (
+                    {caseData.isMultiRtKhata && !caseData.bhulekhSource && (
                       <button
                         type="button"
                         onClick={handleAddRecordedTenant}
@@ -1933,6 +1993,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                             <th className="p-2 w-12 text-center">ଶାଖା</th>
                             <th className="p-2">ରୟତଙ୍କ ନାମ (RT Name)</th>
                             <th className="p-2">ରୟତଙ୍କ ପିତାଙ୍କ ନାମ (RT Father)</th>
+                            {caseData.bhulekhSource && <th className="p-2">ସ୍ଥିତି / Status</th>}
                             <th className="p-2 text-center w-28">ଅଂଶ (Share Fraction)</th>
                             <th className="p-2 text-right w-32">ହିସାବିତ ଜମି (Acres)</th>
                             <th className="p-2 text-center w-40">Actions / New Case</th>
@@ -1940,7 +2001,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                         </thead>
                         <tbody className="divide-y divide-slate-100">
                           {(caseData.coTenants || []).map((rt, idx) => {
-                            const isCurrentActive = rt.id === caseData.selectedRtId || rt.isSubjectRT;
+                            const isCurrentActive = rt.id === caseData.selectedRtId || (!caseData.bhulekhSource && rt.isSubjectRT);
 
                             return (
                               <tr
@@ -1952,6 +2013,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                                     type="radio"
                                     name="activeRtSelection"
                                     checked={isCurrentActive}
+                                    disabled={Boolean(caseData.bhulekhSource && (!bhulekhTenantsReviewed || caseData.heirs.length || rt.vitalStatus !== 'Deceased'))}
                                     onChange={() => handleSelectActiveRt(rt.id)}
                                     className="text-emerald-600 focus:ring-emerald-500 cursor-pointer w-4 h-4"
                                     title="Set this RT as active applicant branch for current case"
@@ -1980,6 +2042,11 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                                     className="w-full p-1.5 text-xs border border-slate-300 rounded-md font-medium"
                                   />
                                 </td>
+                                {caseData.bhulekhSource && <td className="p-2">
+                                  <TenantVitalStatus name={rt.name} value={rt.vitalStatus}
+                                    disabled={isCurrentActive && caseData.heirs.length > 0}
+                                    onChange={status => handleUpdateRtField(rt.id, 'vitalStatus', status)} />
+                                </td>}
                                 <td className="p-2 text-center">
                                   <span className="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-1 rounded border border-indigo-200">
                                     {rt.shareFraction || `1/${caseData.coTenants?.length || 1}`}
@@ -1999,7 +2066,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                                       <Check className="w-3.5 h-3.5" />
                                       <span>Active In Case</span>
                                     </span>
-                                  ) : (
+                                  ) : (!caseData.bhulekhSource || (bhulekhTenantsReviewed && rt.vitalStatus === 'Deceased')) && (
                                     <button
                                       type="button"
                                       onClick={() => handleInstantiateSiblingBranchCase(rt)}
@@ -2011,7 +2078,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                                     </button>
                                   )}
 
-                                  {(caseData.coTenants || []).length > 2 && (
+                                  {!caseData.bhulekhSource && (caseData.coTenants || []).length > 2 && (
                                     <button
                                       type="button"
                                       onClick={() => handleRemoveRecordedTenant(rt.id)}
@@ -2041,6 +2108,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
 
           {/* Section 2: Multi-tier Recursive Genealogy & Successive Land Share Builder */}
+          {genealogyReady && (
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
             {/* Master RT Genealogy Vault Action Bar */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-indigo-50/80 border border-indigo-200 rounded-xl p-3.5 shadow-2xs">
@@ -2153,6 +2221,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               )}
             </div>
           </div>
+          )}
 
           {/* Section 3: RI Office & Verification Details */}
           <div className="bg-white rounded-xl p-5 border border-slate-200 shadow-sm space-y-4">
@@ -2223,7 +2292,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       )}
 
       {/* ==================== TAB 2: PRINTABLE SINGLE-PAGE FIELD REPORT ==================== */}
-      {activeTab === 'report' && (
+      {activeTab === 'report' && genealogyReady && (
         <div className="space-y-4">
           <div className="bg-amber-50 border border-amber-200 p-3 rounded-lg flex items-center justify-between print:hidden text-xs text-amber-900">
             <span>

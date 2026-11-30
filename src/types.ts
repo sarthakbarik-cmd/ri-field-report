@@ -154,6 +154,8 @@ export interface RORDocument {
   pageCount: number;
 }
 
+export type TenantVitalStatusValue = 'Alive' | 'Deceased';
+
 export interface RecordedTenant {
   id: string; // unique ID within app
   serialNo: number;
@@ -414,6 +416,7 @@ export interface FarmerHeirNode {
 }
 
 export interface RecordedTenantBranch {
+  vitalStatus?: TenantVitalStatusValue;
   id: string;
   name: string;
   fatherOrHusbandName?: string;
@@ -426,6 +429,7 @@ export interface RecordedTenantBranch {
 }
 
 export interface FarmerVerificationCase {
+  bhulekhSource?: string;
   id: string;
   caseNo?: string; // Standardized case no: e.g. PPAS/2026/01
   userId?: string;
@@ -683,6 +687,9 @@ export interface Column2CampDeceasedRtGroup {
 }
 
 export interface Column2CampRecord {
+  bhulekhTenants?: RecordedTenant[];
+  bhulekhSource?: string;
+  bhulekhPlots?: PlotDetail[];
   ppasSource?: { caseId: string; updatedAt: string; plotNos: string; share: string };
   id: string;
   userId?: string;

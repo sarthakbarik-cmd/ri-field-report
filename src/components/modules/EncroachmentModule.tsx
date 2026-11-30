@@ -1,5 +1,4 @@
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
-import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -202,15 +201,6 @@ export function EncroachmentModule({ profile, onSignatures }: { profile: RIProfi
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
-          {group.name === 'Plot details' && uid && profile.jurisdiction &&
-            <div key={`khata:${uid}:${id}`} className="mb-3">
-              <BhulekhKhataLookup uid={uid} profile={profile} onPlot={land => setForm(previous => ({
-                ...previous, district: profile.district ?? '', tahasil: profile.tahasil ?? '', circle: profile.riCircle,
-                village: land.village, khata: land.khata, plot: land.plot, kisam: land.kisam, fullArea: land.area,
-                occupiedArea: previous.village === land.village && previous.khata === land.khata &&
-                  previous.plot === land.plot ? previous.occupiedArea : '',
-              }))} />
-            </div>}
           {group.name === 'Plot details' && uid && <div key={`${uid}:${id}`}><GFormPlotLookup uid={uid} profile={profile} onPending={setLookingUpPlot} onMatch={land => {
             setForm(previous => ({
               ...previous,

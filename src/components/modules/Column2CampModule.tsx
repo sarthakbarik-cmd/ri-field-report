@@ -1,3 +1,5 @@
+import { TenantVitalStatus } from '../common/TenantVitalStatus';
+import { allTenantStatusesSet, buildCampTenantBranches, readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches } from '../../utils/heirLineage';
 import { DirectHeirActions, HeirInput, HeirRelationshipSelect, heirMobileDigits, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -89,8 +91,8 @@ const getGenerationLevel = (heir: Column2CampHeir, allHeirs: Column2CampHeir[], 
 };
 
 const getNormalizedRtGroups = (rec: Column2CampRecord): Column2CampDeceasedRtGroup[] => {
-  if (rec.deceasedRtEntries && rec.deceasedRtEntries.length > 0) {
-    return rec.deceasedRtEntries.map((g, idx) => ({
+  if (rec.deceasedRtEntries?.length || rec.bhulekhTenants) {
+    return (rec.deceasedRtEntries ?? []).map((g, idx) => ({
       ...g,
       slNo: idx + 1,
       heirs: g.heirs || [],
@@ -111,7 +113,7 @@ const applyRtEntriesToRecord = (
   prev: Column2CampRecord,
   nextEntries: Column2CampDeceasedRtGroup[]
 ): Column2CampRecord => {
-  const normalized = (nextEntries.length > 0
+  const normalized = (nextEntries.length > 0 || prev.bhulekhTenants
     ? nextEntries
     : [
         {
@@ -174,6 +176,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   };
 
   const rtGroups = useMemo(() => getNormalizedRtGroups(record), [record]);
+  const campTenantsReviewed = !record.bhulekhTenants || allTenantStatusesSet(record.bhulekhTenants.map(tenant => tenant.status));
+  const hasExistingGenealogy = rtGroups.some(group => group.deceasedRtName.trim() || group.heirs.length);
+
 
   // Load records from local storage + sync with Firestore
   const loadRecords = async () => {
@@ -339,7 +344,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     };
     const hydrated = applyRtEntriesToRecord(withDefaults, getNormalizedRtGroups(withDefaults));
     setRecord(hydrated);
-    setActiveTab(tab);
+    setActiveTab(hydrated.bhulekhTenants && !allTenantStatusesSet(hydrated.bhulekhTenants.map(tenant => tenant.status)) ? 'collect' : tab);
     setViewMode('editor');
   };
 
@@ -347,7 +352,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     const hasCoreInfo =
       Boolean(record.mouza.trim()) &&
       Boolean(record.khataNo.trim()) &&
-      (livingHeirs.length > 0 || rtGroups.some((g) => g.deceasedRtName.trim().length > 0));
+      campTenantsReviewed && (Boolean(record.bhulekhTenants?.length) || livingHeirs.length > 0 || rtGroups.some((g) => g.deceasedRtName.trim().length > 0));
 
     const nextStatus: Column2CampRecord['status'] =
       overrideStatus ||
@@ -555,6 +560,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const [continuingCorrection, setContinuingCorrection] = useState(false);
   const handleSendToKhana2 = async () => {
     if (continuingCorrection) return;
+    if (!campTenantsReviewed) {
+      showNotice('error', 'Mark each Bhulekh tenant as alive or deceased first.');
+      return;
+    }
     if (!record.mouza.trim() || !record.khataNo.trim() || !rtGroups.some(group => group.deceasedRtName.trim())) {
       showNotice('error', 'Enter the mouza, khata and deceased recorded tenant before continuing.');
       return;
@@ -572,10 +581,12 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       village: record.mouza,
       khataNumber: record.khataNo,
       totalRakba: record.areaAcres ? `Ac. ${record.areaAcres}` : '',
+      bhulekhSource: record.bhulekhSource,
+      sourceTenantsText: record.recordedTenantsText,
     };
 
     const recordedTenants = rtGroups.map((g, idx) => ({
-      id: `rt_${Date.now()}_${idx}`,
+      id: record.bhulekhTenants ? g.id : `rt_${Date.now()}_${idx}`,
       serialNo: idx + 1,
       name: g.deceasedRtName || record.recordedTenantsText || `Deceased RT ${idx + 1}`,
       fatherOrHusbandName: g.deceasedRtFatherName || '',
@@ -584,7 +595,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       confidence: 1,
     }));
 
-    newCase.recordedTenants = recordedTenants;
+    newCase.recordedTenants = record.bhulekhTenants?.map(tenant => {
+      const deceased = recordedTenants.find(row => row.id === tenant.id);
+      return deceased ? { ...tenant, name: deceased.name, fatherOrHusbandName: deceased.fatherOrHusbandName } : tenant;
+    }) ?? recordedTenants;
+    newCase.plots = record.bhulekhPlots ?? [];
     newCase.selectedRTIds = recordedTenants.map((rt) => rt.id);
     newCase.applicantName = applicantHeir?.name || '';
     newCase.applicantFather = applicantHeir?.fatherOrHusbandName || '';
@@ -1510,6 +1525,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </button>
             <button
               type="button"
+              disabled={!campTenantsReviewed}
               onClick={() => setActiveTab('print')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap ${
                 activeTab === 'print' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
@@ -1519,6 +1535,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </button>
             <button
               type="button"
+              disabled={!campTenantsReviewed}
               onClick={() => setActiveTab('annexure3')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap ${
                 activeTab === 'annexure3' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
@@ -1561,6 +1578,49 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {/* ==================== TAB 1: FIELD COLLECTION & APPLE PENCIL SIGNATURES ==================== */}
         {activeTab === 'collect' && (
           <div className="space-y-6">
+              {user && !record.bhulekhTenants && !hasExistingGenealogy &&
+                <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
+                  const tenants = readBhulekhTenants(land.recordedTenantsText);
+                  if (!tenants.length) {
+                    showNotice('error', 'Bhulekh did not return readable tenant names. Check the official RoR and retry.');
+                    return;
+                  }
+                  const profile = getRIProfile(user.uid);
+                  setRecord(previous => applyRtEntriesToRecord({
+                    ...previous,
+                    district: profile.district ?? previous.district,
+                    tahasil: profile.tahasil ?? previous.tahasil,
+                    riCircle: profile.riCircle,
+                    mouza: land.village,
+                    khataNo: land.khata,
+                    recordedTenantsText: land.recordedTenantsText,
+                    areaAcres: land.area,
+                    areaHectares: land.area ? (Number(land.area) * 0.404686).toFixed(4) : '',
+                    bhulekhSource: land.source,
+                    bhulekhTenants: tenants,
+                    bhulekhPlots: land.plots.map((plot, index) => ({
+                      id: `bhulekh-plot-${index + 1}`, plotNo: plot.plot, kisam: plot.kisam, area: `Ac. ${plot.area}`, sourcePage: 2,
+                    })),
+                  }, []));
+                }} /></div>}
+              {record.bhulekhTenants && <div className="space-y-2 rounded-lg border p-3 text-sm">
+                <p className="font-semibold">ଖାତା ରୟତଙ୍କ ସ୍ଥିତି / Recorded tenant status</p>
+                {record.bhulekhSource && <a href={record.bhulekhSource} target="_blank" rel="noopener" className="text-indigo-800 underline">Open official Bhulekh RoR</a>}
+                {record.bhulekhTenants.map(tenant => <div key={tenant.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+                  <span>{tenant.serialNo}. {tenant.name}{tenant.fatherOrHusbandName && ` · ${tenant.fatherOrHusbandName}`}</span>
+                  <TenantVitalStatus name={tenant.name} value={tenant.status}
+                    disabled={rtGroups.some(group => group.id === tenant.id && group.heirs.length > 0)}
+                    onChange={status => setRecord(previous => {
+                      const rows = (previous.bhulekhTenants ?? []).map(row => row.id === tenant.id ? { ...row, status } : row);
+                      const groups = getNormalizedRtGroups(previous);
+                      return applyRtEntriesToRecord({ ...previous, bhulekhTenants: rows },
+                        buildCampTenantBranches(rows, groups));
+                    })} />
+                </div>)}
+                {!campTenantsReviewed && <p>Mark every tenant before entering genealogy.</p>}
+                {campTenantsReviewed && rtGroups.length === 0 && <p>All tenants are alive. No genealogy is needed.</p>}
+              </div>}
+
             {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
               <div key={`signature:${user.uid}:${record.id}`}>
                 <SavedRiSignaturePicker uid={user.uid} defaultLanguage="or" applied={record.riSignatureDataUrl}
@@ -1568,8 +1628,12 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               </div>}
             {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
               <div key={`ppas:${user.uid}:${record.id}`}><PpasCaseImport uid={user.uid} onImport={(fields, ppasSource) => {
-              setRecord(previous => ({ ...previous, ...fields, ppasSource }));
-              showNotice('success', 'Selected PPAS particulars added. Review them against the official RoR before saving.');
+              setRecord(previous => {
+                if (!previous.bhulekhTenants) return { ...previous, ...fields, ppasSource };
+                return { ...previous, ppasSource };
+              });
+              showNotice('success', record.bhulekhTenants ? 'PPAS reference linked to the Bhulekh case.' :
+                'Selected PPAS particulars added. Review them against the official RoR before saving.');
             }} /></div>}
             {record.ppasSource && <p className="text-xs text-slate-600">
               PPAS reference: {record.ppasSource.caseId} · {record.ppasSource.updatedAt.slice(0, 10)}
@@ -1596,7 +1660,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => rorPdfInputRef.current?.click()}
-                  disabled={isExtractingPdf}
+                  disabled={isExtractingPdf || Boolean(record.bhulekhTenants)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                 >
                   {isExtractingPdf ? (
@@ -1609,6 +1673,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
                 <button
                   type="button"
+                  disabled={Boolean(record.bhulekhTenants)}
                   onClick={() => setShowKhana2ImportModal(true)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                 >
@@ -1618,6 +1683,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
                 <button
                   type="button"
+                  disabled={!campTenantsReviewed || !rtGroups.length}
                   onClick={() => setVaultTargetRtId(rtGroups[0]?.id || null)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
                 >
@@ -1638,20 +1704,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </p>
               </div>
 
-              {user && <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup uid={user.uid} profile={getRIProfile(user.uid)} onKhata={land => {
-                const profile = getRIProfile(user.uid);
-                setRecord(previous => ({
-                  ...previous,
-                  district: profile.district ?? previous.district,
-                  tahasil: profile.tahasil ?? previous.tahasil,
-                  riCircle: profile.riCircle,
-                  mouza: land.village,
-                  khataNo: land.khata,
-                  recordedTenantsText: land.recordedTenantsText,
-                  areaAcres: land.area,
-                  areaHectares: land.area ? (Number(land.area) * 0.404686).toFixed(4) : '',
-                }));
-              }} /></div>}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
@@ -1685,6 +1737,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <input
                     type="text"
                     value={record.mouza}
+                    readOnly={Boolean(record.bhulekhTenants)}
                     onChange={(e) => setRecord({ ...record, mouza: e.target.value })}
                     placeholder="e.g. କୋଦଗଡ଼ିଆ / Kodagadia"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1698,6 +1751,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <input
                     type="text"
                     value={record.khataNo}
+                    readOnly={Boolean(record.bhulekhTenants)}
                     onChange={(e) => setRecord({ ...record, khataNo: e.target.value })}
                     placeholder="e.g. 218"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono font-bold tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1742,6 +1796,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <input
                     type="text"
                     value={record.tahasil}
+                    readOnly={Boolean(record.bhulekhTenants)}
                     onChange={(e) => setRecord({ ...record, tahasil: e.target.value })}
                     placeholder="Tahasil"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1755,6 +1810,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <input
                     type="text"
                     value={record.district}
+                    readOnly={Boolean(record.bhulekhTenants)}
                     onChange={(e) => setRecord({ ...record, district: e.target.value })}
                     placeholder="District"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1768,6 +1824,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <textarea
                     rows={2}
                     value={record.recordedTenantsText}
+                    readOnly={Boolean(record.bhulekhTenants)}
                     onChange={(e) => setRecord({ ...record, recordedTenantsText: e.target.value })}
                     placeholder="e.g. ଶିବ କାରୁଆ, ଗୌରିଆ କାରୁଆ, ଗଙ୍ଗା କାରୁଆ ପି: ଦିବା କାରୁଆ, କୁନି କାରୁଆ ସ୍ୱା: ଦିବା କାରୁଆ ଜା: ଘାସି ବା: ନିଜଗାଁ"
                     className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -1777,6 +1834,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </div>
 
             {/* Section 2: Multiple Deceased RTs & Readable Genealogy Trees (with Mobile + Aadhaar) */}
+            {campTenantsReviewed && (!record.bhulekhTenants || rtGroups.length > 0) && (
             <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
@@ -1791,6 +1849,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
+                    disabled={Boolean(record.bhulekhTenants)}
                     onClick={handleAddDeceasedRtGroup}
                     className="px-3.5 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold flex items-center gap-1.5 transition whitespace-nowrap"
                   >
@@ -1887,7 +1946,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                             <span>Save Tree to Vault</span>
                           </button>
 
-                          {rtGroups.length > 1 && (
+                          {!record.bhulekhTenants && rtGroups.length > 1 && (
                             <button
                               type="button"
                               onClick={() => handleRemoveDeceasedRtGroup(rtGroup.id)}
@@ -2024,7 +2083,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               <div className="flex justify-center pt-1">
                 <button
                   type="button"
-                  onClick={handleAddDeceasedRtGroup}
+                  disabled={Boolean(record.bhulekhTenants)}
+                    onClick={handleAddDeceasedRtGroup}
                   className="px-4 py-2 rounded-lg border border-dashed border-indigo-300 bg-indigo-50/50 hover:bg-indigo-50 text-indigo-800 text-xs font-bold flex items-center gap-1.5 transition"
                 >
                   <Plus className="w-4 h-4" />
@@ -2032,6 +2092,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </button>
               </div>
             </div>
+            )}
 
             {/* Section 3: Witness & Enquiry Notes (Information Only — Signatures deferred to Annexure-III) */}
             <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 space-y-5">
@@ -2122,6 +2183,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                     <input
                       type="text"
                       value={record.riCircle}
+                    readOnly={Boolean(record.bhulekhTenants)}
                       onChange={(e) => setRecord({ ...record, riCircle: e.target.value })}
                       placeholder="RI Circle"
                       className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
@@ -2158,6 +2220,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               <button
                 type="button"
                 onClick={async () => {
+                  if (!campTenantsReviewed) return;
                   await handleSaveRecord(undefined, true);
                   setActiveTab('print');
                 }}

@@ -17,3 +17,18 @@ export function readBhulekhTenants(text: string): RecordedTenant[] {
     }];
   });
 }
+
+export function buildCampTenantBranches(
+  tenants: RecordedTenant[],
+  previous: import('../types').Column2CampDeceasedRtGroup[],
+) {
+  return tenants.filter(tenant => tenant.status === 'Deceased').map(tenant =>
+    previous.find(group => group.id === tenant.id) ?? {
+      id: tenant.id, slNo: tenant.serialNo,
+      deceasedRtName: tenant.name, deceasedRtFatherName: tenant.fatherOrHusbandName, heirs: [],
+    });
+}
+
+export function allTenantStatusesSet(tenants: readonly (string | undefined)[]) {
+  return tenants.length > 0 && tenants.every(status => status === 'Alive' || status === 'Deceased');
+}
