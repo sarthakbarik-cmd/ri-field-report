@@ -1,3 +1,6 @@
+import { BhulekhKhataLookup } from './BhulekhKhataLookup';
+import type { CorrectionKhata } from './BhulekhKhataLookup';
+import type { CaseReportPreview } from '../common/CaseDispatchPanel';
 import { linkNamedBranches } from '../../utils/heirLineage';
 import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -82,6 +85,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   const riProfile = getRIProfile();
 
   const [viewMode, setViewMode] = useState<'list' | 'editor'>('list');
+  const [htmlPreview, setHtmlPreview] = useState<CaseReportPreview>({});
   const [activeTab, setActiveTab] = useState<'form' | 'report'>('form');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [savedCasesList, setSavedCasesList] = useState<LegalHeirEnquiryCase[]>([]);
@@ -103,6 +107,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     return createNewEmptyLegalHeirCase();
   });
 
+  const reportData = htmlPreview.report ?? caseData;
   // Auto-detect matching RT / Deceased genealogy from Vault
   useEffect(() => {
     const lookupName = caseData.deceasedName || caseData.recordedTenantName;
@@ -404,6 +409,21 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     });
     setTimeout(() => setActionNotice(null), 3500);
   };
+
+  function applyBhulekhRoR(record: CorrectionKhata) {
+    const details = {
+      mouza: record.village,
+      khataNo: record.khata,
+      totalArea: record.area,
+      recordedTenantName: record.recordedTenantsText,
+    };
+    const fields = Object.keys(details) as Array<keyof typeof details>;
+    if (fields.some(field => caseData[field].trim() && caseData[field].trim() !== details[field].trim()) &&
+        !window.confirm(language === 'or'
+          ? 'ବର୍ତ୍ତମାନର ଖତିୟାନ ବିବରଣୀକୁ ଭୂଲେଖ ବିବରଣୀରେ ବଦଳାଇବେ କି?'
+          : 'Replace the current RoR details with this Bhulekh result?')) return;
+    setCaseData(previous => ({ ...previous, ...details, bhulekhRorSource: record.source }));
+  }
 
   // Save active case (Local + Cloud + RT Vault update)
   const handleSaveCase = async () => {
@@ -1203,53 +1223,62 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
 
                 {caseData.isRorApplicable && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">ମୌଜା (Mouza) *</label>
-                      <input
-                        type="text"
-                        value={caseData.mouza}
-                        onChange={(e) => setCaseData({ ...caseData, mouza: e.target.value })}
-                        placeholder="e.g. ଶ୍ରୀଧରପୁର"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+                  <div className="space-y-3">
+                    {user && riProfile.jurisdiction && <div key={JSON.stringify([user.uid, caseData.id, riProfile.jurisdiction])}>
+                      <BhulekhKhataLookup uid={user.uid} profile={riProfile} language={language} onCorrection={applyBhulekhRoR} />
+                    </div>}
+                    {caseData.bhulekhRorSource && <a href={caseData.bhulekhRorSource} target="_blank" rel="noopener"
+                      className="text-sm text-indigo-800 underline">
+                      {language === 'or' ? 'ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ' : 'Open the official RoR'}
+                    </a>}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">ମୌଜା (Mouza) *</label>
+                        <input
+                          type="text"
+                          value={caseData.mouza}
+                          onChange={(e) => setCaseData({ ...caseData, mouza: e.target.value, bhulekhRorSource: '' })}
+                          placeholder="e.g. ଶ୍ରୀଧରପୁର"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
 
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">ଖାତା ନଂ (Khata No) *</label>
-                      <input
-                        type="text"
-                        value={caseData.khataNo}
-                        onChange={(e) => setCaseData({ ...caseData, khataNo: e.target.value })}
-                        placeholder="e.g. ୫"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">ଖାତା ନଂ (Khata No) *</label>
+                        <input
+                          type="text"
+                          value={caseData.khataNo}
+                          onChange={(e) => setCaseData({ ...caseData, khataNo: e.target.value, bhulekhRorSource: '' })}
+                          placeholder="e.g. ୫"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
 
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        କ୍ଷେତ୍ରଫଳ / ରକବା (Total Area) *
-                      </label>
-                      <input
-                        type="text"
-                        value={caseData.totalArea}
-                        onChange={(e) => setCaseData({ ...caseData, totalArea: e.target.value })}
-                        placeholder="e.g. ୦.୬୨ ଏକର"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
-                      />
-                    </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          କ୍ଷେତ୍ରଫଳ / ରକବା (Total Area) *
+                        </label>
+                        <input
+                          type="text"
+                          value={caseData.totalArea}
+                          onChange={(e) => setCaseData({ ...caseData, totalArea: e.target.value })}
+                          placeholder="e.g. ୦.୬୨ ଏକର"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
 
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">
-                        ସ୍ୱତ୍ତ୍ୱାଧିକାରୀ (Recorded Tenant - RT) *
-                      </label>
-                      <input
-                        type="text"
-                        value={caseData.recordedTenantName}
-                        onChange={(e) => setCaseData({ ...caseData, recordedTenantName: e.target.value })}
-                        placeholder="e.g. କୁଳମଣି ମହାନ୍ତ"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
-                      />
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          ସ୍ୱତ୍ତ୍ୱାଧିକାରୀ (Recorded Tenant - RT) *
+                        </label>
+                        <input
+                          type="text"
+                          value={caseData.recordedTenantName}
+                          onChange={(e) => setCaseData({ ...caseData, recordedTenantName: e.target.value })}
+                          placeholder="e.g. କୁଳମଣି ମହାନ୍ତ"
+                          className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
                     </div>
                   </div>
                 )}
@@ -1734,7 +1763,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
               </div>
 
-              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={handleSaveCase}
+              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={handleSaveCase} onHtmlPreview={setHtmlPreview}
+                legalReport={{ ...caseData, riCircleName: caseData.riCircleName || caseData.riCircle || riProfile.riCircle }}
                 blocked={!caseData.deceasedName?.trim() ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଲେଖନ୍ତୁ।' : 'Enter the deceased person’s name before issuing.') : undefined}
                 draft={{ type: 'Legal Heir Enquiry', language: 'en',
                   recipient: caseData.tahasil ? `Tahasildar, ${caseData.tahasil}` : 'Tahasildar',
@@ -1742,54 +1772,54 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   reference: caseData.onlineApplicationReference?.trim() ?? '', deadline: '', body: '', enclosure: '' }} />
 
               {/* Exact 1:1 Official Document Paper Page */}
-              <div id="legal-heir-issue-report" data-report-source className="bg-white border border-slate-300 rounded-lg p-8 sm:p-12 max-w-4xl mx-auto text-slate-900 font-serif leading-relaxed shadow-lg print:border-none print:shadow-none print:p-0 print:m-0">
+              <div id="legal-heir-issue-report" data-report-source data-legal-heir-layout className="mx-auto max-w-[210mm] rounded-lg border border-slate-300 bg-white p-4 text-slate-900 shadow-lg sm:p-7">
                 
                 {/* Header Title */}
                 {(() => {
                   const profile = getRIProfile();
-                  const effectiveCaseNo = caseData.caseNo || `LHC/${caseData.caseYear || new Date().getFullYear()}/01`;
+                  const effectiveCaseNo = reportData.caseNo || `LHC/${reportData.caseYear || new Date().getFullYear()}/01`;
                   return (
-                    <div className="text-center pb-4 border-b-2 border-slate-900 space-y-1">
-                      <h2 className="text-lg sm:text-xl font-bold uppercase tracking-wider underline underline-offset-4">
+                    <div className="space-y-1 border-b-2 border-slate-900 pb-2 text-center">
+                      <h2 className="text-lg sm:text-xl font-bold uppercase underline underline-offset-4">
                         ENQUIRY REPORT OF R.I. FOR LEGAL HEIR CERTIFICATE
                       </h2>
                       <p className="text-xs sm:text-sm font-semibold uppercase tracking-wide">
-                        REVENUE INSPECTOR, {caseData.riCircleName || caseData.riCircle || profile.riCircle || 'CHIMILA'}
+                        REVENUE INSPECTOR, {reportData.riCircleName || reportData.riCircle || profile.riCircle || 'CHIMILA'}
                       </p>
-                      <div className="flex items-center justify-between text-xs font-mono font-medium text-slate-700 pt-1 border-t border-slate-300 mt-2">
-                        <span data-draft-dispatch>Office Dispatch No. pending issue</span>
-                        <span>Case Regd. No: <strong className="text-slate-950 font-bold">{effectiveCaseNo}</strong></span>
-                        <span>Enquiry date: {caseData.enquiryDate || new Date().toLocaleDateString('en-GB')}</span>
+                      <div data-report-columns className="legal-report-columns grid-cols-3 border-t border-slate-300 pt-1 text-xs">
+                        <p data-dispatch-number className="text-left">{htmlPreview.issued ? `Letter No.: ${htmlPreview.issued.number}` : 'Letter No.: pending issue'}</p>
+                        <p className="text-center">Case Regd. No: <strong>{effectiveCaseNo}</strong></p>
+                        <p data-dispatch-date className="text-right">{htmlPreview.issued ? `Date: ${htmlPreview.issued.date}` : `Enquiry date: ${reportData.enquiryDate || '—'}`}</p>
                       </div>
-                      {caseData.onlineApplicationReference?.trim() && (
-                        <p className="break-words text-xs">Online Certificate Application Ref. {caseData.onlineApplicationReference.trim()}</p>
+                      {reportData.onlineApplicationReference?.trim() && (
+                        <p className="break-words text-xs">Online Certificate Application Ref. {reportData.onlineApplicationReference.trim()}</p>
                       )}
                     </div>
                   );
                 })()}
 
-                <div className="space-y-5 pt-6 text-xs sm:text-sm">
+                <div className="space-y-2.5 pt-2.5 text-xs sm:text-sm">
                   
                   {/* Details of Applicant */}
                   <div className="space-y-1.5">
                     <h3 className="font-bold underline text-sm sm:text-base">Details of Applicant:</h3>
-                    <div className="space-y-1 pl-1">
+                    <div data-report-columns className="legal-report-columns grid-cols-2">
                       <p>
-                        <span className="font-semibold inline-block w-48">Name:</span>
-                        <span className="font-normal">{caseData.applicantName || '—'}</span>
+                        <span className="font-semibold">Name: </span>
+                        <span className="font-normal">{reportData.applicantName || '—'}</span>
                       </p>
                       <p>
-                        <span className="font-semibold inline-block w-48">Father/Husband's Name:</span>
-                        <span className="font-normal">{caseData.applicantFatherHusband || '—'}</span>
+                        <span className="font-semibold">Father/Husband's Name: </span>
+                        <span className="font-normal">{reportData.applicantFatherHusband || '—'}</span>
                       </p>
                       <p>
-                        <span className="font-semibold inline-block w-48">Address:</span>
-                        <span className="font-normal">{caseData.applicantAddress || '—'}</span>
+                        <span className="font-semibold">Address: </span>
+                        <span className="font-normal">{reportData.applicantAddress || '—'}</span>
                       </p>
-                      {caseData.applicantPhone && (
+                      {reportData.applicantPhone && (
                         <p>
-                          <span className="font-semibold inline-block w-48">Mobile Number:</span>
-                          <span className="font-normal font-mono">{caseData.applicantPhone}</span>
+                          <span className="font-semibold">Mobile Number: </span>
+                          <span className="font-normal font-mono">{reportData.applicantPhone}</span>
                         </p>
                       )}
                     </div>
@@ -1800,38 +1830,38 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     <h3 className="font-bold underline text-sm sm:text-base">Death Certificate Verification:</h3>
                     <div className="space-y-1 pl-1">
                       <p>
-                        <span className="font-semibold inline-block w-48">Name of deceased Person:</span>
-                        <span className="font-normal">{caseData.deceasedName || '—'}</span>
+                        <span className="font-semibold">Name of deceased Person: </span>
+                        <span className="font-normal">{reportData.deceasedName || '—'}</span>
                       </p>
-                      <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div data-report-columns className="legal-report-columns grid-cols-2">
                         <p>
-                          <span className="font-semibold inline-block w-48">Certificate Regd. No:</span>
-                          <span className="font-normal font-mono">{caseData.deathCertRegdNo || '—'}</span>
+                          <span className="font-semibold">Certificate Regd. No: </span>
+                          <span className="font-normal font-mono">{reportData.deathCertRegdNo || '—'}</span>
                         </p>
                         <p>
-                          <span className="font-semibold inline-block w-32">Date of Death:</span>
-                          <span className="font-normal">{caseData.dateOfDeath || '—'}</span>
+                          <span className="font-semibold">Date of Death: </span>
+                          <span className="font-normal">{reportData.dateOfDeath || '—'}</span>
                         </p>
                       </div>
                     </div>
                   </div>
 
                   {/* ROR Verification */}
-                  {caseData.isRorApplicable && (
+                  {reportData.isRorApplicable && (
                     <div className="space-y-1.5 pt-2">
                       <h3 className="font-bold underline text-sm sm:text-base">ROR Verification:</h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pl-1">
+                      <div data-report-columns className="legal-report-columns grid-cols-4">
                         <p>
-                          <span className="font-semibold">Mouza:</span> {caseData.mouza || '—'}
+                          <span className="font-semibold">Mouza:</span> {reportData.mouza || '—'}
                         </p>
                         <p>
-                          <span className="font-semibold">Khata No:</span> {caseData.khataNo || '—'}
+                          <span className="font-semibold">Khata No: </span> {reportData.khataNo || '—'}
                         </p>
                         <p>
-                          <span className="font-semibold">Area:</span> {caseData.totalArea || '—'}
+                          <span className="font-semibold">Area:</span> {reportData.totalArea ? (/^\d+(?:\.\d+)?$/.test(reportData.totalArea) ? `${reportData.totalArea} acres` : reportData.totalArea) : '—'}
                         </p>
                         <p>
-                          <span className="font-semibold">RT:</span> {caseData.recordedTenantName || '—'}
+                          <span className="font-semibold">RT:</span> {reportData.recordedTenantName || '—'}
                         </p>
                       </div>
                     </div>
@@ -1842,12 +1872,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     <h3 className="font-bold underline text-sm sm:text-base">Genealogy:-</h3>
                     
                     {/* Visual Revenue Line Tree for Print */}
-                    <div className="p-3 border border-slate-400 rounded-lg bg-slate-50/50">
-                      {caseData.genealogyTree && caseData.genealogyTree.length > 0 ? (
+                    <div className="legal-report-tree break-inside-avoid rounded border border-slate-400 p-2">
+                      {reportData.genealogyTree && reportData.genealogyTree.length > 0 ? (
                         <RevenueLineGenealogyTree
-                          rootName={caseData.deceasedName || 'Deceased Person'}
+                          rootName={reportData.deceasedName || 'Deceased Person'}
                           rootSubtitle="(ଦେହାନ୍ତ / Deceased)"
-                          nodes={caseData.genealogyTree.map((g) => ({
+                          nodes={reportData.genealogyTree.map((g) => ({
                             id: g.id,
                             name: g.name,
                             relationship: g.relationship === 'Son' ? 'ପୁଅ' : g.relationship === 'Daughter' ? 'ଝିଅ' : g.relationship,
@@ -1857,6 +1887,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                             isApplicant: g.isApplicant,
                             age: g.age,
                           }))}
+                          compact
                           isPrintVersion={true}
                           enableStagger={true}
                         />
@@ -1872,10 +1903,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   <div className="space-y-2 pt-2">
                     <h3 className="font-bold underline text-sm sm:text-base">Field Enquiry:</h3>
                     <p className="italic text-xs">
-                      Form Field enquiry it is found that the following members may considered as the legal heir of the deceased.
+                      The field enquiry found that the following persons may be considered the legal heirs of the deceased.
                     </p>
 
-                    <table className="w-full border-collapse border border-slate-900 text-xs sm:text-sm mt-1">
+                    <table data-heir-table className="w-full border-collapse border border-slate-900 text-xs sm:text-sm mt-1">
                       <thead>
                         <tr className="border-b border-slate-900 bg-slate-50">
                           <th className="border-r border-slate-900 px-3 py-1.5 text-center font-bold w-16">
@@ -1896,12 +1927,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {caseData.legalHeirs
+                        {reportData.legalHeirs
                           .filter((h) => !h.isDeceased && h.livingStatus !== 'Deceased')
                           .map((heir, idx) => (
                             <tr key={heir.id} className="border-b border-slate-900">
                               <td className="border-r border-slate-900 px-3 py-1.5 text-center font-bold">
-                                {toOdiaNumber(idx + 1)}-
+                                {toOdiaNumber(idx + 1)}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 font-semibold">
                                 {heir.name}
@@ -1925,8 +1956,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   <div className="space-y-1.5 pt-2">
                     <h3 className="font-bold underline text-sm sm:text-base">Remark:</h3>
                     <p className="leading-relaxed pl-1">
-                      {caseData.statutoryRemark ||
-                        generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length)}
+                      {reportData.statutoryRemark ||
+                        generateLegalHeirStatutoryRemark(reportData.deceasedName, reportData.legalHeirs.length)}
                     </p>
                   </div>
 
@@ -1934,7 +1965,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   <div className="space-y-2 pt-2">
                     <h3 className="font-bold underline text-sm sm:text-base">Witnesses:</h3>
                     
-                    <table className="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
+                    <table data-witness-table className="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
                       <thead>
                         <tr className="border-b border-slate-900 bg-slate-50">
                           <th className="border-r border-slate-900 px-3 py-1.5 text-center font-bold w-16">
@@ -1944,10 +1975,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                             NAME
                           </th>
                           <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
-                            FATHERS NAME
+                            FATHER’S NAME
                           </th>
                           <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold w-36">
-                            AADHAR NO
+                            AADHAAR NO
                           </th>
                           <th className="px-3 py-1.5 text-center font-bold w-32">
                             SIGNATURE
@@ -1955,7 +1986,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {caseData.witnesses.map((w, idx) => (
+                        {reportData.witnesses.map((w, idx) => (
                           <tr key={w.id} className="border-b border-slate-900 h-9">
                             <td className="border-r border-slate-900 px-3 py-1 text-center font-bold font-mono">
                               {String(idx + 1).padStart(2, '0')}
@@ -1980,13 +2011,16 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
                   {/* Footer Sign-off */}
                   <div data-ri-signoff className="pt-2 text-right break-inside-avoid">
-                    <div data-ri-signature-slot className="ml-auto h-16 w-48 max-w-full" />
+                    <div data-ri-signature-slot className="ml-auto flex h-10 w-36 items-end justify-end">
+                      {htmlPreview.signature ? <img src={htmlPreview.signature} alt="RI signature" className="max-h-full max-w-full object-contain" />
+                        : <span className="w-28 border-b border-slate-500" />}
+                    </div>
                     <p className="font-bold uppercase tracking-wider text-xs sm:text-sm">
-                      REVENUE INSPECTOR,{caseData.riCircleName || caseData.riCircle || 'CHIMILA'}
+                      REVENUE INSPECTOR,{reportData.riCircleName || reportData.riCircle || 'CHIMILA'}
                     </p>
-                    {caseData.enquiryDate && (
+                    {reportData.enquiryDate && (
                       <p className="text-xs text-slate-600 font-sans mt-0.5">
-                        Date: {caseData.enquiryDate}
+                        Date: {reportData.enquiryDate}
                       </p>
                     )}
                   </div>

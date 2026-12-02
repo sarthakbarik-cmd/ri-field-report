@@ -1,3 +1,4 @@
+import type { LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
 import { Bytes, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
@@ -90,7 +91,7 @@ export async function readCaseDispatch(uid: string, kind: CaseDispatchKind, case
 
 export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: string, draft: LetterDraft,
   office: string, officer: string, lastPaperNumber: number | null,
-  buildPdf: (number: number, date: string) => Promise<Uint8Array>, signed: boolean) {
+  buildPdf: (number: number, date: string) => Promise<Uint8Array>, signed: boolean, legalPreview?: { report: LegalHeirEnquiryCase; signature?: string }) {
   const date = dispatchDate();
   const year = date.slice(0, 4);
   const counterRef = register(uid, year);
@@ -116,6 +117,7 @@ export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: s
       ...(signed ? { signedBy: uid, signedAt: new Date().toISOString() } : {}) };
     transaction.set(counterRef, { lastNumber: number });
     transaction.set(ref, row);
+    if (legalPreview) transaction.set(doc(ref, 'files', 'legal-preview'), legalPreview);
     transaction.set(index, { year });
     return row;
   });
@@ -142,6 +144,11 @@ export async function readIssuedSignature(uid: string, entry: DispatchEntry) {
   const image = snapshot.get('image') as string | undefined;
   if (!image) throw new Error('The signature saved when this letter was issued is unavailable.');
   return image;
+}
+
+export async function readLegalDispatchPreview(uid: string, entry: DispatchEntry) {
+  const snapshot = await getDoc(doc(entryRef(uid, entry), 'files', 'legal-preview'));
+  return snapshot.data() as { report: LegalHeirEnquiryCase; signature?: string } | undefined;
 }
 
 const partSize = 700_000;

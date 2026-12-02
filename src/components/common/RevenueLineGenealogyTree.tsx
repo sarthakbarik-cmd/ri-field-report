@@ -19,6 +19,7 @@ export interface RevenueLineGenealogyTreeProps {
   rootDetails?: string;
   nodes: GenericGenealogyNode[];
   isPrintVersion?: boolean;
+  compact?: boolean;
   maxNodeWidth?: number;
   showGenerationLabels?: boolean;
   className?: string;
@@ -60,6 +61,7 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
   nodes,
   maxNodeWidth = 110,
   showGenerationLabels = false,
+  compact = false,
   className = '',
 }) => {
   // Sizing constants
@@ -336,15 +338,17 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
   };
   collectNodes(root);
 
-  return (
-    <div className={`w-full overflow-hidden flex flex-col items-center ${className}`}>
-      <AutoFitScaleContainer maxHeight={280} className="w-full">
+  const left = compact ? Math.min(...allNodes.map(node => node.x - node.width / 2)) - 8 : 0;
+  const right = compact ? Math.max(...allNodes.map(node => node.x + node.width / 2)) + 8 : totalWidth;
+  const top = compact ? root.y - root.height / 2 - 8 : 0;
+  const bottom = compact ? Math.max(...allNodes.map(node => node.y + node.height / 2)) + 8 : totalHeight;
+  const graphic = (
         <svg
-          viewBox={`0 0 ${totalWidth} ${totalHeight}`}
-          width={totalWidth}
-          height={totalHeight}
+          viewBox={`${left} ${top} ${right - left} ${bottom - top}`}
+          width={right - left}
+          height={bottom - top}
           className="overflow-visible block mx-auto font-sans"
-          style={{ maxWidth: '100%' }}
+          style={{ maxWidth: '100%', ...(compact ? { height: 'auto' } : {}) }}
         >
           {/* Defs for arrowheads and markers */}
           <defs>
@@ -428,7 +432,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
           {/* Render All Tree Nodes */}
           {allNodes.map(renderSvgNode)}
         </svg>
-      </AutoFitScaleContainer>
-    </div>
   );
+  return <div className={`w-full overflow-hidden ${className}`}>
+    {compact ? graphic : <AutoFitScaleContainer maxHeight={280} className="w-full">{graphic}</AutoFitScaleContainer>}
+  </div>;
 };

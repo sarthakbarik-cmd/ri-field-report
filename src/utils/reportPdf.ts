@@ -4,8 +4,13 @@ import { letterNumberLine } from './dispatchLetter';
 type PdfBlock = Record<string, unknown>;
 
 export function prepareReportPdf(root: HTMLElement, signature?: string, language: 'en' | 'or' = 'or') {
+  const legal = root.hasAttribute('data-legal-heir-layout');
+  const headingSize = legal ? 10.5 : 12;
+  const dispatchNumber = '[data-dispatch-number]';
+  const dispatchDate = '[data-dispatch-date]';
+
   function text(value: string, extra: PdfBlock = {}): PdfBlock {
-    return { text: runs(value), ...extra };
+    return { text: legal ? value : runs(value), ...extra };
   }
 
   function table(element: HTMLTableElement): PdfBlock[] {
@@ -20,8 +25,13 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       ]);
       return [...cells, ...Array.from({ length: width - cells.length }, () => ({ text: '' }))];
     });
-    return [{ table: { headerRows: element.tHead?.rows.length ?? 0,
-      widths: Array.from({ length: width }, () => '*'), body, dontBreakRows: true },
+    const headerRows = element.tHead?.rows.length ?? 0;
+    const witnesses = element.hasAttribute('data-witness-table');
+    const widths = witnesses ? [33, '*', '*', 84, 82] :
+      element.hasAttribute('data-heir-table') ? [33, '*', 35, 86, 90] : Array.from({ length: width }, () => '*');
+    return [{ table: { headerRows, widths, body, dontBreakRows: true,
+      ...(legal && headerRows && rows.length > headerRows ? { keepWithHeaderRows: 1 } : {}),
+      ...(witnesses ? { heights: (index: number) => index < headerRows ? 14 : 22 } : {}) },
       fontSize: width >= 8 ? 8 : 9, margin: [0, 4, 0, 7] }];
   }
 
@@ -32,8 +42,16 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     }
     if (!(node instanceof Element)) return [];
     if (node.matches('button, input, select, .print\\:hidden, [data-draft-dispatch], [hidden]')) return [];
+    if (legal && node.hasAttribute('data-report-columns')) {
+      const cells = Array.from(node.children).flatMap(blocks);
+      const columnCount = node.classList.contains('grid-cols-2') ? 2 : cells.length;
+      return Array.from({ length: Math.ceil(cells.length / columnCount) }, (_, row) => ({
+        columns: cells.slice(row * columnCount, (row + 1) * columnCount).map(cell => ({ ...cell, width: '*' })),
+        columnGap: 8,
+      }));
+    }
     if (node.hasAttribute('data-ri-signature-slot')) {
-      return signature ? [{ image: signature, fit: [120, 42], alignment: 'right', margin: [0, 4, 0, 2] }]
+      return signature ? [{ image: signature, fit: legal ? [105, 34] : [120, 42], alignment: 'right', margin: [0, 4, 0, 2] }]
         : [text('____________________', { alignment: 'right', margin: [0, 12, 0, 2] })];
     }
     if (node instanceof HTMLImageElement) {
@@ -46,20 +64,23 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       const graphic = node.cloneNode(true) as SVGSVGElement;
       const [, , width, height] = (graphic.getAttribute('viewBox') ?? '').split(/\s+/).map(Number);
       if (!(width > 0 && height > 0)) return [];
-      graphic.querySelectorAll('text').forEach(label => label.setAttribute('font-family', 'Odia'));
+      graphic.querySelectorAll('text').forEach(label => label.setAttribute('font-family', legal ? 'LegalReport' : 'Odia'));
       // Limit height on very deep trees so a chart can fit on a single A4 page.
-      return [{ svg: new XMLSerializer().serializeToString(graphic), width: Math.min(500, 375 * width / height),
+      return [{ svg: new XMLSerializer().serializeToString(graphic), width: legal ? Math.min(500, 145 * width / height, width * 0.9) : Math.min(500, 375 * width / height),
         alignment: 'center', margin: [0, 4, 0, 7] }];
     }
     const tag = node.tagName;
     const alignment = node.classList.contains('text-right') ? 'right' :
-      node.classList.contains('text-center') ? 'center' : undefined;
+      node.classList.contains('text-center') || (legal && node.closest('.text-center')) ? 'center' : undefined;
     if (/^(?:H[1-6]|P|DT|DD|SPAN|STRONG|B|LI|LABEL)$/.test(tag) && !node.querySelector('img, svg, table')) {
+      if (legal && node.matches(dispatchNumber)) return [{ text: '', id: 'legal-dispatch-number' }];
+      if (legal && node.matches(dispatchDate)) return [text(node.textContent ?? '', { id: 'legal-dispatch-date', alignment: 'right' })];
       const value = node.textContent?.replace(/\s+/g, ' ').trim();
       if (!value) return [];
       return [text(value, { ...(alignment ? { alignment } : {}),
-        ...(/^H/.test(tag) ? { bold: true, fontSize: tag === 'H1' ? 16 : 12, headlineLevel: 1 } : {}),
-        margin: [0, 0, 0, 4] })];
+        ...(legal && tag === 'H2' ? { decoration: 'underline' } : {}),
+        ...(/^H/.test(tag) ? { bold: true, fontSize: tag === 'H1' || (legal && tag === 'H2') ? 14 : headingSize, headlineLevel: 1 } : {}),
+        margin: [0, 0, 0, legal ? 3 : 4] })];
     }
     const children = Array.from(node.childNodes).flatMap(blocks);
     if (!children.length) return [];
@@ -70,17 +91,29 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
   }
 
   const sections = Array.from(root.querySelectorAll(':scope > .pdf-page'));
-  const content = sections.length ? sections.map((section, index) => ({
+  const content: PdfBlock[] = sections.length ? sections.map((section, index) => ({
     stack: Array.from(section.childNodes).flatMap(blocks), ...(index ? { pageBreak: 'before' } : {}),
   })) : Array.from(root.childNodes).flatMap(blocks);
   if (!content.length) throw new Error('The report preview has no printable content.');
 
-  return (number?: number, date?: string) => renderTextPdf({
-    pageSize: 'A4', pageMargins: [45, 42, 45, 40],
-    defaultStyle: { font: 'Odia', fontSize: 10, lineHeight: 1.12, color: '#17242c' },
-    ...(number && date ? { header: { text: runs(letterNumberLine(language, String(number), date)),
-      margin: [45, 15, 45, 0], fontSize: 9 } } : {}),
-    footer: (page: number, count: number) => ({ text: `${page} / ${count}`, alignment: 'center', fontSize: 8 }),
-    content,
-  });
+  return (number?: number, date?: string) => {
+    if (legal && number && date) {
+      const metadata = content.find(block => Array.isArray(block.columns) &&
+        (block.columns as PdfBlock[]).some(cell => cell.id === 'legal-dispatch-number'));
+      for (const cell of (metadata?.columns ?? []) as PdfBlock[]) {
+        if (cell.id === 'legal-dispatch-number') cell.text = `Letter No.: ${number}`;
+        if (cell.id === 'legal-dispatch-date') cell.text = `Date: ${date}`;
+      }
+    }
+    return renderTextPdf({
+      pageSize: 'A4', pageMargins: legal ? [36, 30, 36, 30] : [45, 42, 45, 40],
+      defaultStyle: { font: legal ? 'LegalReport' : 'Odia', fontSize: 10, lineHeight: 1.12, color: '#17242c' },
+      ...(!legal && number && date ? { header: { text: runs(letterNumberLine(language, String(number), date)),
+        margin: [45, 15, 45, 0], fontSize: 9 } } : {}),
+      footer: (page: number, count: number) => ({ text: `${page} / ${count}`, alignment: 'center', fontSize: 8 }),
+      ...(legal ? { pageBreakBefore: (node: { headlineLevel?: number }, context: { getFollowingNodesOnPage(): unknown[] }) =>
+        node.headlineLevel === 1 && context.getFollowingNodesOnPage().length === 0 } : {}),
+      content,
+    }, legal);
+  };
 }

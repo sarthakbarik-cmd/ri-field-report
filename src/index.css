@@ -249,3 +249,67 @@
     background-size: cover;
   }
 }
+
+#legal-heir-issue-report .legal-report-columns {
+  display: grid;
+  gap: 0.25rem 0.75rem;
+}
+
+#legal-heir-issue-report .legal-report-tree svg {
+  max-height: 185px;
+}
+
+#legal-heir-issue-report table th:first-child {
+  white-space: nowrap;
+}
+
+@media print {
+  body:has(#legal-heir-issue-report) #root :not(:has(#legal-heir-issue-report)):not(#legal-heir-issue-report):not(#legal-heir-issue-report *) {
+    display: none !important;
+  }
+
+  #legal-heir-issue-report {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    font-size: 10pt;
+    font-family: "RI Odia", "RI Sans", sans-serif;
+    line-height: 1.25;
+  }
+
+  #legal-heir-issue-report :is(img, svg) {
+    font-family: inherit;
+  }
+
+  #legal-heir-issue-report > div + div {
+    padding-top: 6pt;
+  }
+
+  #legal-heir-issue-report :is(h3, table, p) {
+    font-size: 10pt;
+  }
+
+  #legal-heir-issue-report :is(th, td) {
+    padding: 3pt 5pt;
+  }
+
+  #legal-heir-issue-report :is(h2, h3) {
+    break-after: avoid;
+  }
+
+  #legal-heir-issue-report tr {
+    break-inside: avoid;
+  }
+
+  #legal-heir-issue-report thead {
+    display: table-header-group;
+    break-after: avoid;
+  }
+
+  #legal-heir-issue-report > div:nth-child(2) > div {
+    margin-top: 5pt;
+    padding-top: 0;
+  }
+}

@@ -4,6 +4,8 @@ import { dispatchBlocks, dispatchTable } from './dispatchBlocks';
 import { dispatchEmblem, issuedLetterLayout, letterNumberLine, letterParagraphs } from './dispatchLetter';
 
 const fontFiles = ['NotoSansOriya-Regular.ttf', 'NotoSansOriya-Bold.ttf', 'NotoSans-Regular.ttf', 'NotoSans-Bold.ttf'];
+const legalReportFonts = ['LegalReportOriya-Regular.ttf', 'LegalReportOriya-Bold.ttf'];
+let legalFontsReady: Promise<void> | undefined;
 let fontsReady: Promise<void> | undefined;
 
 async function assetDataUrl(url: string) {
@@ -113,7 +115,23 @@ export async function renderDispatchPdf(entry: DispatchEntry, signature?: string
   return renderTextPdf(dispatchDocument(entry, emblem, signature));
 }
 
-export async function renderTextPdf(document: object): Promise<Uint8Array> {
+export async function renderTextPdf(document: object, legalReport = false): Promise<Uint8Array> {
   await loadFonts();
+  if (legalReport) {
+    legalFontsReady ??= Promise.all(legalReportFonts.map(async name => {
+      const data = await assetDataUrl(import.meta.env.BASE_URL + 'fonts/' + name);
+      return [name, data.split(',')[1]];
+    })).then(files => {
+      pdfMake.addVirtualFileSystem(Object.fromEntries(files));
+      pdfMake.addFonts({
+        LegalReport: { normal: legalReportFonts[0], bold: legalReportFonts[1],
+          italics: legalReportFonts[0], bolditalics: legalReportFonts[1] },
+      });
+    }).catch(error => {
+      legalFontsReady = undefined;
+      throw error;
+    });
+    await legalFontsReady;
+  }
   return new Uint8Array(await pdfMake.createPdf(document).getBuffer());
 }

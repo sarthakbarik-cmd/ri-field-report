@@ -540,6 +540,7 @@ export interface LegalHeirEnquiryCase {
 
   // 3. ROR (Land) Verification
   isRorApplicable: boolean;
+  bhulekhRorSource?: string;
   mouza: string;
   khataNo: string;
   plotNo?: string;
