@@ -1,50 +1,45 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import { readProfileSignature } from '../../services/profileSignatures';
-import { GeneratedPdf, pdfBlob } from './GeneratedPdf';
+import { PrintReportButton, ReportSignature } from './PrintReport';
 
-export function ReportPreviewAction({ targetId, filename, language = 'or' }: {
-  targetId: string; filename: string; language?: 'or' | 'en';
+export function ReportPreviewAction({ targetId, language = 'or', appliedSignature }: {
+  targetId: string; language?: 'or' | 'en'; appliedSignature?: string;
 }) {
   const { user } = useAuth();
-  const [mode, setMode] = useState<'unsigned' | 'or' | 'en'>('unsigned');
-  const [pdf, setPdf] = useState<Blob>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const uid = user?.uid;
+  const [mode, setMode] = useState<'unsigned' | 'applied' | 'or' | 'en'>(appliedSignature ? 'applied' : 'unsigned');
+  const [loaded, setLoaded] = useState<{ uid: string; mode: 'or' | 'en'; image?: string; error?: string }>();
+  const signature = uid && mode === 'applied' ? appliedSignature : uid && loaded?.uid === uid && loaded.mode === mode ? loaded.image : undefined;
+  const error = uid && loaded?.uid === uid && loaded.mode === mode ? loaded.error : undefined;
   const odia = language === 'or';
-  async function preview() {
-    setBusy(true);
-    setError('');
-    try {
-      const target = document.getElementById(targetId);
-      if (!target) throw new Error('The report is unavailable.');
-      const signature = mode !== 'unsigned' && user ? await readProfileSignature(user.uid, mode) : undefined;
-      if (mode !== 'unsigned' && !signature) throw new Error('Save this signature in Profile Settings first.');
-      const { prepareReportPdf } = await import('../../utils/reportPdf');
-      setPdf(pdfBlob(await prepareReportPdf(target, signature, language)()));
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Unable to generate the report.');
-    } finally { setBusy(false); }
-  }
+  useEffect(() => {
+    if (!uid || mode === 'unsigned' || mode === 'applied') return;
+    let current = true;
+    void readProfileSignature(uid, mode).then(image => {
+      if (current) setLoaded({ uid, mode, image, error: image ? undefined : 'Save this signature in Profile Settings first.' });
+    }).catch(failure => {
+      if (current) setLoaded({ uid, mode, error: failure instanceof Error ? failure.message : 'Unable to load the signature.' });
+    });
+    return () => { current = false; };
+  }, [uid, mode]);
+
   return <div className="space-y-2 print:hidden">
     <div className="flex flex-wrap items-center gap-2">
       <label>{odia ? 'ସ୍ୱାକ୍ଷର ବିକଳ୍ପ' : 'Signature mode'}
-        <select value={mode} disabled={busy} className="ml-2 rounded border p-1" onChange={event => {
+        <select value={uid ? mode : 'unsigned'} className="ml-2 rounded border p-1" onChange={event => {
+          setLoaded(undefined);
           setMode(event.target.value as typeof mode);
-          setPdf(undefined);
-          setError('');
         }}>
           <option value="unsigned">{odia ? 'ବିନା ସ୍ୱାକ୍ଷରରେ' : 'Unsigned'}</option>
-          {user && <><option value="or">{odia ? 'ଓଡ଼ିଆ ସ୍ୱାକ୍ଷର' : 'Signed · Odia'}</option>
+          {uid && appliedSignature && <option value="applied">{odia ? 'ଏହି ରିପୋର୍ଟର ସ୍ୱାକ୍ଷର' : 'Signature saved with this report'}</option>}
+          {uid && <><option value="or">{odia ? 'ଓଡ଼ିଆ ସ୍ୱାକ୍ଷର' : 'Signed · Odia'}</option>
             <option value="en">{odia ? 'ଇଂରାଜୀ ସ୍ୱାକ୍ଷର' : 'Signed · English'}</option></>}
         </select>
       </label>
-      <button type="button" onClick={() => void preview()} disabled={busy}
-        className="rounded bg-indigo-700 px-3 py-2 text-white disabled:opacity-50">
-        {busy ? (odia ? 'PDF ପ୍ରସ୍ତୁତ ହେଉଛି…' : 'Preparing PDF…') : (odia ? 'PDF ଦେଖନ୍ତୁ' : 'Preview PDF')}
-      </button>
+      <PrintReportButton targetId={targetId} language={language} disabled={Boolean(uid && mode !== 'unsigned' && !signature)} />
     </div>
     {error && <p role="alert">{error}</p>}
-    {pdf && <div data-final-pdf><GeneratedPdf pdf={pdf} filename={filename} language={language} /></div>}
+    <ReportSignature targetId={targetId} signature={signature} />
   </div>;
 }

@@ -1,17 +1,19 @@
-import { GeneratedPdf, pdfBlob } from '../common/GeneratedPdf';
+import { PrintReportButton } from '../common/PrintReport';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
 import { watchProfileSignature } from '../../services/profileSignatures';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  archiveGForm, changeGStart, readGFormPdf, financialYear, followUpFields, gSerial, issueGForm,
+  archiveGForm, changeGStart, downloadGForm, readGFormSignature, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
 import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
+
+const EncroachmentReportPreview = lazy(() => import('./EncroachmentReportPreview'));
 
 const input = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2';
 const button = 'rounded-lg bg-indigo-700 px-4 py-2 font-medium text-white disabled:opacity-50';
@@ -91,15 +93,17 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
   const [start, setStart] = useState('');
   const [rows, setRows] = useState<GEntry[]>([]);
   const [active, setActive] = useState<GEntry>();
-  const [draftPdf, setDraftPdf] = useState<Blob>();
-  const [finalPdf, setFinalPdf] = useState<Blob>();
+  const [showDraft, setShowDraft] = useState(false);
+  const [showRegister, setShowRegister] = useState(false);
   const [signed, setSigned] = useState(true);
+  const [issuedSignature, setIssuedSignature] = useState<{ id: string; image: string }>();
   useEffect(() => {
-    setFinalPdf(undefined);
-    if (!uid || !active?.pdfParts) return;
+    setIssuedSignature(undefined);
+    if (!uid || !active || active.signed === false) return;
     let current = true;
-    void readGFormPdf(uid, active).then(pdf => { if (current) setFinalPdf(pdf); })
-      .catch(error => { if (current) setNotice(error.message); });
+    void readGFormSignature(uid, active).then(image => {
+      if (current && image) setIssuedSignature({ id: active.id, image });
+    }).catch(error => { if (current) setNotice(error.message); });
     return () => { current = false; };
   }, [uid, active]);
   const [followUp, setFollowUp] = useState<FollowUp>({});
@@ -184,7 +188,7 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
     if (!uid || (signed && !signature) || !confirming) return;
     await perform(async () => {
       const entry = await issueGForm(uid, id, finalizedForm, signed ? signature : undefined);
-      setDraftPdf(undefined);
+      setShowDraft(false);
       setYear(entry.year);
       setActive(entry);
       setFollowUp(entry.followUp);
@@ -248,24 +252,27 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
       </label>}
       {uid && !signature && <button className={outline} type="button" disabled={busy || confirming} onClick={onSignatures}>Manage signatures in Profile Settings</button>}
       <label>Signature mode<select className={input} disabled={busy || confirming} value={signed ? 'signed' : 'unsigned'}
-        onChange={event => { setSigned(event.target.value === 'signed'); setDraftPdf(undefined); }}>
+        onChange={event => { setSigned(event.target.value === 'signed'); }}>
         <option value="signed">Signed</option><option value="unsigned">Unsigned</option>
       </select></label>
       {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
         <p>Issue the next {formName} serial for {currentYear} {signed ? 'with the selected signature' : 'unsigned'}?</p>
         {signed && signature && <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" />}
-        <button className={button} type="button" disabled={busy || (signed && !signature)} onClick={() => void signAndIssue()}>Issue &amp; Preview PDF</button>
+        <button className={button} type="button" disabled={busy || (signed && !signature)} onClick={() => void signAndIssue()}>Issue &amp; Save PDF</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
       </div> : <div className="flex flex-wrap gap-2">
-        <button className={outline} type="button" disabled={busy || lookingUpPlot} onClick={() => void perform(async () => {
-          const { renderGForm } = await import('../../utils/encroachmentPdf');
-          const entry: GEntry = { ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0 };
-          if (signed && !signature) throw new Error('Choose a saved signature first.');
-          setDraftPdf(pdfBlob(await renderGForm(entry, signed ? signature : undefined)));
-        })}>Preview PDF</button>
-        <button className={button} disabled={busy || lookingUpPlot}>{uid ? `Continue to issue ${formName}` : `Sign in to issue ${formName}`}</button>
+        <button type="button" className={outline} onClick={() => setShowDraft(current => !current)}>
+          {showDraft ? 'Back to edit' : 'View report'}
+        </button>
+        <button type="submit" className={button} disabled={busy || lookingUpPlot}>
+          {uid ? `Continue to issue ${formName}` : `Sign in to issue ${formName}`}
+        </button>
       </div>}
-      {draftPdf && <GeneratedPdf pdf={draftPdf} filename="G-Form-preview.pdf" />}
+      {showDraft && <Suspense fallback={<p>Loading report…</p>}>
+        <PrintReportButton targetId="g-form-draft" language={language} disabled={signed && !signature} />
+        <EncroachmentReportPreview targetId="g-form-draft" entry={{ ...finalizedForm, id, year: currentYear, serial: 0,
+          reportDate: today, followUp: {}, pdfParts: 0 }} signature={signed ? signature : undefined} />
+      </Suspense>}
     </form>
 
     <p role="status" className="text-sm text-slate-700">{notice}</p>
@@ -279,13 +286,20 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
       <h2 className="text-xl font-semibold">{formName} {gSerial(active)}</h2>
       <p>{active.name} · {active.village} · Plot {active.plot}</p>
       <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
-        if (active.pdfParts) setFinalPdf(await readGFormPdf(uid, active));
+        if (active.pdfParts) await downloadGForm(uid, active);
         else {
           setActive({ ...active, pdfParts: await archiveGForm(uid, active) });
           setNotice(`PDF archived for ${gSerial(active)}.`);
         }
-      })}>{active.pdfParts ? 'Open archived PDF' : 'Retry PDF archive'}</button>
-      {finalPdf && <GeneratedPdf pdf={finalPdf} filename={`G-Form-${active.serial}-${active.year}.pdf`} />}
+      })}>{active.pdfParts ? 'Download archived PDF' : 'Retry PDF archive'}</button>
+      <details>
+        <summary>View report</summary>
+        <Suspense fallback={<p>Loading report…</p>}>
+          <PrintReportButton targetId="g-form-issued" language={language} disabled={active.signed !== false && issuedSignature?.id !== active.id} />
+          <EncroachmentReportPreview targetId="g-form-issued" entry={active}
+            signature={issuedSignature?.id === active.id ? issuedSignature?.image : undefined} />
+        </Suspense>
+      </details>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {followUpFields.map(([key, label]) => <label key={key}>{label}<input className={input} value={followUp[key] ?? ''}
           onChange={event => setFollowUp(previous => ({ ...previous, [key]: event.target.value }))} /></label>)}
@@ -318,11 +332,14 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
             const bytes = registerWorkbook(register.headers, register.rows);
             downloadFile(new Blob([new Uint8Array(bytes)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Register-IV-${year}.xlsx`);
           })}>Export Excel</button>
-          <button type="button" className={outline} disabled={busy || !rows.length} onClick={() => void perform(async () => {
-            const { renderRegisterIv } = await import('../../utils/encroachmentPdf');
-            downloadFile(pdfBlob(await renderRegisterIv(rows, year)), `Register-IV-${year}.pdf`);
-          })}>Export PDF</button>
+          <button type="button" className={outline} disabled={busy || !rows.length} onClick={() => setShowRegister(value => !value)}>
+            {showRegister ? 'Close register preview' : 'View Register IV for print'}
+          </button>
         </div>
+        {showRegister && rows.length > 0 && <Suspense fallback={<p>Loading register…</p>}>
+          <PrintReportButton targetId="register-iv-print" language={language} />
+          <EncroachmentReportPreview targetId="register-iv-print" register={{ rows, year }} />
+        </Suspense>}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead><tr>{[0, 1, 2, 3, 4, 6, 7, 9, 13, 14, 20].map(index => registerIvLabels[index]).map(label =>

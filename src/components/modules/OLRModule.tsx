@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import React, { useState, useEffect } from 'react';
 import {
   ShieldAlert,
@@ -943,17 +944,9 @@ export const OLRModule: React.FC<OLRModuleProps> = ({ onBackToDashboard, languag
       ) : (
         /* Printable Report View */
         <div className="space-y-4">
-          <div className="flex justify-end print:hidden">
-            <button
-              onClick={() => window.print()}
-              className="px-4 py-2 bg-purple-700 hover:bg-purple-800 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center space-x-2"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Statutory Report</span>
-            </button>
-          </div>
+          <ReportPreviewAction targetId="olr-statutory-report" />
 
-          <div className="bg-white p-8 sm:p-10 rounded-2xl border border-slate-300 shadow-lg text-slate-900 font-serif space-y-6 max-w-4xl mx-auto text-sm leading-relaxed print:shadow-none print:border-none print:p-0">
+          <div id="olr-statutory-report" className="bg-white p-8 sm:p-10 rounded-2xl border border-slate-300 shadow-lg text-slate-900 font-serif space-y-6 max-w-4xl mx-auto text-sm leading-relaxed print:shadow-none print:border-none print:p-0">
             {/* Header */}
             <div className="text-center space-y-1 border-b-2 border-slate-900 pb-3">
               <h1 className="text-xl font-bold">ରାଜସ୍ୱ ନିରୀକ୍ଷକ ଙ୍କ କାର୍ଯ୍ୟାଳୟ, {formData.riCircleOffice || formData.riCircle || 'Circle Office'}</h1>
@@ -998,7 +991,7 @@ export const OLRModule: React.FC<OLRModuleProps> = ({ onBackToDashboard, languag
                 <p>ତାରିଖ: {formData.enquiryDate || new Date().toISOString().split('T')[0]}</p>
               </div>
               <div className="text-center space-y-0.5">
-                <div className="border-b border-slate-400 w-48 mx-auto h-8"></div>
+                <div data-ri-signature-slot className="border-b border-slate-400 w-48 mx-auto h-8"></div>
                 <p className="font-bold">{formData.riName || 'Revenue Inspector'}</p>
                 <p className="text-slate-700 font-medium">{formData.riCircleOffice || formData.riCircle || 'RI Circle'}</p>
               </div>

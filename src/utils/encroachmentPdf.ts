@@ -51,7 +51,7 @@ function legacyGFormDocument(entry: GEntry, signature?: string) {
       item(15, 'Assessment of the extent occupied:', entry.occupiedAssessment),
       { unbreakable: true, stack: [
         item(16, 'Remarks of the Revenue Inspector:', entry.remarks),
-        ...(signature ? [{ image: signature, fit: [125, 63], alignment: 'right', margin: [0, 4, 0, 2] }] : []),
+        ...(signature ? [{ image: signature, fit: [125, 63], alignment: 'right', margin: [0, 4, 0, 2] }] : [{ text: '____________________', alignment: 'right', margin: [0, 8, 0, 2] }]),
         { text: runs(entry.officer), alignment: 'right' },
         { text: 'Signature in full of the reporting officer\n(REVENUE INSPECTOR)', bold: true, alignment: 'right' },
       ] },
@@ -123,7 +123,7 @@ export function gFormDocument(entry: GEntry, signature?: string) {
       item(17, 'ବେଆଇନ ଦଖଲ ଜମିର ନିର୍ଦ୍ଧାରିତ କରର ପରିମାଣ', entry.occupiedAssessment),
       { unbreakable: true, margin: [0, 2, 0, 0], stack: [
         item(18, 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମନ୍ତବ୍ୟ', localValue(entry.remarks)),
-        ...(signature ? [{ image: signature, fit: [125, 53], alignment: 'right', margin: [0, 4, 0, 2] }] : []),
+        ...(signature ? [{ image: signature, fit: [125, 53], alignment: 'right', margin: [0, 4, 0, 2] }] : [{ text: '____________________', alignment: 'right', margin: [0, 8, 0, 2] }]),
         { text: runs(entry.officer), alignment: 'right' },
         { text: `ରିପୋର୍ଟ ଦାଖଲକାରୀ ଅଧିକାରୀଙ୍କ ସ୍ୱାକ୍ଷର ଓ ତାରିଖ: ${dateLabel(entry.reportDate)}`, bold: true, alignment: 'right' },
       ] },
@@ -135,14 +135,14 @@ export function renderGForm(entry: GEntry, signature?: string) {
   return renderTextPdf(gFormDocument(entry, signature));
 }
 
-export function renderRegisterIv(entries: GEntry[], year: string) {
+export function registerIvDocument(entries: GEntry[], year: string) {
   const { headers, rows } = registerColumns(entries);
   const sections = [
     { title: 'ରିପୋର୍ଟ ଓ ଜମିର ବିବରଣୀ', start: 0, end: 9 },
     { title: 'ଆଦେଶ ଓ ନିର୍ଦ୍ଧାରିତ କର', start: 9, end: 16 },
     { title: 'ଉଚ୍ଛେଦ ଓ ରେଜିଷ୍ଟର ସୂତ୍ର', start: 16, end: headers.length },
   ];
-  return renderTextPdf({
+  return {
     pageSize: 'A4', pageOrientation: 'landscape', pageMargins: [22, 24, 22, 24],
     defaultStyle: { ...defaultStyle, fontSize: 8 },
     footer: (page: number, count: number) => ({ text: `${page} / ${count}`, alignment: 'center', fontSize: 8 }),
@@ -161,5 +161,10 @@ export function renderRegisterIv(entries: GEntry[], year: string) {
       }, layout: tableLayout },
       ];
     }),
-  });
+  };
+}
+
+
+export function renderRegisterIv(entries: GEntry[], year: string) {
+  return renderTextPdf(registerIvDocument(entries, year));
 }

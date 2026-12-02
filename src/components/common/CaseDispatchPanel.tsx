@@ -1,8 +1,8 @@
 import type { LegalHeirEnquiryCase } from '../../types';
-import { GeneratedPdf, pdfBlob } from './GeneratedPdf';
+import { PrintReportButton, ReportSignature } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readLegalDispatchPreview, readDispatchPdf } from '../../services/dispatchRegister';
+import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readLegalDispatchPreview } from '../../services/dispatchRegister';
 import type { CaseDispatchKind, DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 import { readProfileSignature, signatureLanguages } from '../../services/profileSignatures';
 import type { SignatureLanguage } from '../../services/profileSignatures';
@@ -57,7 +57,10 @@ export function CaseDispatchPanel({ kind, caseId, targetId, draft, language, blo
   return uid ? <div key={JSON.stringify([uid, kind, caseId])} className="print:hidden">
     <SignedCaseDispatch {...{ uid, kind, caseId, targetId, draft, language, blocked, beforeIssue, onHtmlPreview, legalReport }} />
   </div>
-    : <p className="print:hidden text-sm">{(language === 'or' ? odia : english).signIn}</p>;
+    : <div className="space-y-2 print:hidden">
+      <p className="text-sm">{(language === 'or' ? odia : english).signIn}</p>
+      <PrintReportButton targetId={targetId} language={language} />
+    </div>;
 }
 
 function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, blocked, beforeIssue, onHtmlPreview, legalReport }: {
@@ -70,7 +73,6 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   const [choice, setChoice] = useState<SignatureLanguage>(draft.language);
   const [image, setImage] = useState<string>();
   const [signed, setSigned] = useState(false);
-  const [pdf, setPdf] = useState<Blob>();
   const [paper, setPaper] = useState('');
   const [issued, setIssued] = useState<DispatchEntry>();
   const [archivedPreview, setArchivedPreview] = useState<CaseReportPreview>();
@@ -100,15 +102,6 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     }).catch(error => { if (active) setNotice(error.message); });
     return () => { active = false; };
   }, [signed, choice, uid, issued]);
-
-  useEffect(() => {
-    if (!issued || onHtmlPreview) return;
-    let active = true;
-    setPdf(undefined);
-    void readDispatchPdf(uid, issued).then(blob => { if (active) setPdf(blob); })
-      .catch(error => { if (active) setNotice(error.message); });
-    return () => { active = false; };
-  }, [uid, issued, onHtmlPreview]);
 
   useEffect(() => {
     if (!onHtmlPreview || !issued) return;
@@ -142,31 +135,18 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     }
   }
 
-  async function printHtml() {
-    await document.fonts.ready;
-    const signature = document.getElementById(targetId)?.querySelector<HTMLImageElement>('[data-ri-signature-slot] img');
-    if (signature) await signature.decode().catch(() => undefined);
-    window.print();
-  }
-
-  async function generate(issue: boolean) {
-    if (running.current || (signed && !image) || (issue && blocked)) return;
+  async function generate() {
+    if (running.current || (signed && !image) || blocked) return;
     running.current = true;
     setBusy(true);
     setNotice('');
     try {
-      if (issue) {
-        const previous = await readCaseDispatch(uid, kind, caseId);
-        if (previous) { setIssued(previous); return; }
-      }
+      const previous = await readCaseDispatch(uid, kind, caseId);
+      if (previous) { setIssued(previous); return; }
       const target = document.getElementById(targetId);
       if (!target) throw new Error('Open the report preview first.');
       const { prepareReportPdf } = await import('../../utils/reportPdf');
       const buildPdf = prepareReportPdf(target, signed ? image : undefined, draft.language);
-      if (!issue) {
-        setPdf(pdfBlob(await buildPdf()));
-        return;
-      }
       const profile = getRIProfile();
       const office = profile.officeName || profile.riCircle;
       if (!office) throw new Error('Set your RI office or circle in Profile Settings.');
@@ -190,25 +170,21 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     {checking ? <p>{labels.checking}</p> : issued ? <>
       <p>{labels.number} <strong>{odiaUi ? toOdiaNumber(issued.number) : issued.number}</strong> · {odiaUi ? toOdiaNumber(issued.date) : issued.date}{issued.cancelledReason && ` · ${labels.cancelled}`}</p>
       {issued.reference && <p>{labels.reference} {issued.reference}</p>}
-      {onHtmlPreview ? <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
           {odiaUi ? 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ' : 'Download archived PDF'}
         </button>
-        {archivedPreview && !previewLoading && !issued.cancelledReason && <button className={button} type="button" onClick={() => void printHtml()}>
-          {odiaUi ? 'ପ୍ରିଣ୍ଟ କରନ୍ତୁ' : 'Print report'}
-        </button>}
+        {archivedPreview && !previewLoading && !issued.cancelledReason &&
+          <PrintReportButton targetId={targetId} language={language} />}
         {!archivedPreview && !previewLoading && <p className="basis-full">
           {odiaUi ? 'ଜାରି ହୋଇଥିବା ପ୍ରତି ପାଇଁ ସଂରକ୍ଷିତ PDF ବ୍ୟବହାର କରନ୍ତୁ।' : 'Use the archived PDF for the issued copy.'}
         </p>}
-      </div> : <>
-      {!pdf && !notice && <p>{odiaUi ? 'PDF ଖୋଲାଯାଉଛି…' : 'Loading archived PDF…'}</p>}
-      {!pdf && notice && <button className={button} type="button" onClick={() => { setNotice(''); setIssued({ ...issued }); }}>Retry PDF preview</button>}
-      </>}
+      </div>
     </> : <>
       <div className="flex flex-wrap items-end gap-3">
         <label>{odiaUi ? 'ସ୍ୱାକ୍ଷର ବିକଳ୍ପ' : 'Signature mode'}
           <select className="ml-2 rounded border p-1" disabled={busy} value={signed ? 'signed' : 'unsigned'}
-            onChange={event => { setNotice(''); setImage(undefined); setPdf(undefined); setSigned(event.target.value === 'signed'); }}>
+            onChange={event => { setNotice(''); setImage(undefined); setSigned(event.target.value === 'signed'); }}>
             <option value="unsigned">{odiaUi ? 'ବିନା ସ୍ୱାକ୍ଷରରେ' : 'Unsigned'}</option>
             <option value="signed">{odiaUi ? 'ସ୍ୱାକ୍ଷର ସହିତ' : 'Signed'}</option>
           </select>
@@ -217,33 +193,30 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
           <select className="ml-2 rounded border p-1" disabled={busy} value={choice} onChange={event => {
             setNotice('');
             setImage(undefined);
-            setPdf(undefined);
             setChoice(event.target.value as SignatureLanguage);
           }}>
             <option value="or">{odiaUi ? 'ଓଡ଼ିଆ' : 'Odia'}</option><option value="en">{odiaUi ? 'ଇଂରାଜୀ' : 'English'}</option>
           </select>
         </label>}
-        {!onHtmlPreview && signed && image && <img src={image} alt={labels.preview} className="max-h-12 max-w-36 object-contain" />}
+        {!onHtmlPreview && <ReportSignature targetId={targetId} signature={signed ? image : undefined} />}
         {!blocked && <label>{labels.paper}
           <input type="text" inputMode="numeric" className="ml-2 w-20 rounded border p-1" value={paper}
             placeholder={odiaUi ? '୦' : '0'} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>}
-        <button type="button" className={button} disabled={busy || (signed && !image)} onClick={() => void (onHtmlPreview ? printHtml() : generate(false))}>
-          {onHtmlPreview ? (odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ କରନ୍ତୁ' : 'Print draft') : busy ? labels.preparing : odiaUi ? 'PDF ପୂର୍ବଦୃଶ୍ୟ' : 'Preview PDF'}
-        </button>
-        <button type="button" className={button} disabled={busy || Boolean(blocked) || (signed && !image)} onClick={() => void generate(true)}>
-          {onHtmlPreview ? (signed
+        <PrintReportButton targetId={targetId} language={language} disabled={busy || (signed && !image)}
+          label={odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ / PDF' : 'Print draft / Save as PDF'} />
+        <button type="button" className={button} disabled={busy || Boolean(blocked) || (signed && !image)} onClick={() => void generate()}>
+          {signed
             ? (odiaUi ? 'ସ୍ୱାକ୍ଷର ସହ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue signed & save PDF')
-            : (odiaUi ? 'ବିନା ସ୍ୱାକ୍ଷରରେ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue unsigned & save PDF')) : odiaUi ? 'ଜାରି କରି PDF ଦେଖନ୍ତୁ' : 'Issue & Preview PDF'}
+            : (odiaUi ? 'ବିନା ସ୍ୱାକ୍ଷରରେ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue unsigned & save PDF')}
         </button>
       </div>
-      {onHtmlPreview && <p>{odiaUi
+      <p>{odiaUi
         ? 'ଜାରି କଲେ ପରବର୍ତ୍ତୀ ପ୍ରେରଣ ସଂଖ୍ୟା ମିଳିବ ଓ PDF ପଞ୍ଜିରେ ସଂରକ୍ଷିତ ହେବ। ଖସଡ଼ା ପ୍ରିଣ୍ଟ ପାଇଁ ପ୍ରେରଣ ସଂଖ୍ୟା ଲାଗେ ନାହିଁ।'
-        : 'Issuing assigns the next dispatch number and saves the PDF in the register. Printing a draft uses no dispatch number.'}</p>}
+        : 'Issuing assigns the next dispatch number and saves the PDF in the register. Printing a draft uses no dispatch number.'}</p>
       {blocked && <p>{blocked}</p>}
     </>}
     {notice && <p role="status">{notice}</p>}
-    {pdf && <div data-final-pdf><GeneratedPdf pdf={pdf} language={language}
-      filename={issued ? `Letter-${issued.date.slice(0, 4)}-${issued.number}.pdf` : 'Report-preview.pdf'} /></div>}
+
   </div>;
 }

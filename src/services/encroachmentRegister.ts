@@ -137,12 +137,17 @@ export function saveGFollowUp(uid: string, entry: GEntry, followUp: FollowUp) {
   return updateDoc(entryRef(uid, entry), { followUp });
 }
 
+export async function readGFormSignature(uid: string, entry: GEntry): Promise<string | undefined> {
+  if (entry.signed === false) return undefined;
+  const image = (await getDoc(doc(entryRef(uid, entry), 'files', 'signature'))).get('image');
+  if (!image) throw new Error('The signature saved when this report was issued is unavailable.');
+  return image;
+}
+
 export async function archiveGForm(uid: string, entry: GEntry) {
-  const ref = entryRef(uid, entry);
-  const image = entry.signed === false ? undefined : (await getDoc(doc(ref, 'files', 'signature'))).get('image');
-  if (entry.signed !== false && !image) throw new Error('The signature saved when this report was issued is unavailable.');
+  const image = await readGFormSignature(uid, entry);
   const { renderGForm } = await import('../utils/encroachmentPdf');
-  return saveArchivedPdf(ref, await renderGForm(entry, image));
+  return saveArchivedPdf(entryRef(uid, entry), await renderGForm(entry, image));
 }
 
 export function readGFormPdf(uid: string, entry: GEntry) {

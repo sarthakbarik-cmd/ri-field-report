@@ -135,10 +135,6 @@
   }
 }
 
-@media screen {
-  .case-report:has([data-final-pdf]) [data-report-source] { display: none; }
-}
-
 @font-face {
   font-family: "RI Odia";
   src: url("@fontsource/noto-sans-oriya/files/noto-sans-oriya-oriya-400-normal.woff2") format("woff2");
@@ -320,5 +316,62 @@
   #legal-heir-issue-report > div:nth-child(2) > div {
     margin-top: 5pt;
     padding-top: 0;
+  }
+}
+
+[data-ri-signature-slot]:has(.report-profile-signature) {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  height: 2.75rem;
+  border-bottom: 0;
+}
+
+[data-ri-signature-slot]:has(.report-profile-signature) > :not(.report-profile-signature) {
+  display: none;
+}
+
+.report-profile-signature {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+@media print {
+  body:has([data-print-target]) #root :not(:has([data-print-target])):not([data-print-target]):not([data-print-target] *) {
+    display: none !important;
+  }
+
+  [data-print-target] {
+    width: 100% !important;
+    max-width: none !important;
+    font-family: "RI Odia", "RI Sans", sans-serif;
+  }
+
+  [data-print-target] :is(header, footer) {
+    display: block !important;
+  }
+
+  [data-print-target] thead {
+    display: table-header-group;
+  }
+
+  [data-print-target] :is(tr, [data-ri-signoff]) {
+    break-inside: avoid;
+  }
+
+  [data-print-target] .overflow-x-auto {
+    overflow: visible !important;
+  }
+}
+
+@media print {
+  @page register-landscape {
+    size: A4 landscape;
+    margin: 10mm 12mm;
+  }
+
+  [data-print-target][data-landscape-report] {
+    page: register-landscape;
   }
 }

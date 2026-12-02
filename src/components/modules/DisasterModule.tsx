@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import React, { useState, useEffect } from 'react';
 import {
   AlertTriangle,
@@ -947,17 +948,9 @@ export const DisasterModule: React.FC<DisasterModuleProps> = ({ onBackToDashboar
       ) : (
         /* Printable Report View */
         <div className="space-y-4">
-          <div className="flex justify-end print:hidden">
-            <button
-              onClick={() => window.print()}
-              className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-bold shadow-md transition flex items-center space-x-2"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Print Relief Sanction Sheet</span>
-            </button>
-          </div>
+          <ReportPreviewAction targetId="disaster-relief-report" />
 
-          <div className="bg-white p-8 sm:p-10 rounded-2xl border border-slate-300 shadow-lg text-slate-900 font-serif space-y-6 max-w-4xl mx-auto text-sm leading-relaxed print:shadow-none print:border-none print:p-0">
+          <div id="disaster-relief-report" className="bg-white p-8 sm:p-10 rounded-2xl border border-slate-300 shadow-lg text-slate-900 font-serif space-y-6 max-w-4xl mx-auto text-sm leading-relaxed print:shadow-none print:border-none print:p-0">
             <div className="text-center space-y-1 border-b-2 border-slate-900 pb-3">
               <h1 className="text-xl font-bold">ଜରୁରୀକାଳୀନ ବିପର୍ଯ୍ୟୟ କ୍ଷୟକ୍ଷତି ଓ ସହାୟତା ରିପୋର୍ଟ</h1>
               <p className="text-xs font-sans font-semibold text-slate-700">
@@ -1013,7 +1006,7 @@ export const DisasterModule: React.FC<DisasterModuleProps> = ({ onBackToDashboar
                 <p>ତାରିଖ: {formData.surveyDate || new Date().toISOString().split('T')[0]}</p>
               </div>
               <div className="text-center space-y-0.5">
-                <div className="border-b border-slate-400 w-48 mx-auto h-8"></div>
+                <div data-ri-signature-slot className="border-b border-slate-400 w-48 mx-auto h-8"></div>
                 <p className="font-bold">{formData.surveyOfficerName || 'Surveying Officer'}</p>
                 <p className="text-slate-700 font-medium">{formData.surveyOfficerDesignation}</p>
               </div>

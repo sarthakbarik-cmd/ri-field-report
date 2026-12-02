@@ -1927,7 +1927,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               
             </div>
 
-            <ReportPreviewAction targetId="column2-camp-annexure2-print" filename={`Annexure-II-${record.khataNo || 'draft'}.pdf`} language={language} />
+            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} appliedSignature={record.riSignatureDataUrl} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">
@@ -2132,15 +2132,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               <div data-ri-signoff className="pt-6 flex justify-end signature-block">
                 <div className="text-center w-64 space-y-1">
                   <div data-ri-signature-slot className="h-14 flex items-end justify-center">
-                    {record.riSignatureDataUrl ? (
-                      <img
-                        src={record.riSignatureDataUrl}
-                        alt="Revenue Inspector Signature"
-                        className="max-h-14 max-w-full object-contain"
-                      />
-                    ) : (
-                      <div className="w-44 border-b border-slate-400" />
-                    )}
+                    <div className="w-44 border-b border-slate-400" />
                   </div>
                   {record.riName && (
                     <p className="text-xs font-sans font-bold text-slate-950">{record.riName}</p>

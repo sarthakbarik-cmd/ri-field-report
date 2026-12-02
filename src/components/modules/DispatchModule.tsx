@@ -1,15 +1,15 @@
-import { GeneratedPdf, pdfBlob } from '../common/GeneratedPdf';
+import { PrintReportButton } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, readDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
-import { dispatchEmblem, odiaLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
+import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
 
 const odiaLetterTypes: Record<LetterDraft['type'], string> = {
   "Birth enquiry": "ଜନ୍ମ ତଦନ୍ତ",
@@ -45,8 +45,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [id, setId] = useState(() => crypto.randomUUID());
   const [entries, setEntries] = useState<DispatchEntry[]>([]);
   const [issued, setIssued] = useState<DispatchEntry>();
-  const [draftPdf, setDraftPdf] = useState<Blob>();
-  const [finalPdf, setFinalPdf] = useState<Blob>();
   const [signed, setSigned] = useState(false);
   const [scanId, setScanId] = useState(() => crypto.randomUUID());
   const [scanFile, setScanFile] = useState<File>();
@@ -54,14 +52,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [scanSubject, setScanSubject] = useState('');
   const [scanRecipient, setScanRecipient] = useState('');
   const [scanNotice, setScanNotice] = useState('');
-  useEffect(() => {
-    setFinalPdf(undefined);
-    if (!user?.uid || !issued?.pdfParts) return;
-    let current = true;
-    void readDispatchPdf(user.uid, issued).then(pdf => { if (current) setFinalPdf(pdf); })
-      .catch(error => { if (current) setNotice(error.message); });
-    return () => { current = false; };
-  }, [user?.uid, issued]);
+
   const [paper, setPaper] = useState('');
   const [filter, setFilter] = useState('');
   const [notice, setNotice] = useState('');
@@ -78,6 +69,16 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const office = profile.officeName || profile.riCircle;
   const layout = odiaLetterLayout(profile);
   const officer = odiaProfileLabels(profile).name || 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ';
+
+  const [archivedSignature, setArchivedSignature] = useState<{ entry: DispatchEntry; image: string }>();
+  useEffect(() => {
+    setArchivedSignature(undefined);
+    if (!uid || !issued?.signedBy || !issued.body || !issued.layout) return;
+    let active = true;
+    void readIssuedSignature(uid, issued).then(image => { if (active && image) setArchivedSignature({ entry: issued, image }); })
+      .catch(error => { if (active) setNotice(error.message); });
+    return () => { active = false; };
+  }, [uid, issued]);
 
   useEffect(() => {
     if (!uid) return;
@@ -137,22 +138,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
-  async function previewPdf() {
-    setBusy(true);
-    try {
-      const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
-      const bytes = await renderDispatchPdf({
-        ...draft, id, number: 0, date: dispatchDate(), office, layout,
-        officer,
-      }, signed ? signature : undefined);
-      setDraftPdf(pdfBlob(bytes));
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Could not generate the preview PDF.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function archivePdf(account: string, row: DispatchEntry) {
     const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
     const image = await readIssuedSignature(account, row);
@@ -184,7 +169,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setYear(row.date.slice(0, 4));
       setNotice(`Letter ${row.number} issued. Saving PDF…`);
       setDraft({ ...blank, language: interfaceLanguage });
-      setDraftPdf(undefined);
       setId(crypto.randomUUID());
       setSource('');
       setPasted('');
@@ -233,7 +217,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     if (!uid || busy) return;
     setBusy(true);
     try {
-      if (row.pdfParts) setFinalPdf(await readDispatchPdf(uid, row));
+      if (row.pdfParts) await downloadDispatchPdf(uid, row);
       else {
         await archivePdf(uid, row);
         setNotice(`PDF saved for letter ${row.number}.`);
@@ -243,6 +227,52 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     } finally {
       setBusy(false);
     }
+  }
+
+  function letterPreview(letter: LetterDraft, targetId: string, stationery: ReturnType<typeof issuedLetterLayout>, name: string, number: string, date: string, image?: string) {
+    const stationeryLanguage = stationery.stationeryLanguage ?? letter.language;
+    return <article id={targetId} className="my-3 space-y-4 rounded border bg-white p-5" lang={letter.language}>
+          <header lang={stationeryLanguage} className="border-b pb-3 text-center text-lg font-semibold">
+            <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
+            {stationery.header}
+            {stationery.footer && <p className="mt-1 text-sm font-normal">{stationery.footer}</p>}
+          </header>
+          <p lang={stationeryLanguage} className="whitespace-pre-wrap text-center">{letterNumberLine(stationeryLanguage, number, date)}</p>
+          {letterParagraphs({ ...letter, enclosure: '' }, stationery.stationeryLanguage === 'or').map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
+          {dispatchBlocks(letter.body).map((block, index) => {
+            if (block.kind === 'table') {
+              const table = dispatchTable(block);
+              return <div className="overflow-x-auto" key={index}>
+                <table className="w-full border-collapse text-sm">
+                  <thead className="bg-slate-100">
+                    {table.groups && <tr>{table.groups.map((group, column) => <th key={column} colSpan={4} className="border p-2 text-center">{group}</th>)}</tr>}
+                    <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className="border p-2">{heading}</th>)}</tr>
+                  </thead>
+                  <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) =>
+                    <td key={column} className={block.witness ? 'h-12 border p-2' : 'border p-2'}>{cell}</td>)}</tr>)}</tbody>
+                </table>
+              </div>;
+            }
+            if (block.kind === 'list') {
+              const List = block.ordered ? 'ol' : 'ul';
+              return <List key={index} className={block.ordered ? 'ml-5 list-decimal' : 'ml-5 list-disc'}>
+                {block.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
+              </List>;
+            }
+            if (block.kind === 'heading') return <h3 className="font-semibold" key={index}>{block.text}</h3>;
+            if (block.kind === 'field') return <p key={index}>{block.text} <span className="inline-block w-40 border-b border-slate-500" /></p>;
+            return <p className="whitespace-pre-wrap break-words" key={index}>{block.text.split(/(\*\*[^*]+\*\*)/u).map((part, partIndex) =>
+              part.startsWith('**') && part.endsWith('**') ? <strong key={partIndex}>{part.slice(2, -2)}</strong> : part)}</p>;
+          })}
+          {letter.enclosure && <p>{letter.language === 'or' ? 'ସଂଲଗ୍ନ' : 'Enclosures'}: {letter.enclosure}</p>}
+          <div lang={stationeryLanguage} className="flex flex-col items-end" data-ri-signoff>
+            <p>{stationeryLanguage === 'or' ? 'ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ' : 'Yours faithfully'}</p>
+            {image ? <img className="max-h-24 max-w-44 object-contain" src={image} alt="RI signature" /> : <div className="my-2 w-32 border-b border-slate-500" />}
+            <p>{name}</p>
+            {stationery.stationeryLanguage && name !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
+          </div>
+          {stationery.footer && <footer lang="or" className="border-t pt-3 text-center">{stationery.footer}</footer>}
+        </article>;
   }
 
   const paperField = (!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
@@ -321,52 +351,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       <label>{t("Letter body", "ପତ୍ରର ମୂଳ ପାଠ୍ୟ")}<textarea className={fieldClass} rows={7} value={draft.body} required onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
       <details>
         <summary>{t("Preview official letter", "ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ")}</summary>
-        {!draftPdf && <article className="my-3 space-y-4 rounded border bg-white p-5" lang={draft.language}>
-          <header lang="or" className="border-b pb-3 text-center text-lg font-semibold">
-            <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
-            {layout.header}
-            {layout.footer && <p className="mt-1 text-sm font-normal">{layout.footer}</p>}
-          </header>
-          <p lang="or" className="whitespace-pre-wrap text-center">{letterNumberLine('or', '—', dispatchDate())}</p>
-          {letterParagraphs({ ...draft, enclosure: '' }, true).map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
-          {dispatchBlocks(draft.body).map((block, index) => {
-            if (block.kind === 'table') {
-              const table = dispatchTable(block);
-              return <div className="overflow-x-auto" key={index}>
-                <table className="w-full border-collapse text-sm">
-                  <thead className="bg-slate-100">
-                    {table.groups && <tr>{table.groups.map((group, column) => <th key={column} colSpan={4} className="border p-2 text-center">{group}</th>)}</tr>}
-                    <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className="border p-2">{heading}</th>)}</tr>
-                  </thead>
-                  <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) =>
-                    <td key={column} className={block.witness ? 'h-12 border p-2' : 'border p-2'}>{cell}</td>)}</tr>)}</tbody>
-                </table>
-              </div>;
-            }
-            if (block.kind === 'list') {
-              const List = block.ordered ? 'ol' : 'ul';
-              return <List key={index} className={block.ordered ? 'ml-5 list-decimal' : 'ml-5 list-disc'}>
-                {block.items.map((item, itemIndex) => <li key={itemIndex}>{item}</li>)}
-              </List>;
-            }
-            if (block.kind === 'heading') return <h3 className="font-semibold" key={index}>{block.text}</h3>;
-            if (block.kind === 'field') return <p key={index}>{block.text} <span className="inline-block w-40 border-b border-slate-500" /></p>;
-            return <p className="whitespace-pre-wrap break-words" key={index}>{block.text.split(/(\*\*[^*]+\*\*)/u).map((part, partIndex) =>
-              part.startsWith('**') && part.endsWith('**') ? <strong key={partIndex}>{part.slice(2, -2)}</strong> : part)}</p>;
-          })}
-          {draft.enclosure && <p>{draft.language === 'or' ? 'ସଂଲଗ୍ନ' : 'Enclosures'}: {draft.enclosure}</p>}
-          <div lang="or" className="flex flex-col items-end">
-            <p>ଆପଣଙ୍କର ବିଶ୍ୱସ୍ତ</p>
-            {signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Saved signature for this language" />}
-            <p>{officer}</p>
-            {officer !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
-          </div>
-          {layout.footer && <footer lang="or" className="border-t pt-3 text-center">{layout.footer}</footer>}
-        </article>}
-        {draftPdf && <GeneratedPdf pdf={draftPdf} filename="Dispatch-preview.pdf" language={interfaceLanguage} />}
-        <button type="button" className={buttonClass} disabled={busy || !draft.body.trim()} onClick={() => void previewPdf()}>
-          {t('Preview PDF', 'PDF ଦେଖନ୍ତୁ')}
-        </button>
+        {letterPreview(draft, 'dispatch-draft-letter', layout, officer, '—', dispatchDate(), signed && !signatureLoading ? signature : undefined)}
+        <PrintReportButton targetId="dispatch-draft-letter" language={interfaceLanguage}
+          disabled={busy || !draft.body.trim() || (signed && (!signature || signatureLoading))} />
       </details>
       {uid ? <>
         {paperField}
@@ -390,10 +377,10 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         </details>
         <div className="flex flex-wrap items-center gap-2">
           <label>{t("Signature mode", "ସ୍ୱାକ୍ଷର ବିକଳ୍ପ")}<select className={fieldClass} disabled={busy} value={signed ? 'signed' : 'unsigned'}
-            onChange={event => { setSigned(event.target.value === 'signed'); setDraftPdf(undefined); }}>
+            onChange={event => { setSigned(event.target.value === 'signed'); }}>
             <option value="unsigned">{t("Unsigned", "ବିନା ସ୍ୱାକ୍ଷରରେ")}</option><option value="signed">{t("Signed", "ସ୍ୱାକ୍ଷର ସହିତ")}</option>
           </select></label>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>{t("Issue & Preview PDF", "ଜାରି କରି PDF ଦେଖନ୍ତୁ")}</button>
+          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>{t("Issue & Save PDF", "ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ")}</button>
         </div>
       </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
       <p role="status" className="text-sm text-slate-700">{notice}</p>
@@ -403,9 +390,14 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <button type="button" className={buttonClass} disabled={busy} onClick={() => void openPdf(issued)}>
-        {issued.pdfParts ? t('Open archived PDF', 'ସଂରକ୍ଷିତ PDF ଖୋଲନ୍ତୁ') : issued.pdfParts === 0 ? t('Retry PDF archive', 'PDF ପୁଣି ସଂରକ୍ଷଣ କରନ୍ତୁ') : t('Generate PDF from register', 'ପଞ୍ଜିରୁ PDF ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}
+        {issued.pdfParts ? t('Download archived PDF', 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ') : issued.pdfParts === 0 ? t('Retry PDF archive', 'PDF ପୁଣି ସଂରକ୍ଷଣ କରନ୍ତୁ') : t('Generate PDF from register', 'ପଞ୍ଜିରୁ PDF ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}
       </button>}
-      {finalPdf && <GeneratedPdf pdf={finalPdf} filename={`Letter-${issued.date.slice(0, 4)}-${issued.number}.pdf`} language={interfaceLanguage} />}
+      {issued.body && issued.layout && <details>
+        <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
+        {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
+        {!issued.cancelledReason && <PrintReportButton targetId="dispatch-issued-letter" language={interfaceLanguage}
+          disabled={Boolean(issued.signedBy && archivedSignature?.entry !== issued)} />}
+      </details>}
       {!issued.cancelledReason && uid && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
         if (!cancelReason.trim() || busy) return;

@@ -84,7 +84,7 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActi
 
       </div>
 
-      {showActions && <ReportPreviewAction targetId="khana2-official-report" filename="Khana2-Report.pdf" />}
+      {showActions && <ReportPreviewAction targetId="khana2-official-report" />}
 
       {/* PRINTABLE DOCUMENT BODY (CLEAN OFFICIAL REVENUE DOSSIER - NO BOX BORDERS) */}
       <div
