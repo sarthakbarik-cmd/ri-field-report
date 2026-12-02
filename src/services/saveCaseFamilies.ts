@@ -6,7 +6,7 @@ type CaseKind = Exclude<Family['sourceModule'], 'MANUAL'>;
 type Source = { kind: CaseKind; data: CaseData | Column2CampRecord | FarmerVerificationCase | LegalHeirEnquiryCase };
 
 type Heir = Omit<Partial<SavedRtGenealogy['heirs'][number]>, 'parentHeirId'> & {
-  parentHeirId?: string | null; mobileNumber?: string; parentHeirName?: string;
+  parentHeirId?: string | null; mobileNumber?: string; parentHeirName?: string; livingStatus?: string;
 };
 
 export function collectSavedFamilies(source: Source): Family[] {
@@ -22,8 +22,10 @@ export function collectSavedFamilies(source: Source): Family[] {
       relationship: heir.relationship ?? '',
       fatherOrHusbandName: heir.fatherOrHusbandName || heir.parentHeirName,
       parentHeirId: heir.parentHeirId || undefined,
-      isDeceased: Boolean(heir.isDeceased),
+      isDeceased: Boolean(heir.isDeceased || heir.livingStatus === 'Deceased'),
       isApplicant: heir.isApplicant,
+      isPrimaryContact: heir.isPrimaryContact,
+      maritalStatus: heir.maritalStatus,
       age: heir.age,
       phone: heir.phone || heir.mobileNumber,
       address: heir.address,
@@ -52,7 +54,7 @@ export function collectSavedFamilies(source: Source): Family[] {
     case 'LEGAL_HEIR_ENQUIRY': {
       const entry = data as LegalHeirEnquiryCase;
       return family(entry.deceasedName || entry.recordedTenantName, entry.deceasedFatherHusband,
-        entry.genealogyTree?.some(heir => heir.name?.trim()) ? entry.genealogyTree : entry.legalHeirs);
+        entry.legalHeirs?.some(heir => heir.name?.trim()) ? entry.legalHeirs : entry.genealogyTree);
     }
     case 'COLUMN_2_CAMP': {
       const entry = data as Column2CampRecord;

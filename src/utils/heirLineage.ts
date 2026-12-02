@@ -57,3 +57,39 @@ export function linkNamedBranches<T extends NamedMember>(members: T[], rootName:
   }
   return linked;
 }
+
+const storedRelationshipAliases = new Map([
+  ['ପୁଅ', 'Son'], ['ଝିଅ', 'Daughter'], ['ସ୍ତ୍ରୀ', 'Wife'], ['ବିଧବା ପତ୍ନୀ', 'Widow'],
+  ['ସ୍ୱାମୀ', 'Husband'], ['ବୋହୂ', 'Daughter-in-law'], ['ଜ୍ୱାଇଁ', 'Son-in-law'],
+  ['ନାତି', 'Grandson'], ['ନାତୁଣୀ', 'Granddaughter'], ['ନାତି ବୋହୂ', 'Granddaughter-in-law'],
+  ['ପଣନାତି', 'Great-Grandson'], ['ପଣନାତୁଣୀ', 'Great-Granddaughter'], ['ପଣନାତି ବୋହୂ', 'Great-Granddaughter-in-law'],
+  ['ମା', 'Mother'], ['ମାଆ', 'Mother'], ['ବାପା', 'Father'], ['ଭାଇ', 'Brother'], ['ଭଉଣୀ', 'Sister'], ['ଅନ୍ୟାନ୍ୟ', 'Other'],
+]);
+
+export function canonicalHeirRelationship(value = '') {
+  return storedRelationshipAliases.get(value.trim()) ?? value.trim();
+}
+
+export function orderHeirCards<T extends LineageMember>(members: readonly T[]) {
+  const ids = new Set(members.map(member => member.id));
+  const children = new Map<string, T[]>();
+  for (const member of members) {
+    if (!member.parentHeirId) continue;
+    const siblings = children.get(member.parentHeirId) ?? [];
+    siblings.push(member);
+    children.set(member.parentHeirId, siblings);
+  }
+  const ordered: { member: T; level: number }[] = [];
+  const seen = new Set<string>();
+  function visit(member: T, level: number) {
+    if (seen.has(member.id)) return;
+    seen.add(member.id);
+    ordered.push({ member, level });
+    for (const child of children.get(member.id) ?? []) visit(child, level + 1);
+  }
+  for (const member of members) {
+    if (!member.parentHeirId || !ids.has(member.parentHeirId)) visit(member, 1);
+  }
+  for (const member of members) visit(member, 1);
+  return ordered;
+}

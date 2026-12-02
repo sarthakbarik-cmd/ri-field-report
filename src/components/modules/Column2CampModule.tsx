@@ -1,8 +1,8 @@
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, buildCampTenantBranches, readBhulekhTenants } from '../../utils/bhulekhCorrection';
-import { linkNamedBranches } from '../../utils/heirLineage';
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, heirMobileDigits, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
+import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
@@ -514,7 +514,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 relationship: h.relationship,
                 parentHeirId: h.parentHeirId || null,
                 isDeceased: Boolean(h.isDeceased),
-                isApplicant: cIdx === 0 && idx === 0 && !h.isDeceased,
+                isApplicant: h.isApplicant ?? (cIdx === 0 && idx === 0 && !h.isDeceased),
+                isPrimaryContact: h.isPrimaryContact,
+                maritalStatus: h.maritalStatus,
                 mobileNumber: h.phone || (cIdx === 0 && idx === 0 ? kCase.applicantPhone || '' : ''),
                 aadhaarNumber: h.aadhaarNo || '',
                 address: h.address || '',
@@ -602,7 +604,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     newCase.applicantName = applicantHeir?.name || '';
     newCase.applicantFather = applicantHeir?.fatherOrHusbandName || '';
     newCase.applicantRelation = applicantHeir?.relationship || 'Son';
-    newCase.applicantPhone = applicantHeir?.mobileNumber || '';
+    newCase.applicantPhone = livingHeirs.find(heir => heir.isPrimaryContact)?.mobileNumber || applicantHeir?.mobileNumber || '';
     newCase.applicantAddress = applicantHeir?.address || record.mouza;
     newCase.offlineCorrections = rtGroups.map((g, idx) => ({
       sourceCampFamily: { caseId: record.id, tenantId: g.id },
@@ -618,6 +620,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         parentHeirId: h.parentHeirId || undefined,
         isDeceased: h.isDeceased,
         isClaimantLegalHeir: !h.isDeceased,
+        isApplicant: h.isApplicant,
+        isPrimaryContact: h.isPrimaryContact,
+        maritalStatus: h.maritalStatus,
         phone: h.mobileNumber,
         aadhaarNo: h.aadhaarNumber,
         address: h.address || record.mouza || '',
@@ -771,9 +776,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           if (g.id === rtGroupId && h.id === heirId) {
             return { ...h, ...updates };
           }
-          if (updates.isApplicant === true) {
-            return { ...h, isApplicant: false };
-          }
+          if (updates.isApplicant === true) return { ...h, isApplicant: false };
+          if (updates.isPrimaryContact === true) return { ...h, isPrimaryContact: false };
           return h;
         });
         return { ...g, heirs: g.id === rtGroupId && (confirmBranch || updates.relationship !== undefined || updates.isDeceased !== undefined)
@@ -915,177 +919,27 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     heir: Column2CampHeir,
     level: number
   ): React.ReactNode => {
-    const childHeirs = allRtHeirs.filter((h) => h.parentHeirId === heir.id);
-    const mobileDigits = heirMobileDigits(heir.mobileNumber || '');
-    const aadhaarDigits = (heir.aadhaarNumber || '').replace(/\D/g, '');
-
-    return (
-      <div
-        key={heir.id}
-        className={`rounded-xl p-4 space-y-3 transition border ${
-          heir.isDeceased
-            ? 'bg-slate-100/80 border-slate-300 border-dashed'
-            : level > 1
-            ? 'bg-blue-50/40 border-blue-200'
-            : 'bg-white border-slate-200'
-        } ${level > 1 ? 'ml-3 sm:ml-6' : ''}`}
-      >
-        {/* Top Row: Gen label, Status Toggle, Applicant Toggle, Delete */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2.5">
-          <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono font-bold text-slate-500 tabular-nums">
-              L{level} #{heir.slNo}
-            </span>
-            <span className="text-slate-300">·</span>
-            <span className="font-bold text-slate-900">
-              {heir.isDeceased ? '† ' : ''}
-              {heir.name.trim() || 'Unnamed Member'}
-            </span>
-            <span className="text-slate-400">·</span>
-            <span className="text-slate-600 font-medium">
-              {heir.isDeceased ? 'Pre-deceased Link (ମୃତ)' : 'Living Legal Heir (ଜୀବିତ)'}
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {!heir.isDeceased && (
-              <button
-                type="button"
-                onClick={() => handleUpdateHeir(rtGroupId, heir.id, { isApplicant: !heir.isApplicant })}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
-                  heir.isApplicant
-                    ? 'bg-amber-100 text-amber-900 border-amber-400'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                }`}
-              >
-                {heir.isApplicant ? '★ Primary Applicant' : 'Mark Applicant'}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => handleUpdateHeir(rtGroupId, heir.id, { isDeceased: !heir.isDeceased })}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold border transition whitespace-nowrap ${
-                heir.isDeceased
-                  ? 'bg-rose-50 text-rose-800 border-rose-300'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-300'
-              }`}
-            >
-              {heir.isDeceased ? '† Deceased (ମୃତ)' : '✓ Living (ଜୀବିତ)'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleRemoveHeir(rtGroupId, heir.id)}
-              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"
-              title="Remove member and sub-branches"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Input Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
-          <div className="lg:col-span-2">
-            <label className="block font-medium text-slate-700 mb-1">
-              Full Name (ନାମ) *
-            </label>
-            <HeirInput
-              field="name"
-              value={heir.name}
-              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { name: value })}
-              onBlur={() => handleUpdateHeir(rtGroupId, heir.id, {}, true)}
-              placeholder="e.g. କାହ୍ନୁ କାରୁଆ / Kanhu Karua"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">
-              Relationship (ସମ୍ପର୍କ) *
-            </label>
-            <HeirRelationshipSelect
-              value={heir.relationship}
-              options={RELATIONSHIP_OPTIONS}
-              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { relationship: value })}
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="block font-medium text-slate-700 mb-1">
-              Father / Husband (ପିତା/ସ୍ୱାମୀ)
-            </label>
-            <HeirInput
-              field="relative"
-              value={heir.fatherOrHusbandName}
-              onValueChange={(value) => handleUpdateHeir(rtGroupId, heir.id, { fatherOrHusbandName: value })}
-              onBlur={() => handleUpdateHeir(rtGroupId, heir.id, {}, true)}
-              placeholder="Father or Husband name"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="flex items-center justify-between font-medium text-slate-700 mb-1">
-              <span>Mobile No. (ମୋବାଇଲ)</span>
-              {mobileDigits.length === 10 && (
-                <span className="text-[11px] text-emerald-700 font-semibold">✓ 10d</span>
-              )}
-            </label>
-            <HeirInput
-              field="mobile"
-              value={heir.mobileNumber || ''}
-              onValueChange={(value) =>
-                handleUpdateHeir(rtGroupId, heir.id, {
-                  mobileNumber: value,
-                })
-              }
-              placeholder="10-digit mobile"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-
-          <div>
-            <label className="flex items-center justify-between font-medium text-slate-700 mb-1">
-              <span>Aadhaar No. (ଆଧାର)</span>
-              {aadhaarDigits.length === 12 && (
-                <span className="text-[11px] text-emerald-700 font-semibold">✓ 12d</span>
-              )}
-            </label>
-            <input
-              type="tel"
-              maxLength={14}
-              value={formatAadhaarDisplay(heir.aadhaarNumber)}
-              onChange={(e) =>
-                handleUpdateHeir(rtGroupId, heir.id, {
-                  aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12),
-                })
-              }
-              placeholder="XXXX XXXX XXXX"
-              className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono tabular-nums text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
-        </div>
-
-        <HeirBranchReview member={heir} members={allRtHeirs}
-          rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''}
-          onChange={id => handleUpdateHeir(rtGroupId, heir.id, { parentHeirId: id })} />
-        {heir.isDeceased && <HeirBranchActions name={heir.name} actions={{
-          spouse: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'),
-          son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),
-          daughter: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
-        }} />}
-
-        {/* Nested Child Nodes */}
-        {childHeirs.length > 0 && (
-          <div className="space-y-3 pt-2">
-            {childHeirs.map((child) => renderHeirEditorNode(rtGroupId, allRtHeirs, child, level + 1))}
-          </div>
-        )}
-      </div>
-    );
+    const update = (patch: Partial<Column2CampHeir>, confirmBranch = false) => handleUpdateHeir(rtGroupId, heir.id, patch, confirmBranch);
+    return <div key={heir.id}><HeirMemberCard member={{ ...heir, phone: heir.mobileNumber }} members={allRtHeirs} index={heir.slNo}
+      rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''} options={RELATIONSHIP_OPTIONS}
+      onName={name => update({ name })} onRelative={fatherOrHusbandName => update({ fatherOrHusbandName })}
+      onRelationship={relationship => update({ relationship })}
+      onDetails={({ phone, ...details }) => update(phone === undefined ? details : { ...details, mobileNumber: phone })}
+      onStatus={isDeceased => update(isDeceased ? { isDeceased, isApplicant: false, isPrimaryContact: false } : { isDeceased })}
+      onApplicant={() => update({ isApplicant: !heir.isApplicant })}
+      onContact={() => update({ isPrimaryContact: !heir.isPrimaryContact })}
+      onBlur={() => update({}, true)} onParent={parentHeirId => update({ parentHeirId })}
+      onRemove={() => handleRemoveHeir(rtGroupId, heir.id)}
+      branch={{
+        spouse: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'),
+        son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),
+        daughter: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
+      }}
+      extra={<label>Aadhaar No. (ଆଧାର)
+        <input type="tel" maxLength={14} value={formatAadhaarDisplay(heir.aadhaarNumber)}
+          onChange={event => update({ aadhaarNumber: heirMobileDigits(event.target.value).slice(0, 12) })}
+          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+      </label>} /></div>;
   };
 
   // ==================== LIST / REGISTER VIEW ====================
@@ -1793,10 +1647,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               {/* Per-Deceased RT Branch Cards */}
               <div className="space-y-6">
                 {rtGroups.map((rtGroup, rtIdx) => {
-                  const groupDirectHeirs = rtGroup.heirs.filter(
-                    (h) => !h.parentHeirId || !rtGroup.heirs.some((p) => p.id === h.parentHeirId)
-                  );
-                  const groupTreeNodes = toTreeNodes(rtGroup.heirs);
+
                   const groupMatch = foundVaultMatches[rtGroup.id];
 
                   return (
@@ -1816,23 +1667,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setVaultTargetRtId(rtGroup.id)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-                          >
-                            <Database className="w-3.5 h-3.5 text-indigo-600" />
-                            <span>Load from Vault</span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSaveToVault(rtGroup)}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1"
-                          >
-                            <Save className="w-3.5 h-3.5 text-emerald-600" />
-                            <span>Save Tree to Vault</span>
-                          </button>
+                          <HeirVaultActions onBrowse={() => setVaultTargetRtId(rtGroup.id)}
+                            onSave={() => void handleSaveToVault(rtGroup)}
+                            disabled={!rtGroup.deceasedRtName.trim() || !rtGroup.heirs.some(heir => heir.name.trim())} />
 
                           {!record.bhulekhTenants && rtGroups.length > 1 && (
                             <button
@@ -1903,64 +1740,13 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         </div>
                       )}
 
-                      {/* Live SVG Genealogy Chart Preview for this RT */}
-                      <div className="rounded-xl border border-slate-200 bg-white p-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2 mb-3">
-                          <span className="text-xs font-bold text-slate-800">
-                            Readable Genealogy Tree ({rtGroup.deceasedRtName || `Deceased RT #${rtIdx + 1}`})
-                          </span>
-                          <DirectHeirActions onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)} />
-                        </div>
-
-                        {groupTreeNodes.length > 0 ? (
-                          <RevenueLineGenealogyTree
-                            rootName={rtGroup.deceasedRtName || `ମୃତ ଖାତା ରୟତ ${rtIdx + 1}`}
-                            rootSubtitle={
-                              rtGroup.deceasedRtFatherName
-                                ? `${rtGroup.deceasedRtFatherName}`
-                                : '(ମୃତ ରୟତ / Deceased RT)'
-                            }
-                            nodes={groupTreeNodes}
-                            maxNodeWidth={170}
-                            showGenerationLabels={true}
-                          />
-                        ) : (
-                          <div className="py-6 text-center text-xs text-slate-400">
-                            Add living heirs or deceased branches for {rtGroup.deceasedRtName || `Deceased RT #${rtIdx + 1}`} below to render the readable family tree.
-                          </div>
-                        )}
-                      </div>
+                      <HeirTreePreview rootName={rtGroup.deceasedRtName} members={rtGroup.heirs} />
 
                       {/* Interactive Heir Nodes for this RT */}
                       <div className="space-y-3">
-                        {groupDirectHeirs.length === 0 ? (
-                          <div className="p-5 border border-dashed border-slate-300 bg-white rounded-xl text-center space-y-2">
-                            <p className="text-xs text-slate-500">
-                              No heirs added yet for{' '}
-                              <strong className="text-slate-700">
-                                {rtGroup.deceasedRtName || `Deceased RT #${rtIdx + 1}`}
-                              </strong>
-                              .
-                            </p>
-                            <button
-                              type="button"
-                              onClick={() => handleAddDirectHeir(rtGroup.id, false)}
-                              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold inline-flex items-center gap-1.5"
-                            >
-                              <Plus className="w-4 h-4" />
-                              <span>Add First Heir</span>
-                            </button>
-                          </div>
-                        ) : (
-                          groupDirectHeirs.map((heir) =>
-                            renderHeirEditorNode(
-                              rtGroup.id,
-                              rtGroup.heirs,
-                              heir,
-                              getGenerationLevel(heir, rtGroup.heirs)
-                            )
-                          )
-                        )}
+                        <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)} />
+                        {orderHeirCards<Column2CampHeir>(rtGroup.heirs).map(({ member, level }) =>
+                          renderHeirEditorNode(rtGroup.id, rtGroup.heirs, member, level))}
                       </div>
                     </div>
                   );

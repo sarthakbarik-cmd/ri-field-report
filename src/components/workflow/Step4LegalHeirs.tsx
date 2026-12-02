@@ -1,5 +1,5 @@
-import { linkNamedBranches } from '../../utils/heirLineage';
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
+import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
@@ -22,7 +22,6 @@ import {
   X,
 } from 'lucide-react';
 import { CaseData, LegalHeir, OfflineCorrection, SavedRtGenealogy } from '../../types';
-import { FamilyTreeChart } from './FamilyTreeChart';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
@@ -328,8 +327,16 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     setCorrections((prev) =>
       prev.map((corr) => {
         if (corr.recordedTenantId === activeRT.id) {
+          const branch = new Set([heirId]);
+          let previousSize = 0;
+          while (previousSize !== branch.size) {
+            previousSize = branch.size;
+            for (const heir of corr.legalHeirs) {
+              if (heir.parentHeirId && branch.has(heir.parentHeirId)) branch.add(heir.id);
+            }
+          }
           const filtered = corr.legalHeirs
-            .filter((h) => h.id !== heirId && h.parentHeirId !== heirId) // Also remove or detach children
+            .filter(heir => !branch.has(heir.id))
             .map((h, idx) => ({ ...h, slNo: idx + 1 }));
           return {
             ...corr,
@@ -353,6 +360,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
 
               if (field === 'isDeceased') {
                 updated.isClaimantLegalHeir = !value;
+                if (value) { updated.isApplicant = false; updated.isPrimaryContact = false; }
               }
 
               if (field === 'firstName' || field === 'lastName') {
@@ -366,10 +374,13 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                   updated.firstName = parts.slice(0, -1).join(' ');
                 } else {
                   updated.firstName = value;
+                  updated.lastName = '';
                 }
               }
               return updated;
             }
+            if (value === true && field === 'isApplicant') return { ...h, isApplicant: false };
+            if (value === true && field === 'isPrimaryContact') return { ...h, isPrimaryContact: false };
             return h;
           });
           return {
@@ -473,25 +484,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-              <button
-                type="button"
-                onClick={() => setIsVaultModalOpen(true)}
-                className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-              >
-                <Database className="w-3.5 h-3.5 text-indigo-600" />
-                <span>Browse RT Vault</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleSaveToVault}
-                className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95"
-              >
-                <Save className="w-3.5 h-3.5 text-amber-300" />
-                <span>Save to Vault</span>
-              </button>
-            </div>
+            <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} onSave={handleSaveToVault} disabled={!activeCorrection.legalHeirs.some(heir => heir.name.trim())} />
           </div>
 
           {/* Success notice */}
@@ -580,13 +573,6 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
               </div>
             </div>
           </div>
-
-          {/* Live Visual Family Tree Chart */}
-          <FamilyTreeChart
-            recordedTenant={activeRT}
-            legalHeirs={activeCorrection.legalHeirs.filter((h) => h.name.trim().length > 0)}
-            title={`Live Family Tree Preview for ${activeRT.name}`}
-          />
 
           {/* Application Contact & Applicant Mobile Details Card */}
           <div className="bg-gradient-to-r from-blue-900 to-indigo-950 text-white rounded-xl p-5 border border-blue-800 shadow-md space-y-4">
@@ -701,199 +687,33 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
 
           {/* Action Bar for Adding Members */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-4">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <Users className="w-5 h-5 text-blue-600" />
-                  Family Tree Members & Legal Heirs
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Add living legal heirs or pre-deceased intermediate sons/daughters to construct the full genealogy.
-                </p>
-              </div>
-
-              <DirectHeirActions onAdd={handleAddDirectMember} />
-            </div>
+            <HeirTreePreview rootName={activeRT.name} members={activeCorrection.legalHeirs} />
+            <HeirEntryHeader onAdd={handleAddDirectMember} />
 
             {/* Members Cards List */}
             <div className="space-y-4">
-              {activeCorrection.legalHeirs.map((heir) => {
-                const isDeceased = heir.isDeceased;
-                const isSubHeir = !!heir.parentHeirId;
-
-                return (
-                  <div
-                    key={heir.id}
-                    className={`rounded-xl p-4 space-y-3 transition border ${
-                      isDeceased
-                        ? 'bg-slate-100/80 border-slate-400 border-dashed'
-                        : isSubHeir
-                        ? 'bg-blue-50/50 border-blue-200'
-                        : 'bg-slate-50 border-slate-200 hover:border-slate-300'
-                    }`}
-                  >
-                    {/* Top Row: Index, Status Toggle, and Delete */}
-                    <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-                      <div className="flex items-center space-x-2">
-                        <span
-                          className={`w-5 h-5 rounded-full text-white text-[11px] flex items-center justify-center font-bold ${
-                            isDeceased ? 'bg-slate-700' : 'bg-blue-600'
-                          }`}
-                        >
-                          {heir.slNo}
-                        </span>
-
-                        <span className="font-bold text-slate-900 text-xs">
-                          {isDeceased ? 'Intermediate Link: ' : 'Member: '}
-                          <strong>{heir.name || 'Unnamed'}</strong>
-                        </span>
-
-                        {isDeceased ? (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-200 text-slate-800 border border-slate-400">
-                            † Pre-deceased (Genealogy Tree Node Only • Excluded from Heirs List)
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                            ✓ Living Legal Heir (ଖାନା-୨ ୱାରିଶ୍)
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center space-x-2">
-                        {!isDeceased && (
-                          <button
-                            type="button"
-                            onClick={() => handleSetHeirAsApplicant(heir)}
-                            className="text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-1 rounded border border-blue-200 transition flex items-center gap-1"
-                            title="Set this person as primary contact for application"
-                          >
-                            <Phone className="w-3 h-3 text-blue-600" />
-                            <span>Set as Primary Contact</span>
-                          </button>
-                        )}
-
-                        {/* Pre-deceased status toggle */}
-                        <label className="flex items-center space-x-1.5 text-xs text-slate-600 cursor-pointer bg-white px-2.5 py-1 rounded border border-slate-200 shadow-2xs">
-                          <input
-                            type="checkbox"
-                            checked={!!heir.isDeceased}
-                            onChange={(e) => handleHeirChange(heir.id, 'isDeceased', e.target.checked)}
-                            className="rounded text-blue-600 focus:ring-blue-500"
-                          />
-                          <span className="font-semibold text-[11px]">
-                            {heir.isDeceased ? 'Pre-deceased (ମୃତ)' : 'Mark as Deceased'}
-                          </span>
-                        </label>
-
-                        {/* Delete Button */}
-                        <button
-                          onClick={() => handleRemoveLegalHeir(heir.id)}
-                          className="text-slate-400 hover:text-red-600 p-1 rounded hover:bg-red-50 transition"
-                          title="Remove Member"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Form Fields */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 text-xs">
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1">
-                          First Name (ପ୍ରଥମ ନାମ) *
-                        </label>
-                        <HeirInput
-                          field="firstName"
-                          placeholder="e.g. ନରେଶ / ସୁରେଶ"
-                          value={heir.firstName ?? (heir.name ? heir.name.split(' ')[0] : '')}
-                          onValueChange={(value) => handleHeirChange(heir.id, 'firstName', value)}
-                          onBlur={confirmNamedBranches}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1">
-                          Last Name / Surname *
-                        </label>
-                        <HeirInput
-                          field="lastName"
-                          placeholder="e.g. ମହାନ୍ତି"
-                          value={heir.lastName ?? activeSurname}
-                          onValueChange={(value) => handleHeirChange(heir.id, 'lastName', value)}
-                          onBlur={confirmNamedBranches}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-semibold focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1">
-                          Father / Husband Name *
-                        </label>
-                        <HeirInput
-                          field="relative"
-                          placeholder="Father or Husband name"
-                          value={heir.fatherOrHusbandName}
-                          onBlur={confirmNamedBranches}
-                          onValueChange={(value) =>
-                            handleHeirChange(heir.id, 'fatherOrHusbandName', value)
-                          }
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1">
-                          Relationship to RT *
-                        </label>
-                        <HeirRelationshipSelect
-                          value={heir.relationship}
-                          options={KHANA_HEIR_RELATIONSHIPS}
-                          onValueChange={(value) => handleHeirChange(heir.id, 'relationship', value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 font-semibold"
-                        />
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1 flex items-center justify-between">
-                          <span>Mobile No. (ମୋବାଇଲ)</span>
-                        </label>
-                        <div className="relative">
-                          <HeirInput
-                            field="mobile"
-                            placeholder="Mobile number"
-                            value={heir.phone || ''}
-                            onValueChange={(value) => handleHeirChange(heir.id, 'phone', value)}
-                            className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm font-mono focus:ring-2 focus:ring-blue-500 placeholder-slate-300"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block font-medium text-slate-700 mb-1">
-                          Address / Residence
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Residential address"
-                          value={heir.address}
-                          onChange={(e) => handleHeirChange(heir.id, 'address', e.target.value)}
-                          className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-blue-500"
-                        />
-                      </div>
-                    </div>
-
-                    {isDeceased && <HeirBranchActions name={heir.name} actions={{
-                      spouse: () => handleAddSubHeirUnderBranch(heir, 'Daughter-in-law'),
-                      son: () => handleAddSubHeirUnderBranch(heir, 'Grandson'),
-                      daughter: () => handleAddSubHeirUnderBranch(heir, 'Granddaughter'),
-                    }} />}
-                    <HeirBranchReview member={heir} members={activeCorrection.legalHeirs}
-                      rootName={activeRT.name}
-                      onChange={id => handleHeirChange(heir.id, 'parentHeirId', id)} />
-                  </div>
-                );
-              })}
+              {orderHeirCards<LegalHeir>(activeCorrection.legalHeirs).map(({ member: heir }, index) => (
+                <div key={heir.id}><HeirMemberCard member={heir} members={activeCorrection.legalHeirs} index={index + 1}
+                  rootName={activeRT.name} options={KHANA_HEIR_RELATIONSHIPS}
+                  onName={value => handleHeirChange(heir.id, 'name', value)}
+                  onRelative={value => handleHeirChange(heir.id, 'fatherOrHusbandName', value)}
+                  onRelationship={value => handleHeirChange(heir.id, 'relationship', value)}
+                  onDetails={details => Object.entries(details).forEach(([field, value]) => handleHeirChange(heir.id, field as keyof LegalHeir, value))}
+                  onStatus={value => handleHeirChange(heir.id, 'isDeceased', value)}
+                  onApplicant={() => handleHeirChange(heir.id, 'isApplicant', !heir.isApplicant)}
+                  onContact={() => {
+                    handleHeirChange(heir.id, 'isPrimaryContact', true);
+                    handleSetHeirAsApplicant(heir);
+                  }}
+                  onBlur={confirmNamedBranches}
+                  onParent={id => handleHeirChange(heir.id, 'parentHeirId', id)}
+                  onRemove={() => handleRemoveLegalHeir(heir.id)}
+                  branch={{
+                    spouse: () => handleAddSubHeirUnderBranch(heir, 'Daughter-in-law'),
+                    son: () => handleAddSubHeirUnderBranch(heir, 'Grandson'),
+                    daughter: () => handleAddSubHeirUnderBranch(heir, 'Granddaughter'),
+                  }} /></div>
+              ))}
             </div>
 
             {/* Quick Status / Validation Alert */}

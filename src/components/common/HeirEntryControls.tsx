@@ -1,6 +1,8 @@
-import { GitBranch, Plus, Skull } from 'lucide-react';
+import { RevenueLineGenealogyTree } from './RevenueLineGenealogyTree';
+import type { ReactNode } from 'react';
+import { GitBranch, Plus, Skull, Trash2 } from 'lucide-react';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
-import { inferredBranch } from '../../utils/heirLineage';
+import { canonicalHeirRelationship, inferredBranch } from '../../utils/heirLineage';
 
 export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -17,8 +19,8 @@ export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => voi
 
 const branchLabels = {
   spouse: 'Widow / spouse (ବିଧବା / ସ୍ୱାମୀ ବା ସ୍ତ୍ରୀ)',
-  son: 'Son / grandson (ପୁଅ / ନାତି)',
-  daughter: 'Daughter / granddaughter (ଝିଅ / ନାତୁଣୀ)',
+  son: 'Add child · Son (ପୁଅ)',
+  daughter: 'Add child · Daughter (ଝିଅ)',
   child: 'Child / descendant (ସନ୍ତାନ)',
 } as const;
 
@@ -124,18 +126,6 @@ const relationshipLabels: Record<string, string> = {
   'ବିଧବା ପତ୍ନୀ': 'ବିଧବା ପତ୍ନୀ (Widow)',
 };
 
-const relationshipAliases = new Map([
-  ['ପୁଅ', 'Son'],
-  ['ଝିଅ', 'Daughter'],
-  ['ସ୍ୱାମୀ', 'Husband'],
-  ['ବୋହୂ', 'Daughter-in-law'],
-  ['ନାତି', 'Grandson'],
-  ['ନାତୁଣୀ', 'Granddaughter'],
-  ['ମା', 'Mother'],
-  ['ଭାଇ', 'Brother'],
-  ['ଭଉଣୀ', 'Sister'],
-]);
-
 export function HeirRelationshipSelect<T extends string>({ value, options, onValueChange, className }: {
   value: string;
   options: readonly (T | { value: T; label: string })[];
@@ -143,19 +133,156 @@ export function HeirRelationshipSelect<T extends string>({ value, options, onVal
   className: string;
 }) {
   const choices = options.map(option => typeof option === 'string'
-    ? { value: option, label: relationshipLabels[relationshipAliases.get(option) ?? option] ?? option }
+    ? { value: option, label: relationshipLabels[canonicalHeirRelationship(option)] ?? option }
     : option);
+  const current = choices.find(choice => choice.value === value)
+    ?? choices.find(choice => canonicalHeirRelationship(choice.value) === canonicalHeirRelationship(value));
   return (
-    <select aria-label="ସମ୍ପର୍କ (Relationship)" value={value} className={className}
+    <select aria-label="ସମ୍ପର୍କ (Relationship)" value={current?.value ?? value} className={className}
       onChange={event => {
         const selected = choices.find(choice => choice.value === event.currentTarget.value);
         if (selected) onValueChange(selected.value);
       }}
     >
-      {!choices.some(choice => choice.value === value) && (
+      {!current && (
         <option value={value} disabled>{value || 'ସମ୍ପର୍କ ବାଛନ୍ତୁ (Select relationship)'}</option>
       )}
       {choices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
     </select>
   );
+}
+
+type HeirDetails = { age?: string | number; maritalStatus?: string; phone?: string; address?: string };
+type CardMember = Member & HeirDetails & { isApplicant?: boolean; isPrimaryContact?: boolean };
+
+const maritalOptions = [
+  ['ବିବାହିତ', 'Married'], ['ଅବିବାହିତ', 'Unmarried'], ['ବିଧବା', 'Widow'], ['ବିପତ୍ନୀକ', 'Widower'],
+] as const;
+
+export function HeirMemberCard<R extends string>({
+  member, members, index, rootName, options, onName, onRelative, onRelationship,
+  onDetails, onStatus, onBlur, onParent, onRemove, onApplicant, onContact, branch, extra, children,
+}: {
+  member: CardMember; members: CardMember[]; index: number; rootName: string;
+  options: readonly (R | { value: R; label: string })[];
+  onName: (value: string) => void; onRelative: (value: string) => void;
+  onRelationship: (value: R) => void; onDetails: (value: HeirDetails) => void;
+  onStatus: (value: boolean) => void; onBlur: () => void;
+  onParent: (id: string) => void; onRemove: () => void;
+  onApplicant: () => void; onContact: () => void;
+  branch: Parameters<typeof HeirBranchActions>[0]['actions'];
+  extra?: ReactNode; children?: ReactNode;
+}) {
+  const deceased = member.isDeceased || member.livingStatus === 'Deceased';
+  const parent = members.find(candidate => candidate.id === member.parentHeirId);
+  const field = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
+  const action = 'rounded border border-slate-200 bg-white px-2 py-1';
+  return <article className={`min-w-0 space-y-3 rounded-xl border p-4 ${deceased
+    ? 'border-dashed border-slate-400 bg-slate-100' : 'border-slate-200 bg-slate-50'}`}>
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="rounded-full bg-slate-700 px-2 py-1 font-bold text-white">{index}</span>
+        <strong>{member.name || 'New member (ନୂଆ ସଦସ୍ୟ)'}</strong>
+        <span className={deceased ? 'text-slate-700' : 'text-emerald-800'}>
+          {deceased ? 'Deceased branch (ମୃତ ଶାଖା)' : 'Living heir (ଜୀବିତ ଉତ୍ତରାଧିକାରୀ)'}
+        </span>
+        {parent && <span className="text-slate-600">↳ {parent.name}</span>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {!deceased && <>
+          <button type="button" className={action} aria-pressed={!!member.isApplicant} onClick={onApplicant}>
+            {member.isApplicant ? '✓ ' : ''}Applicant (ଆବେଦନକାରୀ)
+          </button>
+          <button type="button" className={action} aria-pressed={!!member.isPrimaryContact} onClick={onContact}>
+            {member.isPrimaryContact ? '✓ ' : ''}Primary contact (ମୁଖ୍ୟ ଯୋଗାଯୋଗ)
+          </button>
+        </>}
+        <label className={action}><input type="checkbox" className="mr-1" checked={!!deceased}
+          onChange={event => onStatus(event.target.checked)} />Mark as deceased (ମୃତ)</label>
+        <button type="button" aria-label="Remove family member" className="rounded p-1 text-slate-600 hover:text-rose-700" onClick={onRemove}>
+          <Trash2 className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+    <div className="grid gap-3 text-xs sm:grid-cols-3">
+      <label>Full name (ପୂର୍ଣ୍ଣ ନାମ)
+        <HeirInput field="name" value={member.name} onValueChange={onName} onBlur={onBlur} placeholder="" className={field} />
+      </label>
+      <label>Father / Husband (ପିତା / ସ୍ୱାମୀ)
+        <HeirInput field="relative" value={member.fatherOrHusbandName ?? ''} onValueChange={onRelative} onBlur={onBlur} placeholder="" className={field} />
+      </label>
+      <label>Relationship (ସମ୍ପର୍କ)
+        <HeirRelationshipSelect value={member.relationship} options={options} onValueChange={onRelationship} className={field} />
+      </label>
+    </div>
+    <details className="text-xs">
+      <summary className="cursor-pointer font-semibold">Additional details (ଅତିରିକ୍ତ ବିବରଣୀ)</summary>
+      <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label>Age (ବୟସ)
+          <HeirInput field="age" value={String(member.age ?? '')} onValueChange={age => onDetails({ age })} placeholder="" className={field} />
+        </label>
+        <label>Marital status (ବୈବାହିକ ସ୍ଥିତି)
+          <select value={member.maritalStatus ?? ''} onChange={event => onDetails({ maritalStatus: event.target.value })} className={field}>
+            <option value="">—</option>
+            {member.maritalStatus && !maritalOptions.some(([value]) => value === member.maritalStatus) &&
+              <option value={member.maritalStatus}>{member.maritalStatus}</option>}
+            {maritalOptions.map(([value, label]) => <option key={value} value={value}>{value} ({label})</option>)}
+          </select>
+        </label>
+        <label>Mobile (ମୋବାଇଲ)
+          <HeirInput field="mobile" value={member.phone ?? ''} onValueChange={phone => onDetails({ phone })} placeholder="" className={field} />
+        </label>
+        <label>Address (ଠିକଣା)
+          <input value={member.address ?? ''} onChange={event => onDetails({ address: event.target.value })} className={field} />
+        </label>
+        {extra}
+      </div>
+    </details>
+    <HeirBranchReview member={member} members={members} rootName={rootName} onChange={onParent} />
+    {deceased && <HeirBranchActions name={member.name} actions={branch} />}
+    {children}
+  </article>;
+}
+
+
+export function HeirEntryHeader({ onAdd }: { onAdd: (deceased: boolean) => void }) {
+  return <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
+    <h3 className="font-bold text-slate-900">Family Tree Members &amp; Legal Heirs (ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ)</h3>
+    <DirectHeirActions onAdd={onAdd} />
+  </div>;
+}
+
+export function HeirTreePreview({ rootName, members }: { rootName: string; members: CardMember[] }) {
+  const nodes = members.filter(member => member.name.trim()).map(member => ({
+    ...member, age: undefined, isDeceased: member.isDeceased || member.livingStatus === 'Deceased',
+    relationship: relationshipLabels[canonicalHeirRelationship(member.relationship)] ?? member.relationship,
+  }));
+  const ids = new Set(nodes.map(node => node.id));
+  const living = nodes.filter(node => !node.isDeceased);
+  return <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+    <h3 className="font-bold text-slate-900">Live Family Tree (ବଂଶାବଳୀ)</h3>
+    {nodes.length ? <RevenueLineGenealogyTree rootName={rootName || 'Deceased person (ମୃତ ବ୍ୟକ୍ତି)'}
+      rootSubtitle="(ମୃତ / Deceased)" nodes={nodes.map(node => ({
+        ...node, parentHeirId: node.parentHeirId && ids.has(node.parentHeirId) ? node.parentHeirId : undefined,
+      }))} /> : <p className="text-sm text-slate-600">Add a family member to start the tree.</p>}
+    <p className="text-xs text-slate-600">
+      Living legal heirs (ଜୀବିତ ଉତ୍ତରାଧିକାରୀ) · {living.length}
+    </p>
+    {living.length > 0 && <ul className="flex flex-wrap gap-2 text-xs">
+      {living.map(node => <li key={node.id} className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-900">{node.name}</li>)}
+    </ul>}
+  </section>;
+}
+
+export function HeirVaultActions({ onBrowse, onSave, disabled = false }: {
+  onBrowse: () => void; onSave: () => void; disabled?: boolean;
+}) {
+  return <div className="flex flex-wrap gap-2 text-xs font-semibold">
+    <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2" onClick={onBrowse}>
+      Browse RT Vault (ବଂଶାବଳୀ ଭଣ୍ଡାର)
+    </button>
+    <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-white disabled:opacity-50" disabled={disabled} onClick={onSave}>
+      Save to Vault (ଭଣ୍ଡାରରେ ସଂରକ୍ଷଣ)
+    </button>
+  </div>;
 }

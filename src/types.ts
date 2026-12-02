@@ -176,6 +176,9 @@ export interface PlotDetail {
 }
 
 export interface LegalHeir {
+  maritalStatus?: string;
+  isApplicant?: boolean;
+  isPrimaryContact?: boolean;
   id: string;
   slNo: number;
   name: string;
@@ -241,6 +244,8 @@ export interface SavedRtGenealogy {
     parentHeirId?: string;
     isDeceased: boolean;
     isApplicant?: boolean;
+    isPrimaryContact?: boolean;
+    maritalStatus?: string;
     age?: number | string;
     phone?: string;
     aadhaarNo?: string;
@@ -382,6 +387,8 @@ export interface RORExtractionResult {
 
 // ==================== FARMER VERIFICATION & LAND SHARE (PPAS) TYPES ====================
 export interface FarmerHeirNode {
+  maritalStatus?: string;
+  isPrimaryContact?: boolean;
   id: string;
   name: string;
   relationship:
@@ -482,6 +489,8 @@ export interface FarmerVerificationCase {
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY MODULE TYPES ====================
 
 export interface LegalHeirMember {
+  address?: string;
+  isPrimaryContact?: boolean;
   id: string;
   name: string;
   age: string | number;
@@ -635,6 +644,8 @@ export interface DisasterEventConfig {
 // ==================== COLUMN 2 CAMP (ANNEXURE-II FIELD COLLECTION) TYPES ====================
 
 export interface Column2CampHeir {
+  maritalStatus?: string;
+  isPrimaryContact?: boolean;
   id: string;
   slNo: number;
   name: string;

@@ -2,8 +2,8 @@ import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, readBhulekhTenants } from '../../utils/bhulekhCorrection';
-import { linkNamedBranches } from '../../utils/heirLineage';
-import { DirectHeirActions, HeirInput, HeirRelationshipSelect, HeirBranchActions, HeirBranchReview } from '../common/HeirEntryControls';
+import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -643,9 +643,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           return updated;
         }
         // If another was marked applicant, unmark this one
-        if (updates.isApplicant === true) {
-          return { ...h, isApplicant: false };
-        }
+        if (updates.isApplicant === true) return { ...h, isApplicant: false };
+        if (updates.isPrimaryContact === true) return { ...h, isPrimaryContact: false };
         return h;
       });
       return {
@@ -857,143 +856,35 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   // Recursive renderer for Heir Nodes in Form Builder
   const renderHeirNode = (
     node: FarmerHeirNode,
-    level: number,
-    index: number,
-    parentName?: string
+    level: number
   ) => {
-    const childHeirs = caseData.heirs.filter((h) => h.parentHeirId === node.id);
-    const computedNode = computedHeirs.find((ch) => ch.id === node.id);
-
-    // Styling configuration based on generation level
-    const levelStyles: Record<number, { border: string; bg: string; badge: string; text: string }> = {
-      1: { border: 'border-blue-300', bg: 'bg-white', badge: 'bg-blue-600 text-white', text: 'text-blue-900' },
-      2: { border: 'border-purple-300', bg: 'bg-purple-50/60', badge: 'bg-purple-600 text-white', text: 'text-purple-900' },
-      3: { border: 'border-amber-300', bg: 'bg-amber-50/70', badge: 'bg-amber-600 text-white', text: 'text-amber-900' },
-      4: { border: 'border-emerald-300', bg: 'bg-emerald-50/70', badge: 'bg-emerald-600 text-white', text: 'text-emerald-900' },
-    };
-
-    const currentStyle = levelStyles[Math.min(level, 4)] || levelStyles[4];
-
-    return (
-      <div
-        key={node.id}
-        className={`p-3 rounded-xl border transition ${
-          node.isDeceased ? 'bg-slate-50 border-slate-300' : `${currentStyle.bg} ${currentStyle.border} shadow-sm`
-        } ${level > 1 ? 'mt-2.5 ml-3 sm:ml-6 pl-3 sm:pl-4 border-l-4' : ''}`}
-      >
-        <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-2.5">
-          {/* Left inputs */}
-          <div className="flex items-center space-x-2 flex-1 w-full">
-            {/* Level Badge */}
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-black tracking-tight ${currentStyle.badge}`}
-              title={`Generation Level ${level}`}
-            >
-              L{level}
-            </span>
-
-            <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-800 text-xs flex items-center justify-center font-bold">
-              {index + 1}
-            </span>
-
-            <HeirInput
-              field="name"
-              value={node.name}
-              onValueChange={(value) => handleUpdateHeir(node.id, { name: value })}
-              onBlur={() => handleUpdateHeir(node.id, {}, true)}
-              placeholder={level === 1 ? 'ନାମ (Heir Name)' : level === 2 ? 'ନାତି/ବୋହୂଙ୍କ ନାମ' : 'ପଣନାତି / ପରବର୍ତ୍ତୀ ୱାରିଶ୍'}
-              className="font-bold text-xs p-1.5 border border-slate-300 rounded flex-1 min-w-[120px]"
-            />
-
-            {/* Dynamic Relationship Selector based on level */}
-            <HeirRelationshipSelect
-              value={node.relationship}
-              options={PPAS_HEIR_RELATIONSHIPS[Math.min(level, 4) - 1]}
-              onValueChange={(value) => handleUpdateHeir(node.id, { relationship: value })}
-              className="text-xs p-1.5 border border-slate-300 rounded bg-white"
-            />
-
-            <HeirInput field="relative" value={node.fatherOrHusbandName ?? ''}
-              placeholder="Father / Husband (ପିତା / ସ୍ୱାମୀ)"
-              onValueChange={value => handleUpdateHeir(node.id, { fatherOrHusbandName: value })}
-              onBlur={() => handleUpdateHeir(node.id, {}, true)}
-              className="min-w-[130px] rounded border border-slate-300 p-1.5 text-xs" />
-
-            {/* Living / Deceased Toggle */}
-            <button
-              onClick={() => handleUpdateHeir(node.id, { isDeceased: !node.isDeceased })}
-              className={`px-2 py-1 rounded text-xs font-bold transition flex items-center space-x-1 whitespace-nowrap ${
-                node.isDeceased
-                  ? 'bg-rose-100 text-rose-800 border border-rose-300'
-                  : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
-              }`}
-            >
-              <span>{node.isDeceased ? '† ମୃତ (Deceased)' : '✓ ଜୀବିତ (Living)'}</span>
-            </button>
-          </div>
-
-          {/* Right Action & Share */}
-          <div className="flex items-center space-x-2 w-full lg:w-auto justify-between lg:justify-end">
-            <div className="text-right">
-              <span className="text-[11px] font-bold text-slate-700 block whitespace-nowrap">
-                {node.isDeceased ? (
-                  <span className="text-rose-700">ମୃତ (ଅଂଶ ସ୍ତ୍ରୀ ଓ ସନ୍ତାନଙ୍କ ମଧ୍ୟରେ ବିଭାଜିତ)</span>
-                ) : (
-                  <span>
-                    ଅଂଶ: <strong className="text-emerald-700">{computedNode?.calculatedFraction}</strong> (
-                    {computedNode?.calculatedAreaAcres} Ac.)
-                  </span>
-                )}
-              </span>
-            </div>
-
-            {/* Mark as Applicant Button (Allowed for any living node at any generation) */}
-            {!node.isDeceased && (
-              <button
-                onClick={() => handleUpdateHeir(node.id, { isApplicant: true })}
-                className={`px-2.5 py-1 rounded text-xs font-bold transition flex items-center space-x-1 whitespace-nowrap ${
-                  node.isApplicant
-                    ? 'bg-amber-400 text-slate-900 ring-2 ring-amber-500 font-black'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                <span>{node.isApplicant ? '★ ଆବେଦନକାରୀ' : 'Select Applicant'}</span>
-              </button>
-            )}
-
-            <HeirBranchReview member={node} members={caseData.heirs} rootName={caseData.recordedTenantName}
-              onChange={id => handleUpdateHeir(node.id, { parentHeirId: id })} />
-            {node.isDeceased && <HeirBranchActions name={node.name} actions={{
-              spouse: () => handleAddSubHeir(node.id, node.name, level,
-                level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Great-Granddaughter-in-law'),
-              child: () => handleAddSubHeir(node.id, node.name, level),
-            }} />}
-
-            <button
-              onClick={() => handleRemoveHeir(node.id)}
-              className="p-1 text-slate-400 hover:text-rose-600 transition"
-              title="Delete node & its children"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Recursive Children Container */}
-        {childHeirs.length > 0 && (
-          <div className="space-y-2 mt-2 pt-2">
-            <div className="text-[11px] font-bold text-slate-700 flex items-center space-x-1.5">
-              <GitBranch className="w-3 h-3 text-purple-600" />
-              <span>
-                ↳ ସ୍ୱର୍ଗତ {node.name || '---'} ଙ୍କ ସନ୍ତାନ/ୱାରିଶ୍ (Generation Level {level + 1} Successors):
-              </span>
-            </div>
-
-            {childHeirs.map((child, cIdx) => renderHeirNode(child, level + 1, cIdx, node.name))}
-          </div>
-        )}
-      </div>
-    );
+    const share = computedHeirs.find(heir => heir.id === node.id);
+    return <div key={node.id}><HeirMemberCard member={node} members={caseData.heirs}
+      index={caseData.heirs.findIndex(heir => heir.id === node.id) + 1}
+      rootName={caseData.recordedTenantName} options={PPAS_HEIR_RELATIONSHIPS[Math.min(level, 4) - 1]}
+      onName={name => handleUpdateHeir(node.id, { name })}
+      onRelative={fatherOrHusbandName => handleUpdateHeir(node.id, { fatherOrHusbandName })}
+      onRelationship={relationship => handleUpdateHeir(node.id, { relationship })}
+      onDetails={details => handleUpdateHeir(node.id, details)}
+      onStatus={isDeceased => handleUpdateHeir(node.id,
+        isDeceased ? { isDeceased, isApplicant: false, isPrimaryContact: false } : { isDeceased })}
+      onApplicant={() => handleUpdateHeir(node.id, { isApplicant: true })}
+      onContact={() => handleUpdateHeir(node.id, { isPrimaryContact: !node.isPrimaryContact })}
+      onBlur={() => handleUpdateHeir(node.id, {}, true)}
+      onParent={parentHeirId => handleUpdateHeir(node.id, { parentHeirId })}
+      onRemove={() => handleRemoveHeir(node.id)}
+      branch={{
+        spouse: () => handleAddSubHeir(node.id, node.name, level,
+          level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Great-Granddaughter-in-law'),
+        son: () => handleAddSubHeir(node.id, node.name, level,
+          level === 1 ? 'Grandson' : 'Great-Grandson'),
+        daughter: () => handleAddSubHeir(node.id, node.name, level,
+          level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
+      }}>
+      {!node.isDeceased && share && <p className="text-xs font-semibold text-emerald-800">
+        ଅଂଶ: {share.calculatedFraction} ({share.calculatedAreaAcres} Ac.)
+      </p>}
+    </HeirMemberCard></div>;
   };
 
   const filteredListCases = savedCasesList.filter((c) => {
@@ -2119,26 +2010,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                <button
-                  type="button"
-                  onClick={() => setIsVaultModalOpen(true)}
-                  className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-2xs"
-                >
-                  <Database className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Browse RT Vault</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleSaveToVault}
-                  disabled={!caseData.recordedTenantName || caseData.heirs.length === 0}
-                  className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95"
-                >
-                  <Save className="w-3.5 h-3.5 text-amber-300" />
-                  <span>Save RT to Vault</span>
-                </button>
-              </div>
+              <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} onSave={handleSaveToVault} disabled={!caseData.recordedTenantName || !caseData.heirs.some(heir => heir.name.trim())} />
             </div>
 
             {/* Smart Prompt: Found existing saved genealogy in Vault */}
@@ -2179,36 +2051,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 border-b border-slate-200 pb-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900 flex items-center space-x-2">
-                  <span className="w-6 h-6 rounded-full bg-blue-100 text-blue-800 text-xs flex items-center justify-center font-bold">
-                    2
-                  </span>
-                  <span>ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ ଜମି ଭାଗ (Multi-Generation Genealogy & Land Shares)</span>
-                </h3>
-                <p className="text-[11px] text-slate-500">
-                  ମୂଳ ରୟତଙ୍କ ପୁତ୍ର/କନ୍ୟା ଯୋଡ଼ନ୍ତୁ । ମୃତ ସନ୍ତାନ ତଳେ '+ ନାତି/ବୋହୂ/ପଣନାତି' ଦବାଇ ୩ୟ ଓ ୪ର୍ଥ ପିଢ଼ି ପର୍ଯ୍ୟନ୍ତ ବଂଶାବଳୀ ତିଆରି କରନ୍ତୁ ।
-                </p>
-              </div>
-
-              <DirectHeirActions onAdd={handleAddDirectHeir} />
-            </div>
+            <HeirTreePreview rootName={caseData.recordedTenantName} members={caseData.heirs} />
+            <HeirEntryHeader onAdd={handleAddDirectHeir} />
 
             {/* Tree Nodes Recursive Renderer */}
             <div className="space-y-3">
-              {caseData.heirs.filter((h) => !h.parentHeirId).length === 0 ? (
-                <div className="text-center py-6 border-2 border-dashed border-slate-200 rounded-xl">
-                  <TreeDeciduous className="w-8 h-8 mx-auto text-slate-400 mb-2" />
-                  <p className="text-xs text-slate-500 font-semibold">
-                    କୌଣସି ଉତ୍ତରାଧିକାରୀ ଯୋଡ଼ା ହୋଇନାହିଁ । ଉପର ବଟନ ଦବାଇ ପ୍ରଥମ ପିଢ଼ିର ପୁତ୍ର/କନ୍ୟା ଯୋଡ଼ନ୍ତୁ ।
-                  </p>
-                </div>
-              ) : (
-                caseData.heirs
-                  .filter((h) => !h.parentHeirId)
-                  .map((rootNode, rIdx) => renderHeirNode(rootNode, 1, rIdx, caseData.recordedTenantName))
-              )}
+              {orderHeirCards<FarmerHeirNode>(caseData.heirs).map(({ member, level }) => renderHeirNode(member, level))}
             </div>
           </div>
           )}
