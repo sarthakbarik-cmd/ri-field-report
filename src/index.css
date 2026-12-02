@@ -263,6 +263,15 @@
   white-space: nowrap;
 }
 
+#legal-heir-issue-report [data-witness-table] :is(th, td) {
+  padding-inline: clamp(2px, 0.6vw, 9px);
+  overflow-wrap: anywhere;
+}
+
+#legal-heir-issue-report [data-witness-table] th:first-child {
+  white-space: normal;
+}
+
 @media print {
   body:has(#legal-heir-issue-report) #root :not(:has(#legal-heir-issue-report)):not(#legal-heir-issue-report):not(#legal-heir-issue-report *) {
     display: none !important;
@@ -299,7 +308,7 @@
     break-after: avoid;
   }
 
-  #legal-heir-issue-report tr {
+  #legal-heir-issue-report :is(tr, [data-witness-signoff]) {
     break-inside: avoid;
   }
 

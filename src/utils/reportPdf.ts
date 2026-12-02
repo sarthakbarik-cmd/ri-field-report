@@ -27,7 +27,8 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     });
     const headerRows = element.tHead?.rows.length ?? 0;
     const witnesses = element.hasAttribute('data-witness-table');
-    const widths = witnesses ? [33, '*', '*', 84, 82] :
+    const witnessWidths = Array.from(element.querySelectorAll(':scope > colgroup > col'), col => (col as HTMLTableColElement).style.width);
+    const widths = witnesses && witnessWidths.length === width ? witnessWidths :
       element.hasAttribute('data-heir-table') ? [33, '*', 35, 86, 90] : Array.from({ length: width }, () => '*');
     return [{ table: { headerRows, widths, body, dontBreakRows: true,
       ...(legal && headerRows && rows.length > headerRows ? { keepWithHeaderRows: 1 } : {}),
@@ -84,6 +85,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     }
     const children = Array.from(node.childNodes).flatMap(blocks);
     if (!children.length) return [];
+    if (legal && node.hasAttribute('data-witness-signoff')) return [{ stack: children, unbreakable: true }];
     if (node.hasAttribute('data-ri-signoff') || node.classList.contains('signature-block')) {
       return [{ stack: children, unbreakable: true, alignment: alignment ?? 'right', margin: [0, 5, 0, 5] }];
     }

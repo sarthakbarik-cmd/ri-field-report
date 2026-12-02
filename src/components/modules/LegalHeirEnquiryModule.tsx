@@ -1744,68 +1744,73 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     </p>
                   </div>
 
-                  {/* Witnesses Table */}
-                  <div className="space-y-2 pt-2">
-                    <h3 className="font-bold underline text-sm sm:text-base">Witnesses:</h3>
+                  <div data-witness-signoff={reportData.witnesses.length <= 3 ? '' : undefined}>
+                    {/* Witnesses Table */}
+                    <div className="space-y-2 pt-2">
+                      <h3 className="font-bold underline text-sm sm:text-base">Witnesses:</h3>
                     
-                    <table data-witness-table className="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-900 bg-slate-50">
-                          <th className="border-r border-slate-900 px-3 py-1.5 text-center font-bold w-16">
-                            SL NO
-                          </th>
-                          <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
-                            NAME
-                          </th>
-                          <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
-                            FATHER’S NAME
-                          </th>
-                          <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold w-36">
-                            AADHAAR NO
-                          </th>
-                          <th className="px-3 py-1.5 text-center font-bold w-32">
-                            SIGNATURE
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {reportData.witnesses.map((w, idx) => (
-                          <tr key={w.id} className="border-b border-slate-900 h-9">
-                            <td className="border-r border-slate-900 px-3 py-1 text-center font-bold font-mono">
-                              {String(idx + 1).padStart(2, '0')}
-                            </td>
-                            <td className="border-r border-slate-900 px-3 py-1">
-                              {w.name}
-                            </td>
-                            <td className="border-r border-slate-900 px-3 py-1">
-                              {w.fatherName}
-                            </td>
-                            <td className="border-r border-slate-900 px-3 py-1 font-mono">
-                              {w.aadhaarNo}
-                            </td>
-                            <td className="px-3 py-1 text-center">
-                              {/* Signature line space */}
-                            </td>
+                      <table data-witness-table className="w-full table-fixed border-collapse border border-slate-900 text-xs sm:text-sm">
+                        <colgroup>
+                          {[7, 29, 29, 19, 16].map((width, index) => <col key={index} style={{ width: `${width}%` }} />)}
+                        </colgroup>
+                        <thead>
+                          <tr className="border-b border-slate-900 bg-slate-50">
+                            <th className="border-r border-slate-900 px-3 py-1.5 text-center font-bold">
+                              SL NO
+                            </th>
+                            <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
+                              NAME
+                            </th>
+                            <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
+                              FATHER’S NAME
+                            </th>
+                            <th className="border-r border-slate-900 px-3 py-1.5 text-left font-bold">
+                              AADHAAR NO
+                            </th>
+                            <th className="px-3 py-1.5 text-center font-bold">
+                              SIGNATURE
+                            </th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* Footer Sign-off */}
-                  <div data-ri-signoff className="pt-2 text-right break-inside-avoid">
-                    <div data-ri-signature-slot className="ml-auto flex h-10 w-36 items-end justify-end">
-                      {htmlPreview.signature ? <img src={htmlPreview.signature} alt="RI signature" className="max-h-full max-w-full object-contain" />
-                        : <span className="w-28 border-b border-slate-500" />}
+                        </thead>
+                        <tbody>
+                          {reportData.witnesses.map((w, idx) => (
+                            <tr key={w.id} className="border-b border-slate-900 h-9">
+                              <td className="border-r border-slate-900 px-3 py-1 text-center font-bold font-mono">
+                                {String(idx + 1).padStart(2, '0')}
+                              </td>
+                              <td className="border-r border-slate-900 px-3 py-1">
+                                {w.name}
+                              </td>
+                              <td className="border-r border-slate-900 px-3 py-1">
+                                {w.fatherName}
+                              </td>
+                              <td className="border-r border-slate-900 px-3 py-1 font-mono">
+                                {w.aadhaarNo}
+                              </td>
+                              <td className="px-3 py-1 text-center">
+                                {/* Signature line space */}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
-                    <p className="font-bold uppercase tracking-wider text-xs sm:text-sm">
-                      REVENUE INSPECTOR,{reportData.riCircleName || reportData.riCircle || 'CHIMILA'}
-                    </p>
-                    {reportData.enquiryDate && (
-                      <p className="text-xs text-slate-600 font-sans mt-0.5">
-                        Date: {reportData.enquiryDate}
+
+                    {/* Footer Sign-off */}
+                    <div data-ri-signoff className="pt-2 text-right break-inside-avoid">
+                      <div data-ri-signature-slot className="ml-auto flex h-10 w-36 items-end justify-end">
+                        {htmlPreview.signature ? <img src={htmlPreview.signature} alt="RI signature" className="max-h-full max-w-full object-contain" />
+                          : <span className="w-28 border-b border-slate-500" />}
+                      </div>
+                      <p className="font-bold uppercase tracking-wider text-xs sm:text-sm">
+                        REVENUE INSPECTOR,{reportData.riCircleName || reportData.riCircle || 'CHIMILA'}
                       </p>
-                    )}
+                      {reportData.enquiryDate && (
+                        <p className="text-xs text-slate-600 font-sans mt-0.5">
+                          Date: {reportData.enquiryDate}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
                 </div>

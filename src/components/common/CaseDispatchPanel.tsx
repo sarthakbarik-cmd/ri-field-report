@@ -229,12 +229,17 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
             placeholder={odiaUi ? '୦' : '0'} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>}
         <button type="button" className={button} disabled={busy || (signed && !image)} onClick={() => void (onHtmlPreview ? printHtml() : generate(false))}>
-          {onHtmlPreview ? (odiaUi ? 'ପ୍ରିଣ୍ଟ କରନ୍ତୁ' : 'Print report') : busy ? labels.preparing : odiaUi ? 'PDF ପୂର୍ବଦୃଶ୍ୟ' : 'Preview PDF'}
+          {onHtmlPreview ? (odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ କରନ୍ତୁ' : 'Print draft') : busy ? labels.preparing : odiaUi ? 'PDF ପୂର୍ବଦୃଶ୍ୟ' : 'Preview PDF'}
         </button>
         <button type="button" className={button} disabled={busy || Boolean(blocked) || (signed && !image)} onClick={() => void generate(true)}>
-          {onHtmlPreview ? (odiaUi ? 'ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue & Save PDF') : odiaUi ? 'ଜାରି କରି PDF ଦେଖନ୍ତୁ' : 'Issue & Preview PDF'}
+          {onHtmlPreview ? (signed
+            ? (odiaUi ? 'ସ୍ୱାକ୍ଷର ସହ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue signed & save PDF')
+            : (odiaUi ? 'ବିନା ସ୍ୱାକ୍ଷରରେ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue unsigned & save PDF')) : odiaUi ? 'ଜାରି କରି PDF ଦେଖନ୍ତୁ' : 'Issue & Preview PDF'}
         </button>
       </div>
+      {onHtmlPreview && <p>{odiaUi
+        ? 'ଜାରି କଲେ ପରବର୍ତ୍ତୀ ପ୍ରେରଣ ସଂଖ୍ୟା ମିଳିବ ଓ PDF ପଞ୍ଜିରେ ସଂରକ୍ଷିତ ହେବ। ଖସଡ଼ା ପ୍ରିଣ୍ଟ ପାଇଁ ପ୍ରେରଣ ସଂଖ୍ୟା ଲାଗେ ନାହିଁ।'
+        : 'Issuing assigns the next dispatch number and saves the PDF in the register. Printing a draft uses no dispatch number.'}</p>}
       {blocked && <p>{blocked}</p>}
     </>}
     {notice && <p role="status">{notice}</p>}
