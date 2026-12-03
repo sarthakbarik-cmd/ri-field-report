@@ -21,6 +21,17 @@ function plainLine(line: string) {
   return line.replace(/\\([*_])/gu, '$1').replace(/\*\*([^*]+)\*\*/gu, '$1').replace(/\\\s*$/u, '').trimEnd();
 }
 
+export function repeatedLetterHeadings(text: string) {
+  const matches = new Map<string, string[]>();
+  for (const line of text.split(/\r?\n/u)) {
+    const value = plainLine(line).trim().replace(/^#{1,6}\s+/u, '');
+    const heading = Object.entries(labels).find(([, pattern]) => pattern.test(value))?.[0]
+      ?? (greeting.test(value) ? 'salutation' : officeHeader.test(value) ? 'letterhead' : undefined);
+    if (heading) matches.set(heading, [...(matches.get(heading) ?? []), value]);
+  }
+  return Array.from(matches.values()).filter(lines => lines.length > 1).flat();
+}
+
 export function parsePastedLetter(text: string): Partial<LetterDraft> {
   const result: Partial<LetterDraft> = {};
   const lines = text.trim().split(/\r?\n/).map(line => line.replace(/\\\s*$/u, ''));

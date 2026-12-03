@@ -52,3 +52,20 @@ export async function extractRorPdf(file: File, progress?: (message: string) => 
     }
     return result;
 }
+
+export async function previewPdfFirstPage(file: File) {
+  const loading = getDocument({ data: await file.arrayBuffer(), isEvalSupported: false, useWasm: false });
+  try {
+    const pdf = await loading.promise;
+    const page = await pdf.getPage(1);
+    const size = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 900 / Math.max(size.width, size.height) });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvas, viewport }).promise;
+    return canvas.toDataURL('image/png');
+  } finally {
+    await loading.destroy();
+  }
+}

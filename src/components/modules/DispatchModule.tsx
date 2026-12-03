@@ -9,7 +9,7 @@ import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, lette
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
-import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter } from '../../utils/dispatchLetter';
+import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, parsePastedLetter, repeatedLetterHeadings } from '../../utils/dispatchLetter';
 
 const odiaLetterTypes: Record<LetterDraft['type'], string> = {
   "Birth enquiry": "ଜନ୍ମ ତଦନ୍ତ",
@@ -23,8 +23,8 @@ const odiaLetterTypes: Record<LetterDraft['type'], string> = {
 };
 
 const blank: LetterDraft = { type: 'Other', language: 'en', recipient: '', subject: '', reference: '', deadline: '', body: '', enclosure: '' };
-const fieldClass = 'block w-full rounded border border-slate-300 p-2';
-const buttonClass = 'rounded bg-indigo-700 px-3 py-2 text-white disabled:opacity-50';
+const fieldClass = 'mt-1 block w-full rounded-xl border border-emerald-900/20 bg-white px-3 py-2 text-sm text-slate-900';
+const buttonClass = 'rounded-xl bg-emerald-900 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
 function classify(subject: string): LetterDraft['type'] {
   if (/birth|ଜନ୍ମ/i.test(subject)) return 'Birth enquiry';
@@ -47,6 +47,13 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [issued, setIssued] = useState<DispatchEntry>();
   const [signed, setSigned] = useState(false);
   const [scanId, setScanId] = useState(() => crypto.randomUUID());
+  const [tab, setTab] = useState<'compose' | 'register'>('compose');
+  const [mode, setMode] = useState<'paste' | 'template' | 'scan'>('paste');
+  const [mobilePreview, setMobilePreview] = useState(false);
+  const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [scanPreview, setScanPreview] = useState<{ file: File; image?: string; error?: string }>();
   const [scanFile, setScanFile] = useState<File>();
   const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
   const [scanSubject, setScanSubject] = useState('');
@@ -166,6 +173,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       row = await issueDispatch(uid, id, draft, office, officer,
         parseDispatchStart(paper), layout, image);
       setIssued(row);
+      setTab('register');
       setYear(row.date.slice(0, 4));
       setNotice(`Letter ${row.number} issued. Saving PDF…`);
       setDraft({ ...blank, language: interfaceLanguage });
@@ -182,8 +190,21 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
+  useEffect(() => {
+    if (!scanFile) return;
+    let active = true;
+    if (!scanFile.size || scanFile.size > maxPdfSize) {
+      setScanPreview({ file: scanFile, error: 'Choose a non-empty PDF up to 6 MB.' });
+    } else {
+      void import('../../utils/rorPdf').then(({ previewPdfFirstPage }) => previewPdfFirstPage(scanFile))
+        .then(image => { if (active) setScanPreview({ file: scanFile, image }); })
+        .catch(() => { if (active) setScanPreview({ file: scanFile, error: 'Could not preview this PDF. Choose a readable PDF without password protection.' }); });
+    }
+    return () => { active = false; };
+  }, [scanFile]);
+
   async function issueScan() {
-    if (!uid || busy || !scanFile) return;
+    if (!uid || busy || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image) return;
     if (!office) return setScanNotice(t('Set your RI office or circle in your profile.', 'ପ୍ରୋଫାଇଲ୍‌ରେ ଆର୍‌ଆଇ କାର୍ଯ୍ୟାଳୟ ବା ମଣ୍ଡଳ ବାଛନ୍ତୁ।'));
     if (!scanFile.size || scanFile.size > maxPdfSize) {
       return setScanNotice(t('Choose a non-empty PDF up to 6 MB.', '୬ MB ପର୍ଯ୍ୟନ୍ତ ଏକ PDF ବାଛନ୍ତୁ।'));
@@ -199,13 +220,15 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       }, office, officer, parseDispatchStart(paper), layout, undefined,
       number => numberScannedLetter(sourcePdf, number));
       setIssued(row);
+      setTab('register');
       setYear(row.date.slice(0, 4));
       setScanId(crypto.randomUUID());
       setScanFile(undefined);
+      setScanPreview(undefined);
       setScanType('Other');
       setScanSubject('');
       setScanRecipient('');
-      setScanNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
+      setNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
     } catch (error) {
       setScanNotice(error instanceof Error ? error.message : t('Could not archive the scanned letter.', 'ସ୍କାନ୍ ପତ୍ର ସଂରକ୍ଷଣ ହୋଇପାରିଲା ନାହିଁ।'));
     } finally {
@@ -277,10 +300,36 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
 
   const paperField = (!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
 
-  return <section className="mx-auto max-w-5xl space-y-5 p-4">
-    <h1 className="text-2xl font-bold">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>
-    {uid && <details className="rounded-xl bg-white p-4 shadow-sm">
-      <summary className="cursor-pointer text-xl font-semibold">{t('Number a scanned letter', 'ସ୍କାନ୍ ପତ୍ରକୁ ସଂଖ୍ୟା ଦିଅନ୍ତୁ')}</summary>
+  const duplicateHeadings = repeatedLetterHeadings(pasted);
+  const normalized = (value: string) => value.normalize('NFC').toLowerCase().replace(/[୦-୯]/g, digit => String('୦୧୨୩୪୫୬୭୮୯'.indexOf(digit)));
+  const query = normalized(search.trim());
+  const matchingEntries = entries.filter(entry => (!filter || entry.type === filter) &&
+    (!fromDate || entry.date >= fromDate) && (!toDate || entry.date <= toDate) &&
+    (!query || normalized([entry.number, entry.subject, entry.recipient, entry.reference].join(' ')).includes(query)));
+  const panel = 'rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-5 shadow-sm print:border-0 print:bg-white print:p-0 print:shadow-none';
+  const selectedClass = 'rounded-xl bg-emerald-900 px-4 py-2 text-sm font-semibold text-white';
+  const optionClass = 'rounded-xl px-4 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-100';
+
+  return <section className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5">
+      <h1 className="text-2xl font-bold text-emerald-950">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>
+      <nav aria-label={t('Dispatch workspace', 'ପ୍ରେରଣ କାର୍ଯ୍ୟକ୍ଷେତ୍ର')} className="flex gap-1 rounded-xl bg-white/80 p-1">
+        {([['compose', t('Compose', 'ପତ୍ର ପ୍ରସ୍ତୁତି')], ['register', t('Register', 'ପଞ୍ଜି')]] as const).map(([value, label]) =>
+          <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? selectedClass : optionClass}
+            disabled={busy} onClick={() => setTab(value)}>{label}</button>)}
+      </nav>
+    </header>
+    {tab === 'compose' && <nav aria-label={t('Letter source', 'ପତ୍ରର ଉତ୍ସ')} className="flex flex-wrap gap-2">
+      {([['paste', t('Paste a draft', 'ଖସଡ଼ା ଲଗାନ୍ତୁ')], ['template', t('Use a template', 'ନମୁନା ବ୍ୟବହାର କରନ୍ତୁ')], ['scan', t('File an offline letter', 'ଅଫଲାଇନ୍ ପତ୍ର ସଂରକ୍ଷଣ')]] as const).map(([value, label]) =>
+        <button key={value} type="button" aria-pressed={mode === value} className={mode === value ? selectedClass : optionClass}
+          disabled={busy} onClick={() => {
+            setMode(value);
+            setMobilePreview(false);
+            if (value === 'template' && draft.type !== 'Birth enquiry' && draft.type !== 'Death enquiry') setDraft(previous => ({ ...previous, type: 'Birth enquiry' }));
+          }}>{label}</button>)}
+    </nav>}
+    {tab === 'compose' && mode === 'scan' && (uid ? <section className={panel}>
+      <h2 className="text-xl font-semibold">{t('File an offline letter', 'ଅଫଲାଇନ୍ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
       <form className="mt-3 grid gap-3" onSubmit={event => { event.preventDefault(); void issueScan(); }}>
         <p>{t('Upload the finished letter as a PDF. The dispatch number goes above the first page, and the numbered PDF and today’s date are saved in the register.', 'ପ୍ରସ୍ତୁତ ପତ୍ରର PDF ବାଛନ୍ତୁ। ପ୍ରଥମ ପୃଷ୍ଠା ଉପରେ ପ୍ରେରଣ ସଂଖ୍ୟା ଯୋଡ଼ାଯିବ ଏବଂ ସଂଖ୍ୟା ସହ PDF ଓ ଆଜିର ତାରିଖ ପଞ୍ଜିରେ ସଂରକ୍ଷିତ ହେବ।')}</p>
         <label>{t('Scanned PDF (up to 6 MB)', 'ସ୍କାନ୍ PDF (୬ MB ପର୍ଯ୍ୟନ୍ତ)')}
@@ -300,31 +349,49 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             <input className={fieldClass} value={scanRecipient} disabled={busy} onChange={event => setScanRecipient(event.target.value)} />
           </label>
         </div>
+        {scanFile && (scanPreview?.file !== scanFile ? <p role="status">{t('Loading first page…', 'ପ୍ରଥମ ପୃଷ୍ଠା ଲୋଡ୍ ହେଉଛି…')}</p> :
+          scanPreview.image ? <figure className="rounded-xl bg-slate-100 p-3">
+            <figcaption className="mb-2 text-sm font-medium">{t('First page', 'ପ୍ରଥମ ପୃଷ୍ଠା')} · {scanFile.name}</figcaption>
+            <img className="mx-auto max-h-[480px] max-w-full rounded border border-slate-300 bg-white object-contain" src={scanPreview.image} alt={t('First page of the offline letter', 'ଅଫଲାଇନ୍ ପତ୍ରର ପ୍ରଥମ ପୃଷ୍ଠା')} />
+          </figure> : <p role="alert" className="text-sm text-rose-800">{scanPreview.error}</p>)}
         {paperField}
-        <button className={buttonClass + ' justify-self-start'} disabled={busy || !scanFile}>{t('Number & save PDF', 'ସଂଖ୍ୟା ଦେଇ PDF ସଂରକ୍ଷଣ କରନ୍ତୁ')}</button>
+        <button className={buttonClass + ' justify-self-start'} disabled={busy || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image}>{t('Number & archive PDF', 'ସଂଖ୍ୟା ଦେଇ PDF ସଂରକ୍ଷଣ କରନ୍ତୁ')}</button>
         <p role="status" className="text-sm text-slate-700">{scanNotice}</p>
       </form>
-    </details>}
-    <form className="grid gap-3 rounded-xl bg-white p-4 shadow-sm" onSubmit={event => event.preventDefault()}>
-      <h2 className="text-xl font-semibold">{t("Format and issue a letter", "ପତ୍ର ପ୍ରସ୍ତୁତ ଓ ଜାରି କରନ୍ତୁ")}</h2>
+    </section> : <button type="button" className={buttonClass} onClick={() => void login().catch(error => setNotice(error.message))}>
+      {t('Sign in to file a letter', 'ପତ୍ର ସଂରକ୍ଷଣ ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
+    </button>)}
+    {tab === 'compose' && mode !== 'scan' && <form className={panel + ' grid gap-4'} onSubmit={event => event.preventDefault()}>
+      <div className="flex gap-2 lg:hidden">
+        <button type="button" aria-pressed={!mobilePreview} className={!mobilePreview ? selectedClass : optionClass} onClick={() => setMobilePreview(false)}>{t('Edit', 'ସମ୍ପାଦନ')}</button>
+        <button type="button" aria-pressed={mobilePreview} className={mobilePreview ? selectedClass : optionClass} onClick={() => setMobilePreview(true)}>{t('Preview', 'ପୂର୍ବଦୃଶ୍ୟ')}</button>
+      </div>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] print:block">
+        <div className={`${mobilePreview ? 'hidden lg:grid' : 'grid'} min-w-0 content-start gap-4`}>
+      {mode === 'paste' && <>
       <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
         <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
-        <textarea lang={draft.language} className={fieldClass} rows={5} value={pasted} disabled={busy} onChange={event => {
-        const text = event.target.value;
-        setPasted(text);
-        const fields = parsePastedLetter(text);
+        <textarea lang={draft.language} className={fieldClass} rows={4} value={pasted} disabled={busy} onChange={event => setPasted(event.target.value)} />
+      </label>
+      {duplicateHeadings.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
+        {t('Repeated headings detected. Check which values belong in the fields below.', 'ଦୋହରା ଶୀର୍ଷକ ମିଳିଛି। ତଳର ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।')}
+        <ul className="ml-4 mt-1 list-disc">{duplicateHeadings.map((heading, index) => <li key={index}>{heading}</li>)}</ul>
+      </div>}
+      <button type="button" className={optionClass + ' justify-self-start border border-emerald-900/20'} disabled={busy || !pasted.trim()} onClick={() => {
+        const fields = parsePastedLetter(pasted);
         setDraft(previous => ({ ...previous, ...fields, type: fields.subject ? classify(fields.subject) : previous.type }));
-        setNotice(text.trim() ? 'Review the detected details below before issuing.' : '');
-      }} /></label>
+        setNotice(t('Review the imported details and edit the draft before issuing.', 'ଜାରି ପୂର୍ବରୁ ଆମଦାନୀ ହୋଇଥିବା ବିବରଣୀ ଓ ଖସଡ଼ା ଯାଞ୍ଚ କରନ୍ତୁ।'));
+      }}>{t('Import draft for review', 'ଯାଞ୍ଚ ପାଇଁ ଖସଡ଼ା ଆଣନ୍ତୁ')}</button>
       <label>{t("Reply to a received PDF", "ପ୍ରାପ୍ତ PDF ପତ୍ରର ଉତ୍ତର")}<input className={fieldClass} type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => {
         const file = event.target.files?.[0];
         event.target.value = '';
         if (file) void readMemo(file);
       }} /></label>
       {source && <details><summary>{t("Read extracted memo text", "ପ୍ରାପ୍ତ ପତ୍ରର ପାଠ୍ୟ")}</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
+      </>}
       <div className="grid gap-3 sm:grid-cols-2">
         <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
-          {letterTypes.filter(type => type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
+          {letterTypes.filter(type => mode === 'template' ? type === 'Birth enquiry' || type === 'Death enquiry' : type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
         </select></label>
         <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
           <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
@@ -333,7 +400,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         {([['subject', t('Subject', 'ବିଷୟ')], ['reference', t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')], ['deadline', t('Response deadline', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ')], ['enclosure', t('Enclosures', 'ସଂଲଗ୍ନକ')]] as const).map(([key, label]) =>
           <label key={key}>{label}<input className={fieldClass} value={draft[key]} required={key === 'subject'} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
       </div>
-      {(draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
+      {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
         type={draft.type}
         language={draft.language}
         disabled={busy}
@@ -349,12 +416,16 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         }}
       /></div>}
       <label>{t("Letter body", "ପତ୍ରର ମୂଳ ପାଠ୍ୟ")}<textarea className={fieldClass} rows={7} value={draft.body} required onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>
-      <details>
-        <summary>{t("Preview official letter", "ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ")}</summary>
-        {letterPreview(draft, 'dispatch-draft-letter', layout, officer, '—', dispatchDate(), signed && !signatureLoading ? signature : undefined)}
+        </div>
+        <div className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 print:block print:p-0 print:bg-transparent`}>
+          <h2 className="font-semibold text-emerald-950">{t('Live letter preview', 'ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ')}</h2>
+          {letterPreview(draft, 'dispatch-draft-letter', layout, officer, '—', dispatchDate(), signed && !signatureLoading ? signature : undefined)}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-3 border-t border-emerald-900/15 pt-4">
         <PrintReportButton targetId="dispatch-draft-letter" language={interfaceLanguage}
-          disabled={busy || !draft.body.trim() || (signed && (!signature || signatureLoading))} />
-      </details>
+          disabled={busy || !draft.body.trim() || (signed && (!signature || signatureLoading))}
+          label={t('Print draft / Save as PDF', 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ / PDF')} />
       {uid ? <>
         {paperField}
         <p>{t("Check the letter before issuing. The register assigns its official number and date.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
@@ -364,7 +435,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
           <option value="en">{t('English', 'ଇଂରାଜୀ')}{signatures.en ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
           <option value="or">{t('Odia', 'ଓଡ଼ିଆ')}{signatures.or ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
         </select></label>
-        {signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Signature selected for this letter" />}
+        {signed && signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Signature selected for this letter" />}
         <details>
           <summary>{t("Manage signatures", "ସ୍ୱାକ୍ଷର ପରିଚାଳନା")}</summary>
           <label className="block pt-2">{signatureLanguage === 'or' ? 'Odia' : 'English'} signature PNG
@@ -383,9 +454,10 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
           <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>{t("Issue & Save PDF", "ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ")}</button>
         </div>
       </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
-      <p role="status" className="text-sm text-slate-700">{notice}</p>
-    </form>
-    {issued && <section className="space-y-2 rounded-xl bg-white p-4 shadow-sm">
+      </div>
+    </form>}
+    <p role="status" className="text-sm text-slate-700">{notice}</p>
+    {tab === 'register' && issued && <section className={panel + ' space-y-2'}>
       <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
@@ -410,23 +482,31 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       }}><input className="rounded border p-2" aria-label={t('Cancellation reason', 'ବାତିଲର କାରଣ')} placeholder={t('Cancellation reason', 'ବାତିଲର କାରଣ')} value={cancelReason} required onChange={event => setCancelReason(event.target.value)} />
       <button className="rounded border px-3 py-2" disabled={busy}>{t("Cancel issued letter", "ଜାରି ପତ୍ର ବାତିଲ କରନ୍ତୁ")}</button></form>}
     </section>}
-    <section className="space-y-3 rounded-xl bg-white p-4 shadow-sm">
+    {tab === 'register' && <section className={panel + ' space-y-3'}>
       <h2 className="text-xl font-semibold">{t("Dispatch register", "ପ୍ରେରଣ ପଞ୍ଜି")}</h2>
-      <div className="flex flex-wrap gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+        <label>{t('Search letters', 'ପତ୍ର ଖୋଜନ୍ତୁ')}<input className={fieldClass} type="search" value={search}
+          placeholder={t('Number, subject, recipient or reference', 'ସଂଖ୍ୟା, ବିଷୟ, ପ୍ରାପ୍ତକର୍ତ୍ତା ବା ସୂତ୍ର')}
+          onChange={event => setSearch(event.target.value)} /></label>
         <label>{t("Year", "ବର୍ଷ")}<select className={fieldClass} value={year} onChange={event => setYear(event.target.value)}>
           {Array.from({ length: 10 }, (_, index) => String(Number(currentYear) - index)).map(option => <option key={option}>{option}</option>)}
         </select></label>
         <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="">{t("All types", "ସମସ୍ତ ପ୍ରକାର")}</option>{letterTypes.map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
         </select></label>
+        <label>{t('From date', 'ତାରିଖଠାରୁ')}<input className={fieldClass} type="date" value={fromDate} onChange={event => setFromDate(event.target.value)} /></label>
+        <label>{t('To date', 'ତାରିଖ ପର୍ଯ୍ୟନ୍ତ')}<input className={fieldClass} type="date" value={toDate} onChange={event => setToDate(event.target.value)} /></label>
       </div>
       <div className="overflow-x-auto"><table className="w-full text-left">
-        <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
-        <tbody>{entries.filter(entry => !filter || entry.type === filter).map(entry =>
+        <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
+        <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td></tr>)}</tbody>
+            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
+            <td className="p-2">{entry.pdfParts ? <button className="whitespace-nowrap text-emerald-900 underline" type="button" disabled={busy}
+              onClick={() => void openPdf(entry)}>{t('Download PDF', 'PDF ଡାଉନଲୋଡ୍')}</button> : '—'}</td></tr>)}</tbody>
       </table></div>
       {!entries.length && <p>{uid ? t('No letters in this year’s register.', 'ଏହି ବର୍ଷର ପଞ୍ଜିରେ ପତ୍ର ନାହିଁ।') : t('Sign in to view your register.', 'ପଞ୍ଜି ଦେଖିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
-    </section>
+      {entries.length > 0 && !matchingEntries.length && <p>{t('No letters match the current filters.', 'ବର୍ତ୍ତମାନର ଚୟନ ସହ କୌଣସି ପତ୍ର ମେଳ ଖାଉନାହିଁ।')}</p>}
+    </section>}
   </section>;
 }
