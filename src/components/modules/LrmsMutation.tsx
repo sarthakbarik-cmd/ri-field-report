@@ -1,3 +1,4 @@
+import { getRIProfile } from '../../utils/storage';
 import { LrmsEvidence } from './LrmsEvidence';
 import { useState } from 'react';
 import { buildLrmsForwarding, parseLrmsMutation } from '../../utils/lrmsMutation';
@@ -9,6 +10,8 @@ const fields = [
   ['applicant', 'Applicant', 'ଆବେଦନକାରୀ'], ['parent', 'Father / husband', 'ପିତା / ସ୍ୱାମୀ'],
   ['address', 'Address', 'ଠିକଣା'], ['contact', 'Contact', 'ଯୋଗାଯୋଗ'], ['mouza', 'Mouza', 'ମୌଜା'],
   ['deedNumber', 'Deed number', 'ଦଲିଲ ସଂଖ୍ୟା'], ['deedDate', 'Deed date', 'ଦଲିଲ ତାରିଖ'],
+  ['rorDate', 'RoR verification report date', 'ଖତିୟାନ ଯାଞ୍ଚ ତାରିଖ'],
+  ['policeStation', 'Police station', 'ଥାନା'], ['registrationOffice', 'Registration office', 'ପଞ୍ଜୀକରଣ କାର୍ଯ୍ୟାଳୟ'],
   ['hearingDate', 'Hearing date', 'ଶୁଣାଣି ତାରିଖ'], ['caseStatus', 'Case status', 'ମାମଲା ସ୍ଥିତି'],
   ['possessionType', 'Possession type', 'ଦଖଲ ପ୍ରକାର'], ['possessionStatus', 'Possession status', 'ଦଖଲ ସ୍ଥିତି'],
   ['furtherHearing', 'Further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି'], ['applicantHolding', 'Applicant has a holding', 'ଆବେଦନକାରୀଙ୍କ ଖାତା ଅଛି'],
@@ -98,6 +101,9 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
         ['general', 'General notice published?', 'ସାଧାରଣ ନୋଟିସ୍ ପ୍ରକାଶ ହୋଇଛି କି?'], ['return', 'Service return received?', 'ତାମିଲ ରିପୋର୍ଟ ମିଳିଛି କି?'],
         ['objection', 'Objection received?', 'ଆପତ୍ତି ମିଳିଛି କି?'], ['deed', 'Original deed compared?', 'ମୂଳ ଦଲିଲ ଯାଞ୍ଚ ହୋଇଛି କି?'],
+        ['expired', 'Objection period expired before hearing?', 'ଶୁଣାଣି ପୂର୍ବରୁ ଆପତ୍ତି ଅବଧି ଶେଷ ହୋଇଛି କି?'],
+        ['sketch', 'Sketch map on record?', 'ନକ୍ସା ମାମଲା ରେକର୍ଡରେ ଅଛି କି?'],
+        ['feeExempt', 'Measurement fee not applicable?', 'ମାପ ଶୁଳ୍କ ପ୍ରଯୁଜ୍ୟ ନୁହେଁ କି?'],
       ] as const).map(([key, en, or]) => <label key={key}>{t(en, or)}
         <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
           <option value="">{t('Unconfirmed', 'ନିଶ୍ଚିତ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
@@ -105,6 +111,12 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       </label>)}</div>
       <section className={panel}>
         <h3 className="font-bold">{t('English forwarding draft', 'ଇଂରାଜୀ ପ୍ରେରଣ ଖସଡ଼ା')}</h3>
+        <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}
+          <input className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
+        </label>
+        <label className="block">{t('Proposed beneficiaries (include succession basis if applicable)', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ ଓ ଉତ୍ତରାଧିକାର ଆଧାର')}
+          <input className={field} value={review.beneficiaries} onChange={event => setReview({ ...review, beneficiaries: event.target.value })} />
+        </label>
         <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}
           <textarea className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
         </label>
@@ -115,7 +127,8 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <button type="button" disabled={!review.caseNumber.trim()} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
           onClick={() => {
             if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
-            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation));
+            const profile = getRIProfile();
+            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }));
             setCopyStatus('');
           }}>{t('Generate forwarding draft', 'ପ୍ରେରଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>
         {forwarding && <>

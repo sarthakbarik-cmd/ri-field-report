@@ -54,6 +54,11 @@ export function parseLrmsMutation(source: string) {
     seller: read(/Under the deed,\s*(.+?)\s+conveyed/i) || read(/\bfrom the rightful persons namely\s+(.+?)(?=\s+The Amin\b|\s+The field enquiry\b|$)/i),
     buyer: read(/Under the deed,.+?\bto\s+((?:Smt|Sri|Shri)\.?\s*[^.]+)\./i) || hearingApplicant,
     hearingDate,
+    rorDate: history.find(order => /Received the RoR verification report/i.test(order.notes))?.date || '',
+    policeStation: read(/\bMouza\s*[-—–:].+?\bP\.?\s*S\.?\s*[-—–:]\s*(.+?)(?=\s+(?:Mouza\s+)?Khata No\b|$)/i),
+    registrationOffice: read(/\bregistered at\s+([^,.]+)(?=[,.])/i),
+    confirmedObjectionDays: '',
+    beneficiaries: '',
     caseStatus: read(/\bCase Status\s*:\s*(Uncontested|Contested)\b/i),
     possessionType: read(/Possession Type\s*:\s*(.+?)(?=\s+Measurement Fee\s*:|$)/i),
     possessionStatus: read(/Possession Status\s*:\s*(Yes|No)\b/i),
@@ -73,38 +78,65 @@ export function buildLrmsForwarding(
   answers: Record<string, string>,
   findings: string,
   recommendation: string,
+  office: { circle?: string; tahasil?: string } = {},
 ) {
-  const lines = [
-    `Mutation Case No. ${review.caseNumber.trim()}`,
-    [review.instituted && `Instituted on ${review.instituted}`, review.hearingDate && `hearing date ${review.hearingDate}`].filter(Boolean).join(' · '),
-    review.applicant && `Applicant: ${review.applicant}${review.parent ? ` (father/husband: ${review.parent})` : ''}.`,
-    [review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`].filter(Boolean).length
-      ? `Registered sale deed ${[review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`].filter(Boolean).join(' ')}.` : '',
-    review.buyer && `Buyer: ${review.buyer}.`,
-    review.seller && `Seller(s): ${review.seller}.`,
-  ];
+  const introduction = [
+    review.instituted && `was instituted on ${review.instituted}`,
+    review.applicant && `on the application of ${review.applicant}${review.parent ? ` (father/husband: ${review.parent})` : ''}${review.address ? `, of ${review.address}` : ''}`,
+  ].filter(Boolean).join(' ');
+  const days = review.confirmedObjectionDays.trim();
+  const expiry = answers.expired === 'yes' && /^\d+$/.test(days) && Number(days) > 0
+    ? ` after expiry of the ${Number(days)}-day objection period` : '';
   const statements: [string, string, string][] = [
-    ['field', 'Field verification was conducted.', 'Field verification has not been conducted.'],
-    ['notice', 'Individual notices were served.', 'Individual notice service is pending.'],
-    ['general', 'General notice was published.', 'General notice publication is pending.'],
+    ['notice', 'Individual notices were duly served.', 'Individual notices have not been served.'],
+    ['general', 'The general notice was published in the locality.', 'The general notice has not been published.'],
     ['return', 'The service return was received.', 'The service return has not been received.'],
-    ['objection', 'An objection was received.', 'No objection was reported.'],
-    ['deed', 'The original deed was compared with the copy on record.', 'The original deed has not been compared with the copy on record.'],
+    ['objection', 'An objection was received.', answers.expired === 'yes' ? 'No objection was received within the stipulated period.' : 'No objection was reported.'],
+    ['field', 'Field verification was conducted.', 'Field verification has not been conducted.'],
+    ['sketch', 'The sketch map forms part of the case record.', ''],
+    ['feeExempt', 'Measurement fee is not applicable.', ''],
   ];
-  const confirmed = statements.flatMap(([key, yes, no]) => answers[key] === 'yes' ? [yes] : answers[key] === 'no' ? [no] : []);
-  const schedule = review.plots.filter(row => row.khata || row.plot).map(row => [
-    row.khata && `Khata ${row.khata}`, row.plot && `Plot ${row.plot}`,
-    row.kisam && `Kisam ${row.kisam}`, row.satwa && `Satwa ${row.satwa}`,
-    row.acres && `recorded area Ac. ${row.acres}`,
-  ].filter(Boolean).join(' · '));
+  const confirmed = (keys: string[]) => statements.filter(([key]) => keys.includes(key)).map(([key, yes, no]) =>
+    answers[key] === 'yes' ? yes : answers[key] === 'no' ? no : '').filter(Boolean).join(' ');
+  const rows = review.plots.filter(row => row.khata || row.plot);
+  const single = rows.length === 1 ? rows[0] : undefined;
+  const area = review.proposedArea.trim();
+  const acreage = (value: string) => /^\d+(?:\.\d{1,4})?$/.test(value.trim()) ? Math.round(Number(value) * 10000) : NaN;
+  const total = single ? acreage(single.acres) : NaN;
+  const proposed = acreage(area);
+  const balance = Number.isSafeInteger(total) && Number.isSafeInteger(proposed) && proposed > 0 && total >= proposed
+    ? ((total - proposed) / 10000).toFixed(4) : '';
+  const deed = [review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`,
+    review.registrationOffice && `registered at ${review.registrationOffice}`].filter(Boolean).join(' ');
+  const approvalOffice = `the Tahasildar / Additional Tahasildar${office.tahasil ? `, ${office.tahasil}` : ''}`;
   const sections = [
-    lines.filter(Boolean).join('\n'),
-    confirmed.join(' '),
-    findings.trim(),
-    ['Land schedule', review.mouza && `Mouza: ${review.mouza}`, ...schedule,
-      review.proposedArea && `Proposed mutation area: Ac. ${review.proposedArea}`,
+    [`MUTATION CASE NO. ${review.caseNumber.trim()}`, review.hearingDate && `Hearing date — ${review.hearingDate}`,
+      [office.circle && `RI Circle — ${office.circle}`, office.tahasil && `Tahasil ${office.tahasil}`].filter(Boolean).join(', '),
     ].filter(Boolean).join('\n'),
-    recommendation.trim(),
+    [introduction && `The case ${review.instituted ? introduction : `was opened ${introduction}`}.`,
+      review.hearingDate && (expiry ? `The case was taken up for hearing on ${review.hearingDate}${expiry}.` : `The recorded hearing date is ${review.hearingDate}.`),
+      confirmed(['notice', 'general', 'return', 'objection']),
+    ].filter(Boolean).join(' '),
+    review.recordedTenants && [review.rorDate && `The Record Keeper’s RoR verification report is dated ${review.rorDate}.`,
+      'RECORDED TENANTS AS PER RoR', review.recordedTenants.trim()].filter(Boolean).join('\n'),
+    [deed && `Registered Sale Deed ${deed}.`,
+      answers.deed === 'yes' && 'The original deed was compared with the photocopy on record.',
+      answers.deed === 'no' && 'The original deed has not been compared with the photocopy on record.',
+      review.seller && `Seller(s): ${review.seller.trim()}.`, review.buyer && `Buyer: ${review.buyer.trim()}.`,
+    ].filter(Boolean).join(' '),
+    [confirmed(['field']), findings.trim(), confirmed(['sketch', 'feeExempt'])].filter(Boolean).join(' '),
+    [review.beneficiaries.trim() && `Proposed beneficiary or beneficiaries: ${review.beneficiaries.trim()}.`, recommendation.trim(),
+      balance && Number(balance) > 0 && `The balance area in the existing RoR would be Ac. ${balance}, subject to approval.`,
+    ].filter(Boolean).join(' '),
+    ['LAND SCHEDULE', review.mouza && `Mouza — ${review.mouza}`, review.policeStation && `P.S. — ${review.policeStation}`,
+      ...rows.map(row => [[row.khata && `Khata No. ${row.khata}`, row.plot && `Plot No. ${row.plot}`].filter(Boolean).join(', '),
+        row.satwa && `Satwa — ${row.satwa}`, row.kisam && `Kisam — ${row.kisam}`,
+        row.acres && `Total recorded area — Ac. ${row.acres}${row.hectares ? ` (${row.hectares} ha)` : ''}`,
+      ].filter(Boolean).join('\n')),
+      area && `Proposed area for mutation — Ac. ${area}`,
+      balance && `Balance area in the existing RoR — Ac. ${balance}`,
+    ].filter(Boolean).join('\n'),
+    `The case record is forwarded to ${approvalOffice} for approval.`,
   ];
   return sections.filter(Boolean).join('\n\n');
 }
