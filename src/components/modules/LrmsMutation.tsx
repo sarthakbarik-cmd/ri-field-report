@@ -1,6 +1,6 @@
 import { LrmsEvidence } from './LrmsEvidence';
 import { useState } from 'react';
-import { parseLrmsMutation } from '../../utils/lrmsMutation';
+import { buildLrmsForwarding, parseLrmsMutation } from '../../utils/lrmsMutation';
 
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-5';
@@ -23,6 +23,20 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [extracted, setExtracted] = useState<ReturnType<typeof parseLrmsMutation>>();
   const [review, setReview] = useState<typeof extracted>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [findings, setFindings] = useState('');
+  const [recommendation, setRecommendation] = useState('');
+  const [forwarding, setForwarding] = useState('');
+  const [copyStatus, setCopyStatus] = useState('');
+
+  async function copyForwarding() {
+    try {
+      await navigator.clipboard.writeText(forwarding);
+      setCopyStatus(t('Draft copied.', 'ଖସଡ଼ା କପି ହୋଇଛି।'));
+    } catch {
+      setCopyStatus(t('Select the draft text and copy it manually.', 'ଖସଡ଼ା ବାଛି କପି କରନ୍ତୁ।'));
+    }
+  }
+
   return <section className="mx-auto max-w-6xl space-y-4 p-4">
     <form className={panel} onSubmit={event => {
       event.preventDefault();
@@ -31,6 +45,10 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setExtracted(result);
       setReview(result);
       setAnswers({});
+      setFindings('');
+      setRecommendation('');
+      setForwarding('');
+      setCopyStatus('');
       setRevision(value => value + 1);
     }}>
       <h1 className="text-2xl font-bold">{t('LRMS Mutation Forwarding', 'LRMS ମ୍ୟୁଟେସନ୍ ପ୍ରେରଣ')}</h1>
@@ -85,6 +103,31 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           <option value="">{t('Unconfirmed', 'ନିଶ୍ଚିତ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
         </select>
       </label>)}</div>
+      <section className={panel}>
+        <h3 className="font-bold">{t('English forwarding draft', 'ଇଂରାଜୀ ପ୍ରେରଣ ଖସଡ଼ା')}</h3>
+        <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}
+          <textarea className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
+        </label>
+        <label className="block">{t('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}
+          <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
+        </label>
+        <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
+        <button type="button" disabled={!review.caseNumber.trim()} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
+          onClick={() => {
+            if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
+            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation));
+            setCopyStatus('');
+          }}>{t('Generate forwarding draft', 'ପ୍ରେରଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>
+        {forwarding && <>
+          <label className="block">{t('Edit draft before copying', 'କପି ପୂର୍ବରୁ ଖସଡ଼ା ସମ୍ପାଦନ କରନ୍ତୁ')}
+            <textarea lang="en" className={field} rows={14} value={forwarding} onChange={event => { setForwarding(event.target.value); setCopyStatus(''); }} />
+          </label>
+          <button type="button" className="rounded-lg border px-3 py-2" onClick={() => void copyForwarding()}>
+            {t('Copy for LRMS', 'LRMS ପାଇଁ କପି କରନ୍ତୁ')}
+          </button>
+        </>}
+        {copyStatus && <p role="status">{copyStatus}</p>}
+      </section>
       <details><summary>{t('Order-sheet history', 'ଆଦେଶ ପତ୍ର ଇତିହାସ')}</summary>
         {extracted.history.map((order, index) => <div className="mt-2" key={index}><strong>{order.date}</strong><p className="whitespace-pre-wrap">{order.notes}</p></div>)}
       </details>

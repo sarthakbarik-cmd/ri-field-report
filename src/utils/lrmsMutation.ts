@@ -67,3 +67,44 @@ export function parseLrmsMutation(source: string) {
     plots: [...plots.values()],
   };
 }
+
+export function buildLrmsForwarding(
+  review: ReturnType<typeof parseLrmsMutation>,
+  answers: Record<string, string>,
+  findings: string,
+  recommendation: string,
+) {
+  const lines = [
+    `Mutation Case No. ${review.caseNumber.trim()}`,
+    [review.instituted && `Instituted on ${review.instituted}`, review.hearingDate && `hearing date ${review.hearingDate}`].filter(Boolean).join(' · '),
+    review.applicant && `Applicant: ${review.applicant}${review.parent ? ` (father/husband: ${review.parent})` : ''}.`,
+    [review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`].filter(Boolean).length
+      ? `Registered sale deed ${[review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`].filter(Boolean).join(' ')}.` : '',
+    review.buyer && `Buyer: ${review.buyer}.`,
+    review.seller && `Seller(s): ${review.seller}.`,
+  ];
+  const statements: [string, string, string][] = [
+    ['field', 'Field verification was conducted.', 'Field verification has not been conducted.'],
+    ['notice', 'Individual notices were served.', 'Individual notice service is pending.'],
+    ['general', 'General notice was published.', 'General notice publication is pending.'],
+    ['return', 'The service return was received.', 'The service return has not been received.'],
+    ['objection', 'An objection was received.', 'No objection was reported.'],
+    ['deed', 'The original deed was compared with the copy on record.', 'The original deed has not been compared with the copy on record.'],
+  ];
+  const confirmed = statements.flatMap(([key, yes, no]) => answers[key] === 'yes' ? [yes] : answers[key] === 'no' ? [no] : []);
+  const schedule = review.plots.filter(row => row.khata || row.plot).map(row => [
+    row.khata && `Khata ${row.khata}`, row.plot && `Plot ${row.plot}`,
+    row.kisam && `Kisam ${row.kisam}`, row.satwa && `Satwa ${row.satwa}`,
+    row.acres && `recorded area Ac. ${row.acres}`,
+  ].filter(Boolean).join(' · '));
+  const sections = [
+    lines.filter(Boolean).join('\n'),
+    confirmed.join(' '),
+    findings.trim(),
+    ['Land schedule', review.mouza && `Mouza: ${review.mouza}`, ...schedule,
+      review.proposedArea && `Proposed mutation area: Ac. ${review.proposedArea}`,
+    ].filter(Boolean).join('\n'),
+    recommendation.trim(),
+  ];
+  return sections.filter(Boolean).join('\n\n');
+}
