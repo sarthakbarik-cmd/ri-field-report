@@ -1,3 +1,4 @@
+import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import type { LrmsOutcome } from '../../utils/lrmsMutation';
 import { getRIProfile } from '../../utils/storage';
 import { LrmsEvidence } from './LrmsEvidence';
@@ -20,6 +21,15 @@ const fields = [
   ['buyer', 'Buyer', 'କ୍ରେତା'], ['proposedArea', 'Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ରକବା (ଏକର)'],
 ] as const;
 
+const enquiryQuestions = [
+        ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
+        ['general', 'General notice published?', 'ସାଧାରଣ ନୋଟିସ୍ ପ୍ରକାଶ ହୋଇଛି କି?'], ['return', 'Service return received?', 'ତାମିଲ ରିପୋର୍ଟ ମିଳିଛି କି?'],
+        ['objection', 'Objection received?', 'ଆପତ୍ତି ମିଳିଛି କି?'], ['deed', 'Original deed compared?', 'ମୂଳ ଦଲିଲ ଯାଞ୍ଚ ହୋଇଛି କି?'],
+        ['expired', 'Objection period expired before hearing?', 'ଶୁଣାଣି ପୂର୍ବରୁ ଆପତ୍ତି ଅବଧି ଶେଷ ହୋଇଛି କି?'],
+        ['sketch', 'Sketch map on record?', 'ନକ୍ସା ମାମଲା ରେକର୍ଡରେ ଅଛି କି?'],
+        ['feeExempt', 'Measurement fee not applicable?', 'ମାପ ଶୁଳ୍କ ପ୍ରଯୁଜ୍ୟ ନୁହେଁ କି?'],
+      ] as const;
+
 export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const [revision, setRevision] = useState(0);
@@ -32,6 +42,9 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [hearingReason, setHearingReason] = useState('');
   const [nextDate, setNextDate] = useState('');
   const [draftOutcome, setDraftOutcome] = useState<LrmsOutcome['kind']>();
+  const [showReport, setShowReport] = useState(false);
+  const [reportLanguage, setReportLanguage] = useState(language);
+  const reportText = (en: string, or: string) => reportLanguage === 'or' ? or : en;
   const [findings, setFindings] = useState('');
   const [recommendation, setRecommendation] = useState('');
   const [forwarding, setForwarding] = useState('');
@@ -59,6 +72,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setHearingReason('');
       setNextDate('');
       setDraftOutcome(undefined);
+      setShowReport(false);
       setFindings('');
       setRecommendation('');
       setForwarding('');
@@ -109,14 +123,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <p className="text-amber-900">{t('Review applicant and deed buyer names against the original deed. Record the relationship or explanation during enquiry.', 'ଆବେଦନକାରୀ ଓ କ୍ରେତାଙ୍କ ନାମ ମୂଳ ଦଲିଲ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
       <div key={revision}><LrmsEvidence language={language} review={review} /></div>
       <h3 className="font-bold">{t('Enquiry confirmation', 'ତଦନ୍ତ ନିଶ୍ଚିତକରଣ')}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">{([
-        ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
-        ['general', 'General notice published?', 'ସାଧାରଣ ନୋଟିସ୍ ପ୍ରକାଶ ହୋଇଛି କି?'], ['return', 'Service return received?', 'ତାମିଲ ରିପୋର୍ଟ ମିଳିଛି କି?'],
-        ['objection', 'Objection received?', 'ଆପତ୍ତି ମିଳିଛି କି?'], ['deed', 'Original deed compared?', 'ମୂଳ ଦଲିଲ ଯାଞ୍ଚ ହୋଇଛି କି?'],
-        ['expired', 'Objection period expired before hearing?', 'ଶୁଣାଣି ପୂର୍ବରୁ ଆପତ୍ତି ଅବଧି ଶେଷ ହୋଇଛି କି?'],
-        ['sketch', 'Sketch map on record?', 'ନକ୍ସା ମାମଲା ରେକର୍ଡରେ ଅଛି କି?'],
-        ['feeExempt', 'Measurement fee not applicable?', 'ମାପ ଶୁଳ୍କ ପ୍ରଯୁଜ୍ୟ ନୁହେଁ କି?'],
-      ] as const).map(([key, en, or]) => <label key={key}>{t(en, or)}
+      <div className="grid gap-3 sm:grid-cols-2">{enquiryQuestions.map(([key, en, or]) => <label key={key}>{t(en, or)}
         <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
           <option value="">{t('Unconfirmed', 'ନିଶ୍ଚିତ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
         </select>
@@ -179,6 +186,59 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           </button>
         </>}
         {copyStatus && <p role="status">{copyStatus}</p>}
+      </section>
+      <section className={panel}>
+        <div className="flex flex-wrap items-end gap-3">
+          <button type="button" className="rounded-lg border px-3 py-2" aria-expanded={showReport}
+            disabled={!review.caseNumber.trim()} onClick={() => setShowReport(value => !value)}>
+            {showReport ? t('Hide enquiry report', 'ତଦନ୍ତ ପ୍ରତିବେଦନ ଲୁଚାନ୍ତୁ') : t('Preview enquiry report', 'ତଦନ୍ତ ପ୍ରତିବେଦନ ଦେଖନ୍ତୁ')}
+          </button>
+          {showReport && <label>{t('Report language', 'ପ୍ରତିବେଦନର ଭାଷା')}
+            <select className={field} value={reportLanguage} onChange={event => setReportLanguage(event.target.value === 'or' ? 'or' : 'en')}>
+              <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
+            </select>
+          </label>}
+        </div>
+        {showReport && <>
+          <article id="lrms-enquiry-report" lang={reportLanguage} className="space-y-3 bg-white p-4 text-black">
+            <header className="text-center">
+              <h2 className="text-xl font-bold">{reportText('Mutation Field Enquiry Report', 'ମ୍ୟୁଟେସନ୍ କ୍ଷେତ୍ର ତଦନ୍ତ ପ୍ରତିବେଦନ')}</h2>
+              <p>{reportText('Mutation Case No.', 'ମ୍ୟୁଟେସନ୍ ମାମଲା ସଂଖ୍ୟା')} {review.caseNumber}</p>
+            </header>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm">
+              {fields.filter(([key]) => key !== 'contact' && key !== 'proposedArea' && review[key].trim()).map(([key, en, or]) =>
+                <div key={key}><dt className="font-semibold">{reportText(en, or)}</dt><dd>{review[key]}</dd></div>)}
+            </dl>
+            {review.seller.trim() && <p><strong>{reportText('Seller(s)', 'ବିକ୍ରେତା')}</strong> · {review.seller}</p>}
+            {review.recordedTenants.trim() && <p><strong>{reportText('Recorded tenants', 'ରେକର୍ଡଭୁକ୍ତ ରୟତ')}</strong> · {review.recordedTenants}</p>}
+            {review.plots.length > 0 && <table className="w-full border-collapse text-sm">
+              <caption className="mb-1 text-left font-bold">{reportText('Land schedule', 'ଜମି ବିବରଣୀ')}</caption>
+              <thead><tr>{[
+                reportText('Khata', 'ଖାତା'), reportText('Plot', 'ପ୍ଲଟ୍'), reportText('Kisam', 'କିସମ'),
+                reportText('Recorded acres', 'ରେକର୍ଡ ରକବା (ଏକର)'),
+              ].map(label => <th key={label} scope="col" className="border border-slate-400 p-1 text-left">{label}</th>)}</tr></thead>
+              <tbody>{review.plots.map((row, index) => <tr key={index}>
+                {[row.khata, row.plot, row.kisam, row.acres].map((value, cell) => <td key={cell} className="border border-slate-400 p-1">{value}</td>)}
+              </tr>)}</tbody>
+            </table>}
+            {outcome === 'mutation' && review.proposedArea.trim() && <p>{reportText('Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ମ୍ୟୁଟେସନ୍ ରକବା (ଏକର)')} · {review.proposedArea}</p>}
+            {enquiryQuestions.some(([key]) => answers[key]) && <dl className="grid grid-cols-2 gap-1 text-sm">
+              {enquiryQuestions.filter(([key]) => answers[key]).map(([key, en, or]) => <div key={key}>
+                <dt className="font-semibold">{reportText(en, or)}</dt>
+                <dd>{answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : reportText('No', 'ନା')}</dd>
+              </div>)}
+            </dl>}
+            {findings.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Enquiry findings', 'ତଦନ୍ତ ଫଳାଫଳ')}</strong>{'\n'}{findings}</p>}
+            {outcome === 'mutation' && recommendation.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}</strong>{'\n'}{recommendation}</p>}
+            {outcome === 'rejection' && rejectionReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for recommending rejection', 'ନାମଞ୍ଜୁର ସୁପାରିଶର କାରଣ')}</strong>{'\n'}{rejectionReason}</p>}
+            {outcome === 'further-hearing' && hearingReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}</strong>{'\n'}{hearingReason}</p>}
+            <footer className="break-inside-avoid text-right">
+              <div className="ml-auto min-h-10 w-32" data-ri-signature-slot />
+              <p>{reportText('Revenue Inspector', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ')}</p>
+            </footer>
+          </article>
+          <ReportPreviewAction targetId="lrms-enquiry-report" language={language} />
+        </>}
       </section>
       <details><summary>{t('Order-sheet history', 'ଆଦେଶ ପତ୍ର ଇତିହାସ')}</summary>
         {extracted.history.map((order, index) => <div className="mt-2" key={index}><strong>{order.date}</strong><p className="whitespace-pre-wrap">{order.notes}</p></div>)}
