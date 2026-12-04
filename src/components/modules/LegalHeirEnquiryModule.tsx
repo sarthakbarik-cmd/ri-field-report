@@ -74,11 +74,13 @@ const ENQUIRY_HEIR_RELATIONSHIPS = [
 ] as const;
 
 interface LegalHeirEnquiryModuleProps {
+  initialReport?: LegalHeirEnquiryCase;
   onBackToDashboard: () => void;
   language: 'en' | 'or';
 }
 
 export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
+  initialReport,
   onBackToDashboard,
   language,
 }) => {
@@ -479,6 +481,13 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     setViewMode('editor');
     setActiveTab('form');
   };
+
+  useEffect(() => {
+    if (initialReport && user) {
+      handleOpenCase(initialReport);
+      setActiveTab('report');
+    }
+  }, [initialReport, user?.uid]);
 
   // Delete case
   const handleConfirmDelete = async () => {

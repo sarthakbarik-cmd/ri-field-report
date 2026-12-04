@@ -164,6 +164,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
                 const uid = auth.currentUser?.uid;
                 const completed = handlePartialUpdate({
                   status: 'Completed',
+                  completedAt: caseData.completedAt || new Date().toISOString(),
                   verifiedAt: caseData.verifiedAt || new Date().toISOString(),
                 });
                 try {

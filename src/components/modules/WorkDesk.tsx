@@ -1,3 +1,6 @@
+import { watchWorkHistory } from '../../services/workDeskHistory';
+import type { WorkHistoryItem, WorkSource } from '../../services/workDeskHistory';
+import { downloadDispatchPdf } from '../../services/dispatchRegister';
 import { workDeskHoliday } from '../../utils/workDeskHolidays';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -40,12 +43,14 @@ function relevantDates(row: Work) {
   return [row.scheduled, row.due, row.visit, row.completed].filter(Boolean);
 }
 
-export function WorkDesk({ language }: { language: 'en' | 'or' }) {
+export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; onOpenSource: (source: WorkSource) => void }) {
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const [rows, setRows] = useState<WorkRow[]>([]);
+  const [history, setHistory] = useState<WorkHistoryItem[]>([]);
+  const [historyError, setHistoryError] = useState('');
   const [month, setMonth] = useState(today.slice(0, 7));
   const [selectedDay, setSelectedDay] = useState('');
   const [filter, setFilter] = useState<Filter>('today');
@@ -66,6 +71,18 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
       setError(failure.message);
     });
   }, [uid]);
+
+  useEffect(() => {
+    if (!uid) return;
+    return watchWorkHistory(uid, setHistory, failure => setHistoryError(failure.message));
+  }, [uid]);
+
+  const visibleHistory = history.filter(item => selectedDay ? item.date === selectedDay :
+    filter === 'done' || filter === 'all' || (filter === 'activity' && item.date < today) || (filter === 'today' && item.date === today));
+  const sourceLabel = (module: WorkHistoryItem['module']) => module === 'LEGAL_HEIR_ENQUIRY'
+    ? t('Legal Heir Enquiry', 'ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ') : module === 'COLUMN_2_CAMP'
+    ? t('Column 2 Camp · Annexure II', 'ଖାନା-୨ କ୍ୟାମ୍ପ · ପରିଶିଷ୍ଟ II')
+    : t('Khana-2 Offline Correction', 'ଖାନା-୨ ଅଫଲାଇନ୍ ସଂଶୋଧନ');
 
   const views: [Filter, string][] = [
     ['today', t('Today', 'ଆଜି')], ['upcoming', t('Upcoming', 'ଆଗାମୀ')],
@@ -132,6 +149,7 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
         <button type="button" className={outline} disabled={busy} onClick={() => open('grievance')}>{t('Log grievance', 'ଅଭିଯୋଗ ଲେଖନ୍ତୁ')}</button>
       </div>}
     </header>
+    {historyError && <p role="alert" className="text-sm text-rose-800">{t("Could not load the full case history.", "ସମ୍ପୂର୍ଣ୍ଣ ମାମଲା ଇତିହାସ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।")} {historyError}</p>}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
     {!uid ? <button type="button" className={button} onClick={() => void login().catch(failure => setError(String(failure)))}>
       {t('Sign in to open Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
@@ -178,7 +196,7 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
               const label = holidayLabel(date);
               const color = holiday.closed ? 'border-red-200 bg-red-50 text-red-800' :
                 holiday.optional ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-900/10 bg-white';
-              const count = rows.filter(row => relevantDates(row).includes(date)).length;
+              const count = rows.filter(row => relevantDates(row).includes(date)).length + history.filter(item => item.date === date).length;
               return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${date} · ${count}${label ? ` · ${label}` : ''}`} title={label || undefined}
                 className={`min-h-10 rounded-lg border text-sm ${color} ${selectedDay === date ? 'ring-2 ring-emerald-800' :
                   date === today ? 'font-bold ring-1 ring-emerald-700' : ''}`}
@@ -207,8 +225,22 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
             <h2 className="font-semibold">{selectedDay}</h2>
             {holidayLabel(selectedDay) && <p className={workDeskHoliday(selectedDay).closed ? 'text-red-800' : 'text-amber-900'}>{holidayLabel(selectedDay)}</p>}
           </div>}
-          {loading ? <p>{t('Loading work…', 'କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…')}</p> : !visible.length && <p className="text-sm text-slate-600">{t('No work in this view.', 'ଏଠାରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।')}</p>}
+          {loading ? <p>{t('Loading work…', 'କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…')}</p> : !visible.length && !visibleHistory.length && <p className="text-sm text-slate-600">{t('No work in this view.', 'ଏଠାରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।')}</p>}
           <ul className="space-y-2">
+            {visibleHistory.map(item => <li key={item.id} className="space-y-2 rounded-xl border border-emerald-900/15 bg-white p-3">
+              <strong>{sourceLabel(item.module)}</strong>
+              <p className="break-words text-sm">{item.reference}{item.location && ` · ${item.location}`}</p>
+              <p className="text-xs text-slate-600">{t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · {item.date}
+                {item.dispatch && ` · ${t('Dispatch no.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} ${item.dispatch.number}`}</p>
+              <div className="flex flex-wrap gap-2">
+                {item.source && <button type="button" className={outline} onClick={() => { if (item.source) onOpenSource(item.source); }}>
+                  {t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}
+                </button>}
+                {Boolean(item.dispatch?.pdfParts) && <button type="button" className={outline} onClick={() => {
+                  if (item.dispatch) void downloadDispatchPdf(uid, item.dispatch).catch(failure => setError(String(failure)));
+                }}>{t('Download PDF', 'PDF ଡାଉନଲୋଡ୍')}</button>}
+              </div>
+            </li>)}
             {visible.map(({ id, ...row }) => <li key={id} className="rounded-xl border border-emerald-900/15 bg-white p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 break-words">

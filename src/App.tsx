@@ -1,3 +1,4 @@
+import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
@@ -35,6 +36,7 @@ import { ArrowLeft } from 'lucide-react';
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
   const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
+  const [workSource, setWorkSource] = useState<WorkSource>();
   const [cases, setCases] = useState<CaseData[]>([]);
   const [activeCase, setActiveCase] = useState<CaseData | null>(null);
   const [currentView, setCurrentView] = useState<'dashboard' | 'workflow' | 'report'>('dashboard');
@@ -176,9 +178,10 @@ export default function App() {
     refreshCases();
   };
 
-  useEffect(() => { setShowVault(false); }, [user?.uid]);
+  useEffect(() => { setShowVault(false); setWorkSource(undefined); }, [user?.uid]);
 
   const handleSelectModule = (mod: ModuleType) => {
+    setWorkSource(undefined);
     if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || ['#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
       const url = new URL(window.location.href);
       url.hash = mod === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
@@ -187,6 +190,15 @@ export default function App() {
     setActiveModule(mod);
     setCurrentView('dashboard');
     window.scrollTo(0, 0);
+  };
+
+  const openWorkSource = (source: WorkSource) => {
+    handleSelectModule(source.module);
+    setWorkSource(source);
+    if (source.module === 'KHANA_2') {
+      setActiveCase(source.case);
+      setCurrentView('report');
+    }
   };
 
   return (
@@ -320,6 +332,7 @@ export default function App() {
         {/* MODULE 3: LEGAL HEIR CERTIFICATE ENQUIRY */}
         {activeModule === 'LEGAL_HEIR_ENQUIRY' && (
           <LegalHeirEnquiryModule
+            initialReport={workSource?.module === 'LEGAL_HEIR_ENQUIRY' ? workSource.case : undefined}
             onBackToDashboard={() => setActiveModule('HOME')}
             language={language}
           />
@@ -336,11 +349,12 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
-        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} /></div>}
+        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} /></div>}
         {activeModule === 'DISPATCH' && <div key={user?.uid || 'guest'}><DispatchModule profile={riProfile} interfaceLanguage={language} /></div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule
+            initialReport={workSource?.module === 'COLUMN_2_CAMP' ? workSource.case : undefined}
             onBackToDashboard={() => setActiveModule('HOME')}
             onOpenInKhana2={(correction) => {
               setActiveModule('KHANA_2');

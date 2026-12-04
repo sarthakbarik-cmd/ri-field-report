@@ -309,6 +309,7 @@ export interface FieldVerification {
 export type CaseStatus = 'Draft' | 'Verification Pending' | 'Completed';
 
 export interface CaseData {
+  completedAt?: string;
   sourceCampRecordId?: string;
   id: string; // Case ID: K2-YYYY-TAHASIL-MOUZA-KHATA-RANDOM
   caseNo?: string; // Standardized case no: e.g. COL2/2026/01
@@ -700,6 +701,7 @@ export interface Column2CampDeceasedRtGroup {
 }
 
 export interface Column2CampRecord {
+  completedAt?: string;
   bhulekhTenants?: RecordedTenant[];
   bhulekhSource?: string;
   bhulekhPlots?: PlotDetail[];

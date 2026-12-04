@@ -68,6 +68,7 @@ import { RevenueLineGenealogyTree, GenericGenealogyNode } from '../common/Revenu
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 
 interface Column2CampModuleProps {
+  initialReport?: Column2CampRecord;
   onBackToDashboard: () => void;
   onOpenInKhana2?: (correction: CaseData) => void;
   language: 'en' | 'or';
@@ -140,6 +141,7 @@ const applyRtEntriesToRecord = (
 };
 
 export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
+  initialReport,
   onBackToDashboard,
   onOpenInKhana2,
   language,
@@ -346,7 +348,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     setViewMode('editor');
   };
 
-  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false) => {
+  useEffect(() => {
+    if (initialReport && user) handleOpenRecord(initialReport, 'print');
+  }, [initialReport, user?.uid]);
+
+  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false) => {
     const hasCoreInfo =
       Boolean(record.mouza.trim()) &&
       Boolean(record.khataNo.trim()) &&
@@ -360,10 +366,15 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         ? 'Info Collected'
         : 'Draft');
 
+    if (markComplete && !hasCoreInfo) {
+      showNotice('error', 'Complete the village, khata and tenant details before closing this camp enquiry.');
+      return;
+    }
     const syncedRecord = applyRtEntriesToRecord(record, rtGroups);
     const toSave: Column2CampRecord = {
       ...syncedRecord,
       status: nextStatus,
+      completedAt: record.completedAt || (markComplete ? new Date().toISOString() : undefined),
       updatedAt: new Date().toISOString(),
     };
 
@@ -1927,6 +1938,13 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               
             </div>
 
+            {user && <div className="print:hidden">
+              {record.completedAt ? <p className="text-sm text-emerald-800">{language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ' : 'Camp enquiry completed'}</p> :
+                <button type="button" className="rounded-lg bg-emerald-900 px-3 py-2 text-sm text-white"
+                  onClick={() => void handleSaveRecord(record.status === 'Draft' ? undefined : record.status, true, true)}>
+                  {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
+                </button>}
+            </div>}
             <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} appliedSignature={record.riSignatureDataUrl} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
