@@ -10,6 +10,7 @@ import { useAuth } from '../lib/AuthContext';
 
 interface RIProfileModalProps {
   isOpen: boolean;
+  language: 'en' | 'or';
   onClose: () => void;
   currentProfile: RIProfile;
   onProfileUpdated: (updated: RIProfile) => void;
@@ -17,11 +18,27 @@ interface RIProfileModalProps {
 
 export const RIProfileModal: React.FC<RIProfileModalProps> = ({
   isOpen,
+  language,
   onClose,
   currentProfile,
   onProfileUpdated,
 }) => {
-  const { user, updateProfile } = useAuth();
+  const { user, updateProfile, driveSession, connectDrive } = useAuth();
+  const [connectingDrive, setConnectingDrive] = useState(false);
+  const [driveError, setDriveError] = useState('');
+  const t = (en: string, or: string) => language === 'or' ? or : en;
+
+  async function authorizeDrive() {
+    setConnectingDrive(true);
+    setDriveError('');
+    try {
+      await connectDrive();
+    } catch (error) {
+      setDriveError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setConnectingDrive(false);
+    }
+  }
 
   const [odiaLabels, setOdiaLabels] = useState({
     riNameOdia: currentProfile.riNameOdia ?? '',
@@ -372,6 +389,19 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
                 <span>{saving ? 'Saving…' : 'Save & Apply to System'}</span>
               </button>
             </div>
+            {user && <section className="space-y-2 rounded-xl border border-slate-200 p-4">
+              <h3 className="font-semibold">Google Drive</h3>
+              <p className="text-sm">{driveSession
+                ? t('Connected for all workspaces', 'ସମସ୍ତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ପାଇଁ ସଂଯୁକ୍ତ') + ' · ' + driveSession.account
+                : t('Connect once to file incoming letters and issued PDFs across the site.', 'ସମସ୍ତ କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ ପ୍ରାପ୍ତ ପତ୍ର ଓ ଜାରି PDF ସଂରକ୍ଷଣ ପାଇଁ ଥରେ ଯୋଡ଼ନ୍ତୁ।')}</p>
+              <button type="button" disabled={connectingDrive} onClick={() => void authorizeDrive()}
+                className="rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
+                {connectingDrive ? t('Connecting…', 'ସଂଯୋଗ ହେଉଛି…')
+                  : driveSession ? t('Reconnect Google Drive', 'Google Drive ପୁଣି ଯୋଡ଼ନ୍ତୁ')
+                    : t('Connect Google Drive', 'Google Drive ଯୋଡ଼ନ୍ତୁ')}
+              </button>
+              {driveError && <p role="alert" className="text-sm text-rose-800">{driveError}</p>}
+            </section>}
             {user && <ProfileSignatures uid={user.uid} />}
           </form>
         )}

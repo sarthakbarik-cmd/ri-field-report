@@ -1,11 +1,10 @@
-import { createGoogleDriveConnection } from '../../services/googleDrive';
 import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
 import { PrintReportButton } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
 import { cancelDispatch, dispatchDate, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
@@ -41,7 +40,7 @@ function classify(subject: string): LetterDraft['type'] {
 export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProfile; interfaceLanguage: LetterDraft['language'] }) {
   const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
   const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
-  const { user, login } = useAuth();
+  const { user, login, driveSession } = useAuth();
   const currentYear = dispatchDate().slice(0, 4);
   const [year, setYear] = useState(currentYear);
   const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage }));
@@ -60,11 +59,11 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [scanFile, setScanFile] = useState<File>();
   const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
   const [scanSubject, setScanSubject] = useState('');
-  const [driveAccount, setDriveAccount] = useState('');
+  const driveAccount = driveSession?.account;
   const [incomingRows, setIncomingRows] = useState<IncomingLetter[]>([]);
   const [incomingChoice, setIncomingChoice] = useState<{ reference: string; id: string }>();
   const [scanReference, setScanReference] = useState('');
-  const drive = useRef<ReturnType<typeof createGoogleDriveConnection> | null>(null);
+
   const [scanRecipient, setScanRecipient] = useState('');
   const [scanNotice, setScanNotice] = useState('');
 
@@ -164,20 +163,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const match = matches.find(item => item.id === linkChoice);
   const incomingLink = match?.file ? { id: match.id, reference: match.reference, url: match.file.url } : undefined;
 
-  async function connectDrive() {
-    if (!uid || busy) return;
-    setBusy(true);
-    setNotice('');
-    try {
-      drive.current ??= createGoogleDriveConnection(uid, 'dispatch');
-      setDriveAccount(await drive.current.connect());
-    } catch (error) {
-      setNotice(String(error));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function archivePdf(account: string, row: DispatchEntry) {
     const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
     const image = await readIssuedSignature(account, row);
@@ -186,7 +171,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   }
 
   function issueBlocker(sign: boolean) {
-    if (!drive.current?.accountId) return 'Connect Google Drive before issuing.';
+    if (!driveSession?.connection?.accountId) return 'Connect Google Drive before issuing.';
     if (!office) return 'Set the RI office or circle in your profile.';
     const missing = [!draft.recipient.trim() && 'recipient', !draft.subject.trim() && 'subject', !draft.body.trim() && 'letter body'].filter(Boolean);
     if (missing.length) return `Complete the ${missing.join(', ')} before issuing.`;
@@ -204,7 +189,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     setNotice('');
     let row: DispatchEntry | undefined;
     try {
-      const connection = drive.current!;
+      const connection = driveSession!.connection;
       const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
       const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
       row = await issueDispatch(uid, id, draft, office, officer,
@@ -220,7 +205,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setSource('');
       setPasted('');
       setIncomingChoice(undefined);
-      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, drive.current));
+      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, driveSession?.connection));
       else if (!row.pdfParts) await archivePdf(uid, row);
       setNotice(`Letter ${row.number} issued and archived.`);
     } catch (error) {
@@ -246,7 +231,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
 
   async function issueScan() {
     if (!uid || busy || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image) return;
-    if (!drive.current?.accountId) return setScanNotice('Connect Google Drive before numbering the PDF.');
+    if (!driveSession?.connection?.accountId) return setScanNotice('Connect Google Drive before numbering the PDF.');
     if (!office) return setScanNotice(t('Set your RI office or circle in your profile.', 'ପ୍ରୋଫାଇଲ୍‌ରେ ଆର୍‌ଆଇ କାର୍ଯ୍ୟାଳୟ ବା ମଣ୍ଡଳ ବାଛନ୍ତୁ।'));
     if (!scanFile.size || scanFile.size > maxPdfSize) {
       return setScanNotice(t('Choose a non-empty PDF up to 6 MB.', '୬ MB ପର୍ଯ୍ୟନ୍ତ ଏକ PDF ବାଛନ୍ତୁ।'));
@@ -255,7 +240,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     setScanNotice('');
     let issuedScan: DispatchEntry | undefined;
     try {
-      const connection = drive.current;
+      const connection = driveSession?.connection;
       const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
       const { numberScannedLetter } = await import('../../utils/scannedDispatchPdf');
       const sourcePdf = await scanFile.arrayBuffer();
@@ -276,7 +261,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setScanRecipient('');
       setScanReference('');
       setIncomingChoice(undefined);
-      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, drive.current));
+      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, driveSession?.connection));
       setNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -292,7 +277,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     setBusy(true);
     try {
       if (row.driveArchive) {
-        setIssued(await uploadDispatchPdf(uid, row, drive.current));
+        setIssued(await uploadDispatchPdf(uid, row, driveSession?.connection));
         setNotice(`Letter ${row.number} saved in Google Drive.`);
       } else if (row.pdfParts) await downloadDispatchPdf(uid, row);
       else {
@@ -399,12 +384,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             disabled={busy} onClick={() => setTab(value)}>{label}</button>)}
       </nav>
     </header>
-    {uid && <div className="flex flex-wrap items-center gap-3 text-sm">
-      <button type="button" className={buttonClass} disabled={busy} onClick={() => void connectDrive()}>
-        {driveAccount ? t('Reconnect Google Drive', 'Google Drive ପୁଣି ଯୋଡ଼ନ୍ତୁ') : t('Connect Google Drive', 'Google Drive ଯୋଡ଼ନ୍ତୁ')}
-      </button>
-      {driveAccount && <span>{driveAccount}</span>}
-    </div>}
+    {uid && !driveAccount && <p className="text-sm">
+      {t('Connect Google Drive in Profile Settings to issue and archive letters.', 'ପତ୍ର ଜାରି ଓ ସଂରକ୍ଷଣ ପାଇଁ ପ୍ରୋଫାଇଲରେ Google Drive ଯୋଡ଼ନ୍ତୁ।')}
+    </p>}
     {tab === 'compose' && <nav aria-label={t('Letter source', 'ପତ୍ରର ଉତ୍ସ')} className="flex flex-wrap gap-2">
       {([['paste', t('Paste a draft', 'ଖସଡ଼ା ଲଗାନ୍ତୁ')], ['template', t('Use a template', 'ନମୁନା ବ୍ୟବହାର କରନ୍ତୁ')], ['scan', t('File an offline letter', 'ଅଫଲାଇନ୍ ପତ୍ର ସଂରକ୍ଷଣ')]] as const).map(([value, label]) =>
         <button key={value} type="button" aria-pressed={mode === value} className={mode === value ? selectedClass : optionClass}

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { finishIncoming, incomingFilename, incomingFileHash, queueIncoming, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingDetails, IncomingLetter } from '../../services/incomingLetters';
-import { createGoogleDriveConnection } from '../../services/googleDrive';
+import { useAuth } from '../../lib/AuthContext';
 
 const blank = (): IncomingDetails => ({
   sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '', filename: '',
@@ -20,10 +20,10 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
   const [preview, setPreview] = useState<{ file: File; image?: string; error?: string }>();
   const [id, setId] = useState(() => crypto.randomUUID());
   const [pending, setPending] = useState<IncomingLetter>();
-  const [account, setAccount] = useState('');
+  const { driveSession } = useAuth();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const connection = useRef<ReturnType<typeof createGoogleDriveConnection> | null>(null);
+
 
   useEffect(() => watchIncoming(uid, setRows, error => setNotice(error.message)), [uid]);
   useEffect(() => {
@@ -39,17 +39,6 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     return () => { current = false; };
   }, [file]);
 
-  async function connect() {
-    setBusy(true);
-    setNotice('');
-    try {
-      connection.current ??= createGoogleDriveConnection(uid);
-      setAccount(await connection.current.connect());
-    } catch (error) {
-      setNotice(String(error));
-    } finally { setBusy(false); }
-  }
-
   function reset(record?: IncomingLetter) {
     setId(record?.id ?? crypto.randomUUID());
     setPending(record);
@@ -60,7 +49,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
 
   async function fileLetter(event: FormEvent) {
     event.preventDefault();
-    const linked = connection.current;
+    const linked = driveSession?.connection;
     if (busy || !linked?.accountId || !file || preview?.file !== file || !preview.image) return;
     if (!details.sender.trim() || !details.subject.trim() || !details.received || !details.filename.trim()) return;
     setBusy(true);
@@ -72,7 +61,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
       if (!record.file) {
         setPending(record);
         if (!record.driveFileId) throw new Error('This pending letter was started with OneDrive.');
-        const item = await linked.upload(record.driveFileId, incomingFilename(record.filename), file);
+        const item = await linked.upload('incoming', record.driveFileId, incomingFilename(record.filename), file);
         await finishIncoming(uid, record, item);
       }
       reset();
@@ -97,11 +86,8 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
-        <button type="button" className={button} disabled={busy} onClick={() => void connect()}>
-          {account ? t('Reconnect Google Drive', 'Google Drive ପୁଣି ଯୋଡ଼ନ୍ତୁ') : t('Connect Google Drive', 'Google Drive ଯୋଡ଼ନ୍ତୁ')}
-        </button>
       </div>
-      {account && <p className="text-sm">{account}</p>}
+      {!driveSession && <p className="text-sm">{t('Connect Google Drive in Profile Settings to file PDFs.', 'PDF ସଂରକ୍ଷଣ ପାଇଁ ପ୍ରୋଫାଇଲରେ Google Drive ଯୋଡ଼ନ୍ତୁ।')}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={fileLetter}>
         {pending && <p className="sm:col-span-2 text-sm">{t('Retry with the original PDF and the same Google Drive account.', 'ମୂଳ PDF ଓ ସେହି Google Drive ଆକାଉଣ୍ଟ ବାଛନ୍ତୁ।')}</p>}
@@ -120,7 +106,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
             value={details[key]} onChange={event => setDetails(previous => ({ ...previous, [key]: event.target.value }))} />
         </label>)}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button type="submit" className={button} disabled={busy || !account || !file || preview?.file !== file || !preview.image}>
+          <button type="submit" className={button} disabled={busy || !driveSession || !file || preview?.file !== file || !preview.image}>
             {t('Save PDF to Google Drive', 'PDF Google Drive ରେ ସଂରକ୍ଷଣ କରନ୍ତୁ')}
           </button>
           {pending && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset()}>

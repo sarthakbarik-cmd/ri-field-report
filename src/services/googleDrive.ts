@@ -5,10 +5,10 @@ const api = 'https://www.googleapis.com/drive/v3';
 const uploads = 'https://www.googleapis.com/upload/drive/v3';
 const folderMime = 'application/vnd.google-apps.folder';
 
-export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'dispatch' = 'incoming') {
+export function createGoogleDriveConnection(uid: string, onExpired: () => void) {
   let token = '';
   let accountId = '';
-  let folderId = '';
+  const folders = new Map<string, string>();
 
   function signedInUser() {
     const user = auth.currentUser;
@@ -24,7 +24,10 @@ export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'd
   }
 
   async function read<T>(response: Response): Promise<T> {
-    if (response.status === 401) throw new Error('Google Drive access expired. Reconnect Google Drive and retry.');
+    if (response.status === 401) {
+      onExpired();
+      throw new Error('Google Drive access expired. Reconnect in Profile Settings and retry.');
+    }
     if (!response.ok) {
       const body = await response.json().catch(() => undefined);
       throw new Error(body?.error?.message || `Google Drive request failed (${response.status}).`);
@@ -32,17 +35,19 @@ export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'd
     return response.json() as Promise<T>;
   }
 
-  async function getFolder() {
-    if (folderId) return folderId;
+  async function getFolder(folder: 'incoming' | 'dispatch') {
+    const cached = folders.get(folder);
+    if (cached) return cached;
     const query = new URLSearchParams({
       q: `trashed = false and 'root' in parents and mimeType = '${folderMime}' and appProperties has { key='riFieldReport' and value='${folder}' }`,
       fields: 'files(id)', pageSize: '1',
     });
     const list = await read<{ files: { id: string }[] }>(await driveFetch(`${api}/files?${query}`));
-    folderId = list.files[0]?.id || (await read<{ id: string }>(await driveFetch(`${api}/files?fields=id`, {
+    const folderId = list.files[0]?.id || (await read<{ id: string }>(await driveFetch(`${api}/files?fields=id`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: folder === 'dispatch' ? 'RI Field Report - Dispatch Letters' : 'RI Field Report - Incoming Letters', mimeType: folderMime, appProperties: { riFieldReport: folder } }),
     }))).id;
+    folders.set(folder, folderId);
     return folderId;
   }
 
@@ -52,7 +57,7 @@ export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'd
       const user = signedInUser();
       const provider = new GoogleAuthProvider();
       provider.addScope('https://www.googleapis.com/auth/drive.file');
-      provider.setCustomParameters({ prompt: 'consent', login_hint: user.email ?? '' });
+      provider.setCustomParameters({ login_hint: user.email ?? '' });
       const result = await reauthenticateWithPopup(user, provider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
       if (!credential?.accessToken) throw new Error('Google did not provide a Drive access token.');
@@ -67,8 +72,8 @@ export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'd
       if (!result.ids[0]) throw new Error('Google Drive did not reserve a file ID.');
       return result.ids[0];
     },
-    async upload(id: string, name: string, file: File) {
-      const metadata = { id, name, mimeType: 'application/pdf', parents: [await getFolder()] };
+    async upload(folder: 'incoming' | 'dispatch', id: string, name: string, file: File) {
+      const metadata = { id, name, mimeType: 'application/pdf', parents: [await getFolder(folder)] };
       const fields = 'id,name,webViewLink,trashed';
       let response: Response;
       if (file.size > 5 * 1024 * 1024) {

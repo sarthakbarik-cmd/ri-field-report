@@ -389,6 +389,7 @@ export default function App() {
       {showRIProfileModal && !loading && <div key={user?.uid || 'guest'}><RIProfileModal
         isOpen
         onClose={() => setShowRIProfileModal(false)}
+        language={language}
         currentProfile={riProfile}
         onProfileUpdated={handleRIProfileUpdated}
       /></div>}

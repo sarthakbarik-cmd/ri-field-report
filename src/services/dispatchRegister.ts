@@ -192,7 +192,7 @@ export async function uploadDispatchPdf(uid: string, entry: DispatchEntry, conne
   }
   const pdf = await readDispatchPdf(uid, entry);
   const filename = `Letter-${entry.date.slice(0, 4)}-${entry.number}.pdf`;
-  const stored = await connection.upload(archive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
+  const stored = await connection.upload('dispatch', archive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
   return finishDispatchDrive(uid, entry, stored);
 }
 

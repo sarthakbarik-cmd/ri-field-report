@@ -1,4 +1,3 @@
-import { createGoogleDriveConnection } from '../../services/googleDrive';
 import type { LegalHeirEnquiryCase } from '../../types';
 import { PrintReportButton, ReportSignature } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
@@ -82,25 +81,9 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const running = useRef(false);
-  const drive = useRef<ReturnType<typeof createGoogleDriveConnection>>(undefined);
-  const [driveAccount, setDriveAccount] = useState('');
+  const { driveSession } = useAuth();
+  const driveAccount = driveSession?.account;
   const drivePending = Boolean(issued?.driveArchive && !issued.driveArchive.url);
-
-  async function connectDrive() {
-    if (running.current) return;
-    running.current = true;
-    setBusy(true);
-    setNotice('');
-    try {
-      drive.current ??= createGoogleDriveConnection(uid, 'dispatch');
-      setDriveAccount(await drive.current.connect());
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : String(error));
-    } finally {
-      setBusy(false);
-      running.current = false;
-    }
-  }
 
   async function retryDrive() {
     if (!issued || running.current) return;
@@ -108,7 +91,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     setBusy(true);
     setNotice('');
     try {
-      setIssued(await uploadDispatchPdf(uid, issued, drive.current));
+      setIssued(await uploadDispatchPdf(uid, issued, driveSession?.connection));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally {
@@ -171,7 +154,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   }
 
   async function generate() {
-    const connection = drive.current;
+    const connection = driveSession?.connection;
     if (running.current || (signed && !image) || blocked || !connection?.accountId) return;
     running.current = true;
     setBusy(true);
@@ -211,10 +194,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   const button = 'rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50';
   return <div className="space-y-3 text-sm print:hidden">
     {!checking && (!issued || drivePending) && <div className="flex flex-wrap items-center gap-2">
-      <button type="button" className={button} disabled={busy} onClick={() => void connectDrive()}>
-        {odiaUi ? 'Google Drive ସଂଯୋଗ କରନ୍ତୁ' : 'Connect Google Drive'}
-      </button>
-      {driveAccount && <span>{driveAccount}</span>}
+      {!driveAccount && <p>{odiaUi ? 'ପ୍ରୋଫାଇଲରେ Google Drive ଯୋଡ଼ନ୍ତୁ।' : 'Connect Google Drive in Profile Settings.'}</p>}
       {drivePending && <span>{odiaUi ? 'ପ୍ରେରଣ ସଂଖ୍ୟା ଜାରି ହୋଇଛି। Drive ଅପଲୋଡ୍ ବାକି ଅଛି।' : 'Dispatch number assigned. Drive upload pending.'}</span>}
       {drivePending && <button type="button" className={button} disabled={busy || !driveAccount} onClick={() => void retryDrive()}>
         {odiaUi ? 'Drive ଅପଲୋଡ୍ ପୁଣି କରନ୍ତୁ' : 'Retry Drive upload'}
