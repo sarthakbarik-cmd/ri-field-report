@@ -5,7 +5,7 @@ const api = 'https://www.googleapis.com/drive/v3';
 const uploads = 'https://www.googleapis.com/upload/drive/v3';
 const folderMime = 'application/vnd.google-apps.folder';
 
-export function createGoogleDriveConnection(uid: string) {
+export function createGoogleDriveConnection(uid: string, folder: 'incoming' | 'dispatch' = 'incoming') {
   let token = '';
   let accountId = '';
   let folderId = '';
@@ -35,13 +35,13 @@ export function createGoogleDriveConnection(uid: string) {
   async function getFolder() {
     if (folderId) return folderId;
     const query = new URLSearchParams({
-      q: `trashed = false and 'root' in parents and mimeType = '${folderMime}' and appProperties has { key='riFieldReport' and value='incoming' }`,
+      q: `trashed = false and 'root' in parents and mimeType = '${folderMime}' and appProperties has { key='riFieldReport' and value='${folder}' }`,
       fields: 'files(id)', pageSize: '1',
     });
     const list = await read<{ files: { id: string }[] }>(await driveFetch(`${api}/files?${query}`));
     folderId = list.files[0]?.id || (await read<{ id: string }>(await driveFetch(`${api}/files?fields=id`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'RI Field Report - Incoming Letters', mimeType: folderMime, appProperties: { riFieldReport: 'incoming' } }),
+      body: JSON.stringify({ name: folder === 'dispatch' ? 'RI Field Report - Dispatch Letters' : 'RI Field Report - Incoming Letters', mimeType: folderMime, appProperties: { riFieldReport: folder } }),
     }))).id;
     return folderId;
   }

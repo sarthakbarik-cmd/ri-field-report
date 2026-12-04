@@ -14,7 +14,11 @@ export interface LetterDraft {
   body: string;
   enclosure: string;
 }
+export type IncomingDispatchLink = { id: string; reference: string; url: string };
+export type DriveDispatchArchive = { id: string; account: string; url?: string };
 export interface DispatchEntry extends LetterDraft {
+  incoming?: IncomingDispatchLink;
+  driveArchive?: DriveDispatchArchive;
   id: string;
   number: number;
   date: string;
@@ -48,7 +52,8 @@ export function watchDispatch(uid: string, year: string, onEntries: (entries: Di
 }
 
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
-  buildPdf?: (number: number) => Promise<Uint8Array>) {
+  buildPdf?: (number: number, date: string) => Promise<Uint8Array>,
+  archive?: { drive: DriveDispatchArchive; incoming?: IncomingDispatchLink }) {
   const date = dispatchDate();
   const year = register(uid, date.slice(0, 4));
   const entry = doc(year, 'entries', id);
@@ -62,7 +67,11 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       throw new Error('Enter the last number in the paper register, or 0 for a new series.');
     }
     const issued: DispatchEntry = { ...draft, id, number: lastNumber + 1, date, office, officer, layout, pdfParts: 0 };
-    if (buildPdf) issued.pdfParts = writePdfParts(transaction, entry, await buildPdf(issued.number));
+    if (archive) {
+      issued.driveArchive = archive.drive;
+      if (archive.incoming) issued.incoming = archive.incoming;
+    }
+    if (buildPdf) issued.pdfParts = writePdfParts(transaction, entry, await buildPdf(issued.number, date));
     if (signature) {
       issued.signedBy = uid;
       issued.signedAt = new Date().toISOString();
@@ -153,6 +162,25 @@ export async function readLegalDispatchPreview(uid: string, entry: DispatchEntry
 
 const partSize = 700_000;
 export const maxPdfSize = 6_000_000;
+
+export async function finishDispatchDrive(uid: string, entry: DispatchEntry, file: { id: string; account: string; url: string }) {
+  const ref = entryRef(uid, entry);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const snapshot = await transaction.get(ref);
+    if (!snapshot.exists()) throw new Error('The dispatch entry is unavailable.');
+    const current = snapshot.data() as DispatchEntry;
+    const reserved = current.driveArchive;
+    if (reserved?.id !== file.id || reserved.account !== file.account) throw new Error('The Drive upload does not match the issued letter.');
+    if (reserved.url) return current;
+    for (let index = 0; index < (current.pdfParts ?? 0); index++) {
+      transaction.delete(doc(ref, 'files', `pdf-${index}`));
+    }
+    const driveArchive = { ...reserved, url: file.url };
+    transaction.update(ref, { driveArchive, pdfParts: 0, pdfSavedAt: serverTimestamp() });
+    return { ...current, driveArchive, pdfParts: 0 };
+  });
+}
 
 export function saveDispatchPdf(uid: string, entry: DispatchEntry, pdf: Uint8Array) {
   return saveArchivedPdf(entryRef(uid, entry), pdf);

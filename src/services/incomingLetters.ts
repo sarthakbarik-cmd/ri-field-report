@@ -72,3 +72,17 @@ export function incomingFilename(value: string) {
   const title = value.trim().replace(/\.pdf$/i, '').replace(/["*:<>?\/\\|\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').slice(0, 100);
   return `${title || 'Incoming letter'}.pdf`;
 }
+
+export function matchIncomingReference(reference: string, rows: IncomingLetter[]) {
+  const digits = (input: string) => input.normalize('NFC').toLowerCase().trim()
+    .replace(/[୦-୯]/g, digit => String('୦୧୨୩୪୫୬୭୮୯'.indexOf(digit)));
+  const key = (input: string) => digits(input)
+    .replace(/^(?:(?:letter|memo|ref(?:erence)?)\s*(?:no\.?|number)?|ପତ୍ର\s*ସଂଖ୍ୟା|ସୂତ୍ର)\s*[:.#-]*\s*/u, '')
+    .split(/\s*(?:[,;]\s*|\s+)(?:dated\b|date\s*:|dt\.?\s|ତାରିଖ|ତା\.)/u)[0]
+    .replace(/\s+/g, '').replace(/[.,:;]+$/u, '');
+  const wanted = key(reference);
+  const dated = /(?:dated\b|date\s*:|dt\.?\s|ତାରିଖ|ତା\.)\s*(?:(\d{4})[-./](\d{1,2})[-./](\d{1,2})|(\d{1,2})[-./](\d{1,2})[-./](\d{4}))/u.exec(digits(reference));
+  const letterDate = dated ? [dated[1] || dated[6], (dated[2] || dated[5]).padStart(2, '0'), (dated[3] || dated[4]).padStart(2, '0')].join('-') : '';
+  return wanted ? rows.filter(row => row.file && key(row.reference) === wanted &&
+    (!letterDate || !row.letterDate || row.letterDate === letterDate)) : [];
+}

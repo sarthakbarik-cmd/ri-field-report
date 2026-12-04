@@ -1,11 +1,14 @@
+import { createGoogleDriveConnection } from '../../services/googleDrive';
+import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
+import type { IncomingLetter } from '../../services/incomingLetters';
 import { PrintReportButton } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, downloadDispatchPdf, finishDispatchDrive, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -57,6 +60,11 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [scanFile, setScanFile] = useState<File>();
   const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
   const [scanSubject, setScanSubject] = useState('');
+  const [driveAccount, setDriveAccount] = useState('');
+  const [incomingRows, setIncomingRows] = useState<IncomingLetter[]>([]);
+  const [incomingChoice, setIncomingChoice] = useState<{ reference: string; id: string }>();
+  const [scanReference, setScanReference] = useState('');
+  const drive = useRef<ReturnType<typeof createGoogleDriveConnection> | null>(null);
   const [scanRecipient, setScanRecipient] = useState('');
   const [scanNotice, setScanNotice] = useState('');
 
@@ -145,6 +153,42 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
+  useEffect(() => {
+    if (!uid) return;
+    return watchIncoming(uid, setIncomingRows, error => setNotice(error.message));
+  }, [uid]);
+
+  const quotedReference = mode === 'scan' ? scanReference : draft.reference;
+  const matches = matchIncomingReference(quotedReference, incomingRows);
+  const linkChoice = incomingChoice?.reference === quotedReference ? incomingChoice.id : matches.length === 1 ? matches[0].id : '';
+  const match = matches.find(item => item.id === linkChoice);
+  const incomingLink = match?.file ? { id: match.id, reference: match.reference, url: match.file.url } : undefined;
+
+  async function connectDrive() {
+    if (!uid || busy) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      drive.current ??= createGoogleDriveConnection(uid, 'dispatch');
+      setDriveAccount(await drive.current.connect());
+    } catch (error) {
+      setNotice(String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendToDrive(account: string, row: DispatchEntry) {
+    const connection = drive.current;
+    if (!connection || !row.driveArchive || connection.accountId !== row.driveArchive.account)
+      throw new Error('Reconnect the Google Drive account used to issue this letter.');
+    if (row.driveArchive.url) return row;
+    const pdf = await readDispatchPdf(account, row);
+    const filename = `Letter-${row.date.slice(0, 4)}-${row.number}.pdf`;
+    const stored = await connection.upload(row.driveArchive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
+    return finishDispatchDrive(account, row, stored);
+  }
+
   async function archivePdf(account: string, row: DispatchEntry) {
     const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
     const image = await readIssuedSignature(account, row);
@@ -153,6 +197,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   }
 
   function issueBlocker(sign: boolean) {
+    if (!drive.current?.accountId) return 'Connect Google Drive before issuing.';
     if (!office) return 'Set the RI office or circle in your profile.';
     const missing = [!draft.recipient.trim() && 'recipient', !draft.subject.trim() && 'subject', !draft.body.trim() && 'letter body'].filter(Boolean);
     if (missing.length) return `Complete the ${missing.join(', ')} before issuing.`;
@@ -170,8 +215,13 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     setNotice('');
     let row: DispatchEntry | undefined;
     try {
+      const connection = drive.current!;
+      const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
+      const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
       row = await issueDispatch(uid, id, draft, office, officer,
-        parseDispatchStart(paper), layout, image);
+        parseDispatchStart(paper), layout, image, (number, date) => renderDispatchPdf({
+          ...draft, id, number, date, office, officer, layout,
+        }, image), { drive: driveFile, incoming: incomingLink });
       setIssued(row);
       setTab('register');
       setYear(row.date.slice(0, 4));
@@ -180,8 +230,10 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setId(crypto.randomUUID());
       setSource('');
       setPasted('');
-      if (!row.pdfParts) await archivePdf(uid, row);
-      setNotice(`Issued letter ${row.number} on ${row.date}. PDF saved in the register.`);
+      setIncomingChoice(undefined);
+      if (row.driveArchive) setIssued(await sendToDrive(uid, row));
+      else if (!row.pdfParts) await archivePdf(uid, row);
+      setNotice(`Letter ${row.number} issued and archived.`);
     } catch (error) {
       const detail = error instanceof Error ? error.message : 'Unknown error.';
       setNotice(row ? `Letter ${row.number} was issued. PDF pending. ${detail}` : `Unable to issue this letter. ${detail}`);
@@ -205,20 +257,25 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
 
   async function issueScan() {
     if (!uid || busy || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image) return;
+    if (!drive.current?.accountId) return setScanNotice('Connect Google Drive before numbering the PDF.');
     if (!office) return setScanNotice(t('Set your RI office or circle in your profile.', 'ପ୍ରୋଫାଇଲ୍‌ରେ ଆର୍‌ଆଇ କାର୍ଯ୍ୟାଳୟ ବା ମଣ୍ଡଳ ବାଛନ୍ତୁ।'));
     if (!scanFile.size || scanFile.size > maxPdfSize) {
       return setScanNotice(t('Choose a non-empty PDF up to 6 MB.', '୬ MB ପର୍ଯ୍ୟନ୍ତ ଏକ PDF ବାଛନ୍ତୁ।'));
     }
     setBusy(true);
     setScanNotice('');
+    let issuedScan: DispatchEntry | undefined;
     try {
+      const connection = drive.current;
+      const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
       const { numberScannedLetter } = await import('../../utils/scannedDispatchPdf');
       const sourcePdf = await scanFile.arrayBuffer();
       const row = await issueDispatch(uid, scanId, {
         ...blank, type: scanType, language: interfaceLanguage,
-        subject: scanSubject.trim(), recipient: scanRecipient.trim(),
+        subject: scanSubject.trim(), recipient: scanRecipient.trim(), reference: scanReference.trim(),
       }, office, officer, parseDispatchStart(paper), layout, undefined,
-      number => numberScannedLetter(sourcePdf, number));
+      number => numberScannedLetter(sourcePdf, number), { drive: driveFile, incoming: incomingLink });
+      issuedScan = row;
       setIssued(row);
       setTab('register');
       setYear(row.date.slice(0, 4));
@@ -228,9 +285,14 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setScanType('Other');
       setScanSubject('');
       setScanRecipient('');
+      setScanReference('');
+      setIncomingChoice(undefined);
+      if (row.driveArchive) setIssued(await sendToDrive(uid, row));
       setNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
     } catch (error) {
-      setScanNotice(error instanceof Error ? error.message : t('Could not archive the scanned letter.', 'ସ୍କାନ୍ ପତ୍ର ସଂରକ୍ଷଣ ହୋଇପାରିଲା ନାହିଁ।'));
+      const message = error instanceof Error ? error.message : String(error);
+      if (issuedScan) setNotice(`Letter ${issuedScan.number} was numbered. Drive upload pending. ${message}`);
+      else setScanNotice(message);
     } finally {
       setBusy(false);
     }
@@ -240,7 +302,10 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     if (!uid || busy) return;
     setBusy(true);
     try {
-      if (row.pdfParts) await downloadDispatchPdf(uid, row);
+      if (row.driveArchive) {
+        setIssued(await sendToDrive(uid, row));
+        setNotice(`Letter ${row.number} saved in Google Drive.`);
+      } else if (row.pdfParts) await downloadDispatchPdf(uid, row);
       else {
         await archivePdf(uid, row);
         setNotice(`PDF saved for letter ${row.number}.`);
@@ -300,6 +365,32 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
 
   const paperField = (!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
 
+  const incomingPicker = Boolean(quotedReference.trim()) && <div className="rounded-xl bg-emerald-50 p-3 text-sm">
+    {matches.length ? <label>{t('Link original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଯୋଡ଼ନ୍ତୁ')}
+      <select className={fieldClass} value={linkChoice} onChange={event => setIncomingChoice({ reference: quotedReference, id: event.target.value })}>
+        <option value="">{t('No link', 'ଲିଙ୍କ ନାହିଁ')}</option>
+        {matches.map(item => <option value={item.id} key={item.id}>
+          {[item.reference, item.sender, item.letterDate || item.received, item.subject].filter(Boolean).join(' · ')}
+        </option>)}
+      </select>
+      {match?.file && <a className="mt-1 inline-block underline" href={match.file.url} target="_blank" rel="noreferrer">
+        {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')}
+      </a>}
+      {matches.length > 1 && !match && <p>{t('Several letters have this reference. Choose the original if known.', 'ଏହି ସଂଖ୍ୟାର ଏକାଧିକ ପତ୍ର ଅଛି। ସଠିକ ପତ୍ର ବାଛନ୍ତୁ।')}</p>}
+    </label> : <p>{t('No filed incoming letter matches this reference.', 'ଏହି ସଂଖ୍ୟାର ପ୍ରାପ୍ତ ପତ୍ର ମିଳିଲା ନାହିଁ।')}</p>}
+  </div>;
+
+  function archiveAction(row: DispatchEntry) {
+    if (row.driveArchive?.url) return <a className="whitespace-nowrap text-emerald-900 underline" href={row.driveArchive.url} target="_blank" rel="noreferrer">
+      {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
+    </a>;
+    return <button type="button" className="whitespace-nowrap text-emerald-900 underline disabled:opacity-50"
+      disabled={busy || Boolean(row.driveArchive && !driveAccount)} onClick={() => void openPdf(row)}>
+      {row.driveArchive ? t('Retry Drive upload', 'Drive ଅପଲୋଡ୍ ପୁଣି କରନ୍ତୁ') :
+        row.pdfParts ? t('Download PDF', 'PDF ଡାଉନଲୋଡ୍') : t('Prepare archived PDF', 'ସଂରକ୍ଷିତ PDF ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}
+    </button>;
+  }
+
   const duplicateHeadings = repeatedLetterHeadings(pasted);
   const normalized = (value: string) => value.normalize('NFC').toLowerCase().replace(/[୦-୯]/g, digit => String('୦୧୨୩୪୫୬୭୮୯'.indexOf(digit)));
   const query = normalized(search.trim());
@@ -319,6 +410,12 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             disabled={busy} onClick={() => setTab(value)}>{label}</button>)}
       </nav>
     </header>
+    {uid && <div className="flex flex-wrap items-center gap-3 text-sm">
+      <button type="button" className={buttonClass} disabled={busy} onClick={() => void connectDrive()}>
+        {driveAccount ? t('Reconnect Google Drive', 'Google Drive ପୁଣି ଯୋଡ଼ନ୍ତୁ') : t('Connect Google Drive', 'Google Drive ଯୋଡ଼ନ୍ତୁ')}
+      </button>
+      {driveAccount && <span>{driveAccount}</span>}
+    </div>}
     {tab === 'compose' && <nav aria-label={t('Letter source', 'ପତ୍ରର ଉତ୍ସ')} className="flex flex-wrap gap-2">
       {([['paste', t('Paste a draft', 'ଖସଡ଼ା ଲଗାନ୍ତୁ')], ['template', t('Use a template', 'ନମୁନା ବ୍ୟବହାର କରନ୍ତୁ')], ['scan', t('File an offline letter', 'ଅଫଲାଇନ୍ ପତ୍ର ସଂରକ୍ଷଣ')]] as const).map(([value, label]) =>
         <button key={value} type="button" aria-pressed={mode === value} className={mode === value ? selectedClass : optionClass}
@@ -349,13 +446,17 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             <input className={fieldClass} value={scanRecipient} disabled={busy} onChange={event => setScanRecipient(event.target.value)} />
           </label>
         </div>
+        <label>{t('Incoming reference (optional)', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା (ଇଚ୍ଛାଧୀନ)')}
+          <input className={fieldClass} value={scanReference} disabled={busy} onChange={event => setScanReference(event.target.value)} />
+        </label>
+        {incomingPicker}
         {scanFile && (scanPreview?.file !== scanFile ? <p role="status">{t('Loading first page…', 'ପ୍ରଥମ ପୃଷ୍ଠା ଲୋଡ୍ ହେଉଛି…')}</p> :
           scanPreview.image ? <figure className="rounded-xl bg-slate-100 p-3">
             <figcaption className="mb-2 text-sm font-medium">{t('First page', 'ପ୍ରଥମ ପୃଷ୍ଠା')} · {scanFile.name}</figcaption>
             <img className="mx-auto max-h-[480px] max-w-full rounded border border-slate-300 bg-white object-contain" src={scanPreview.image} alt={t('First page of the offline letter', 'ଅଫଲାଇନ୍ ପତ୍ରର ପ୍ରଥମ ପୃଷ୍ଠା')} />
           </figure> : <p role="alert" className="text-sm text-rose-800">{scanPreview.error}</p>)}
         {paperField}
-        <button className={buttonClass + ' justify-self-start'} disabled={busy || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image}>{t('Number & archive PDF', 'ସଂଖ୍ୟା ଦେଇ PDF ସଂରକ୍ଷଣ କରନ୍ତୁ')}</button>
+        <button className={buttonClass + ' justify-self-start'} disabled={busy || !driveAccount || !scanFile || scanPreview?.file !== scanFile || !scanPreview.image}>{t('Number & archive PDF', 'ସଂଖ୍ୟା ଦେଇ PDF ସଂରକ୍ଷଣ କରନ୍ତୁ')}</button>
         <p role="status" className="text-sm text-slate-700">{scanNotice}</p>
       </form>
     </section> : <button type="button" className={buttonClass} onClick={() => void login().catch(error => setNotice(error.message))}>
@@ -400,6 +501,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         {([['subject', t('Subject', 'ବିଷୟ')], ['reference', t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')], ['deadline', t('Response deadline', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ')], ['enclosure', t('Enclosures', 'ସଂଲଗ୍ନକ')]] as const).map(([key, label]) =>
           <label key={key}>{label}<input className={fieldClass} value={draft[key]} required={key === 'subject'} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
       </div>
+      {incomingPicker}
       {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
         type={draft.type}
         language={draft.language}
@@ -451,7 +553,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
             onChange={event => { setSigned(event.target.value === 'signed'); }}>
             <option value="unsigned">{t("Unsigned", "ବିନା ସ୍ୱାକ୍ଷରରେ")}</option><option value="signed">{t("Signed", "ସ୍ୱାକ୍ଷର ସହିତ")}</option>
           </select></label>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue(signed)}>{t("Issue & Save PDF", "ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ")}</button>
+          <button type="button" className={buttonClass} disabled={busy || !driveAccount} onClick={() => void issue(signed)}>{t("Issue & Save PDF", "ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ")}</button>
         </div>
       </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
       </div>
@@ -461,9 +563,12 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
-      {uid && <button type="button" className={buttonClass} disabled={busy} onClick={() => void openPdf(issued)}>
-        {issued.pdfParts ? t('Download archived PDF', 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ') : issued.pdfParts === 0 ? t('Retry PDF archive', 'PDF ପୁଣି ସଂରକ୍ଷଣ କରନ୍ତୁ') : t('Generate PDF from register', 'ପଞ୍ଜିରୁ PDF ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}
-      </button>}
+      {uid && <div className="flex flex-wrap gap-3">
+        {archiveAction(issued)}
+        {issued.incoming && <a className="text-emerald-900 underline" href={issued.incoming.url} target="_blank" rel="noreferrer">
+          {t('Open original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.reference}
+        </a>}
+      </div>}
       {issued.body && issued.layout && <details>
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
         {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
@@ -501,9 +606,11 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
-            <td className="p-2">{entry.pdfParts ? <button className="whitespace-nowrap text-emerald-900 underline" type="button" disabled={busy}
-              onClick={() => void openPdf(entry)}>{t('Download PDF', 'PDF ଡାଉନଲୋଡ୍')}</button> : '—'}</td></tr>)}</tbody>
+            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
+            <td className="space-y-1 p-2">{archiveAction(entry)}
+              {entry.incoming && <a className="block text-emerald-900 underline" href={entry.incoming.url} target="_blank" rel="noreferrer">
+                {t('Incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର')}
+              </a>}</td></tr>)}</tbody>
       </table></div>
       {!entries.length && <p>{uid ? t('No letters in this year’s register.', 'ଏହି ବର୍ଷର ପଞ୍ଜିରେ ପତ୍ର ନାହିଁ।') : t('Sign in to view your register.', 'ପଞ୍ଜି ଦେଖିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
       {entries.length > 0 && !matchingEntries.length && <p>{t('No letters match the current filters.', 'ବର୍ତ୍ତମାନର ଚୟନ ସହ କୌଣସି ପତ୍ର ମେଳ ଖାଉନାହିଁ।')}</p>}
