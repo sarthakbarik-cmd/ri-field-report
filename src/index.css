@@ -269,11 +269,17 @@
 }
 
 @media print {
+  @page legal-heir-a4 {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
   body:has(#legal-heir-issue-report) #root :not(:has(#legal-heir-issue-report)):not(#legal-heir-issue-report):not(#legal-heir-issue-report *) {
     display: none !important;
   }
 
   #legal-heir-issue-report {
+    page: legal-heir-a4;
     max-width: none;
     margin: 0;
     padding: 0;
@@ -281,7 +287,7 @@
     box-shadow: none;
     font-size: 10pt;
     font-family: "RI Odia", "RI Sans", sans-serif;
-    line-height: 1.25;
+    line-height: 1.18;
   }
 
   #legal-heir-issue-report :is(img, svg) {
@@ -289,7 +295,7 @@
   }
 
   #legal-heir-issue-report > div + div {
-    padding-top: 6pt;
+    padding-top: 4pt;
   }
 
   #legal-heir-issue-report :is(h3, table, p) {
@@ -297,7 +303,38 @@
   }
 
   #legal-heir-issue-report :is(th, td) {
-    padding: 3pt 5pt;
+    padding: 2pt 5pt;
+  }
+
+  #legal-heir-issue-report h2 {
+    font-size: 14pt;
+    line-height: 1.16;
+  }
+
+  #legal-heir-issue-report .legal-report-columns {
+    row-gap: 1pt;
+  }
+
+  #legal-heir-issue-report .legal-report-tree {
+    padding: 3pt;
+  }
+
+  #legal-heir-issue-report .legal-report-tree svg {
+    display: block;
+    width: auto;
+    max-height: 118pt;
+  }
+
+  #legal-heir-issue-report [data-witness-table] tbody tr {
+    height: 22pt;
+  }
+
+  #legal-heir-issue-report [data-ri-signoff] {
+    padding-top: 3pt;
+  }
+
+  #legal-heir-issue-report [data-ri-signature-slot] {
+    height: 25pt;
   }
 
   #legal-heir-issue-report :is(h2, h3) {
@@ -314,7 +351,7 @@
   }
 
   #legal-heir-issue-report > div:nth-child(2) > div {
-    margin-top: 5pt;
+    margin-top: 3pt;
     padding-top: 0;
   }
 }

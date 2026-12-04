@@ -33,7 +33,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     return [{ table: { headerRows, widths, body, dontBreakRows: true,
       ...(legal && headerRows && rows.length > headerRows ? { keepWithHeaderRows: 1 } : {}),
       ...(witnesses ? { heights: (index: number) => index < headerRows ? 14 : 22 } : {}) },
-      fontSize: width >= 8 ? 8 : 9, margin: [0, 4, 0, 7] }];
+      fontSize: width >= 8 ? 8 : 9, margin: legal ? [0, 2, 0, 4] : [0, 4, 0, 7] }];
   }
 
   function blocks(node: Node): PdfBlock[] {
@@ -52,8 +52,8 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       }));
     }
     if (node.hasAttribute('data-ri-signature-slot')) {
-      return signature ? [{ image: signature, fit: legal ? [105, 34] : [120, 42], alignment: 'right', margin: [0, 4, 0, 2] }]
-        : [text('____________________', { alignment: 'right', margin: [0, 12, 0, 2] })];
+      return signature ? [{ image: signature, fit: legal ? [105, 25] : [120, 42], alignment: 'right', margin: [0, 4, 0, 2] }]
+        : [text('____________________', { alignment: 'right', margin: [0, legal ? 7 : 12, 0, 2] })];
     }
     if (node instanceof HTMLImageElement) {
       return /^data:image\/(?:png|jpeg);base64,/i.test(node.src)
@@ -67,7 +67,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       if (!(width > 0 && height > 0)) return [];
       graphic.querySelectorAll('text').forEach(label => label.setAttribute('font-family', legal ? 'LegalReport' : 'Odia'));
       // Limit height on very deep trees so a chart can fit on a single A4 page.
-      return [{ svg: new XMLSerializer().serializeToString(graphic), width: legal ? Math.min(500, 145 * width / height, width * 0.9) : Math.min(500, 375 * width / height),
+      return [{ svg: new XMLSerializer().serializeToString(graphic), width: legal ? Math.min(500, 118 * width / height, width * 0.9) : Math.min(500, 375 * width / height),
         alignment: 'center', margin: [0, 4, 0, 7] }];
     }
     const tag = node.tagName;
@@ -87,7 +87,9 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     if (!children.length) return [];
     if (legal && node.hasAttribute('data-witness-signoff')) return [{ stack: children, unbreakable: true }];
     if (node.hasAttribute('data-ri-signoff') || node.classList.contains('signature-block')) {
-      return [{ stack: children, unbreakable: true, alignment: alignment ?? 'right', margin: [0, 5, 0, 5] }];
+      const groupedWithWitnesses = legal && node.closest('[data-witness-signoff]');
+      return [{ stack: children, ...(groupedWithWitnesses ? {} : { unbreakable: true }),
+        alignment: alignment ?? 'right', margin: legal ? [0, 3, 0, 0] : [0, 5, 0, 5] }];
     }
     return children;
   }
@@ -108,7 +110,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       }
     }
     return renderTextPdf({
-      pageSize: 'A4', pageMargins: legal ? [36, 30, 36, 30] : [45, 42, 45, 40],
+      pageSize: 'A4', pageMargins: legal ? [30, 24, 30, 26] : [45, 42, 45, 40],
       defaultStyle: { font: legal ? 'LegalReport' : 'Odia', fontSize: 10, lineHeight: 1.12, color: '#17242c' },
       ...(!legal && number && date ? { header: { text: runs(letterNumberLine(language, String(number), date)),
         margin: [45, 15, 45, 0], fontSize: 9 } } : {}),
