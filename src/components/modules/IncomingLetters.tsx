@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { finishIncoming, incomingFilename, incomingFileHash, queueIncoming, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingDetails, IncomingLetter } from '../../services/incomingLetters';
-import { createOneDriveConnection, oneDriveConfigured } from '../../services/oneDrive';
+import { createGoogleDriveConnection } from '../../services/googleDrive';
 
 const blank = (): IncomingDetails => ({
   sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '', filename: '',
@@ -23,7 +23,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
   const [account, setAccount] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-  const connection = useRef<ReturnType<typeof createOneDriveConnection> | null>(null);
+  const connection = useRef<ReturnType<typeof createGoogleDriveConnection> | null>(null);
 
   useEffect(() => watchIncoming(uid, setRows, error => setNotice(error.message)), [uid]);
   useEffect(() => {
@@ -43,7 +43,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     setBusy(true);
     setNotice('');
     try {
-      connection.current ??= createOneDriveConnection();
+      connection.current ??= createGoogleDriveConnection(uid);
       setAccount(await connection.current.connect());
     } catch (error) {
       setNotice(String(error));
@@ -67,14 +67,16 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     setNotice('');
     try {
       const clean = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
-      const record = await queueIncoming(uid, { ...clean, id, fileHash: await incomingFileHash(file), account: linked.accountId });
+      const driveFileId = pending?.driveFileId ?? await linked.allocateFileId();
+      const record = await queueIncoming(uid, { ...clean, id, fileHash: await incomingFileHash(file), account: linked.accountId, driveFileId });
       if (!record.file) {
         setPending(record);
-        const item = await linked.upload(incomingFilename(record.filename, id), file);
+        if (!record.driveFileId) throw new Error('This pending letter was started with OneDrive.');
+        const item = await linked.upload(record.driveFileId, incomingFilename(record.filename), file);
         await finishIncoming(uid, record, item);
       }
       reset();
-      setNotice(t('Letter filed in OneDrive.', 'ପତ୍ର OneDrive ରେ ସଂରକ୍ଷିତ ହେଲା।'));
+      setNotice(t('Letter filed in Google Drive.', 'ପତ୍ର Google Drive ରେ ସଂରକ୍ଷିତ ହେଲା।'));
     } catch (error) {
       setNotice(String(error));
     } finally { setBusy(false); }
@@ -95,15 +97,14 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     <section className={panel}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
-        {oneDriveConfigured && <button type="button" className={button} disabled={busy} onClick={() => void connect()}>
-          {account ? t('Switch OneDrive account', 'OneDrive ଆକାଉଣ୍ଟ ବଦଳାନ୍ତୁ') : t('Connect OneDrive', 'OneDrive ଯୋଡ଼ନ୍ତୁ')}
-        </button>}
+        <button type="button" className={button} disabled={busy} onClick={() => void connect()}>
+          {account ? t('Reconnect Google Drive', 'Google Drive ପୁଣି ଯୋଡ଼ନ୍ତୁ') : t('Connect Google Drive', 'Google Drive ଯୋଡ଼ନ୍ତୁ')}
+        </button>
       </div>
       {account && <p className="text-sm">{account}</p>}
-      {!oneDriveConfigured && <p className="text-sm text-amber-900">{t('OneDrive is awaiting Microsoft app setup.', 'OneDrive ପାଇଁ Microsoft ଆପ୍ ସେଟଅପ୍ ଆବଶ୍ୟକ।')}</p>}
       {notice && <p role="status" className="text-sm">{notice}</p>}
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={fileLetter}>
-        {pending && <p className="sm:col-span-2 text-sm">{t('Retry with the original PDF and the same OneDrive account.', 'ମୂଳ PDF ଓ ସେହି OneDrive ଆକାଉଣ୍ଟ ବାଛନ୍ତୁ।')}</p>}
+        {pending && <p className="sm:col-span-2 text-sm">{t('Retry with the original PDF and the same Google Drive account.', 'ମୂଳ PDF ଓ ସେହି Google Drive ଆକାଉଣ୍ଟ ବାଛନ୍ତୁ।')}</p>}
         <label className="sm:col-span-2">PDF
           <input key={id} type="file" accept=".pdf,application/pdf" className={field} disabled={busy} onChange={event => {
             const selected = event.target.files?.[0];
@@ -120,7 +121,7 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
         </label>)}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button type="submit" className={button} disabled={busy || !account || !file || preview?.file !== file || !preview.image}>
-            {t('Save PDF to OneDrive', 'PDF OneDrive ରେ ସଂରକ୍ଷଣ କରନ୍ତୁ')}
+            {t('Save PDF to Google Drive', 'PDF Google Drive ରେ ସଂରକ୍ଷଣ କରନ୍ତୁ')}
           </button>
           {pending && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset()}>
             {t('New letter', 'ନୂଆ ପତ୍ର')}
@@ -136,10 +137,10 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
           <div className="min-w-0 break-words"><strong>{row.subject}</strong>
             <p className="text-sm text-slate-600">{[row.sender, row.reference, row.received].filter(Boolean).join(' · ')}</p>
           </div>
-          {row.file ? <a href={row.file.url} target="_blank" rel="noreferrer" className="text-emerald-900 underline">{t('Open in OneDrive', 'OneDrive ରେ ଖୋଲନ୍ତୁ')}</a> :
-            <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset(row)}>
+          {row.file ? <a href={row.file.url} target="_blank" rel="noreferrer" className="text-emerald-900 underline">{row.file.provider === 'google-drive' ? t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ') : t('Open in OneDrive', 'OneDrive ରେ ଖୋଲନ୍ତୁ')}</a> :
+            row.driveFileId ? <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset(row)}>
               {t('Resume pending upload', 'ବାକି ଅପଲୋଡ୍ ଚାଲୁ କରନ୍ତୁ')}
-            </button>}
+            </button> : <span className="text-sm text-slate-600">{t('Pending OneDrive upload', 'OneDrive ଅପଲୋଡ୍ ବାକି')}</span>}
         </li>)}
       </ul>
     </section>

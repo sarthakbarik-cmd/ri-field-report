@@ -16,7 +16,8 @@ export type IncomingLetter = IncomingDetails & {
   id: string;
   fileHash: string;
   account: string;
-  file?: { id: string; name: string; url: string; driveId: string; account: string };
+  driveFileId?: string;
+  file?: { id: string; name: string; url: string; driveId: string; account: string; provider?: 'google-drive' };
 };
 
 const incoming = (uid: string) => collection(db, 'users', uid, 'incomingLetters');
@@ -37,7 +38,7 @@ export async function queueIncoming(uid: string, record: IncomingLetter) {
     if (stored.exists()) {
       const previous = stored.data() as IncomingLetter;
       if (previous.fileHash !== record.fileHash || previous.account !== record.account) {
-        throw new Error('Select the original PDF and the same OneDrive account to retry.');
+        throw new Error('Select the original PDF and the same storage account to retry.');
       }
       return previous;
     }
@@ -51,8 +52,9 @@ export async function finishIncoming(uid: string, record: IncomingLetter, file: 
   await runTransaction(db, async transaction => {
     checkAccount(uid);
     const item = await transaction.get(ref);
-    if (!item.exists() || item.get('account') !== file.account) throw new Error('The pending letter could not be matched to this OneDrive account.');
+    if (!item.exists() || item.get('account') !== file.account) throw new Error('The pending letter could not be matched to this storage account.');
     if (item.get('file')) return;
+    if (item.get('driveFileId') && item.get('driveFileId') !== file.id) throw new Error('The uploaded file does not match the reserved Drive ID.');
     transaction.update(ref, { file, filedAt: new Date().toISOString() });
     if (record.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${record.id}`), {
       kind: 'task', title: record.subject, citizen: '', village: '', outcome: record.nextStep,
@@ -66,7 +68,7 @@ export async function incomingFileHash(file: File) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function incomingFilename(value: string, id: string) {
+export function incomingFilename(value: string) {
   const title = value.trim().replace(/\.pdf$/i, '').replace(/["*:<>?\/\\|\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').slice(0, 100);
-  return `${title || 'Incoming letter'} — ${id}.pdf`;
+  return `${title || 'Incoming letter'}.pdf`;
 }

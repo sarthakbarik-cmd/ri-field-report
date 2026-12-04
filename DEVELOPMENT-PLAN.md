@@ -59,3 +59,7 @@ Agreed on 4 December 2026. Implement one step at a time.
 ### OneDrive incoming-letter pilot setup
 
 Register a Microsoft Entra application that supports the Microsoft account you will use. Add `https://revenue.shopodisha.in/onedrive-auth.html` as a **Single-page application** redirect URI and grant Microsoft Graph delegated `Files.ReadWrite.AppFolder`. Set the public application (client) ID as the repository Actions variable `VITE_ONEDRIVE_CLIENT_ID` and rerun GitHub Pages. The SPA uses MSAL popup authentication with no client secret. To resume a pending upload, select the same Microsoft account and the original PDF.
+
+### Google Drive incoming-letter pilot
+
+Google Drive replaces OneDrive for new incoming letters during the pilot. Connect from **Work Desk → Incoming Letters** and use the same Google account as RI Field Report. The Firebase Google provider requests the per-file `drive.file` scope in a reauthentication popup. Enable **Google Drive API** in the Firebase project's associated Google Cloud project (`osrfoa-b23ae`). If the Google OAuth consent screen is in Testing, add the pilot account as a test user if prompted. The app creates a private folder in My Drive and stores only the incoming index and file link in Firestore. Existing OneDrive links remain readable. Outgoing dispatch storage and incoming-reference matching are separate rollout steps.

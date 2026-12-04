@@ -1,0 +1,105 @@
+import { GoogleAuthProvider, reauthenticateWithPopup } from 'firebase/auth';
+import { auth } from '../lib/firebase';
+
+const api = 'https://www.googleapis.com/drive/v3';
+const uploads = 'https://www.googleapis.com/upload/drive/v3';
+const folderMime = 'application/vnd.google-apps.folder';
+
+export function createGoogleDriveConnection(uid: string) {
+  let token = '';
+  let accountId = '';
+  let folderId = '';
+
+  function signedInUser() {
+    const user = auth.currentUser;
+    if (!user || user.uid !== uid) throw new Error('Sign in again to use Google Drive.');
+    return user;
+  }
+
+  async function driveFetch(url: string, options: RequestInit = {}) {
+    signedInUser();
+    const headers = new Headers(options.headers);
+    headers.set('Authorization', `Bearer ${token}`);
+    return fetch(url, { ...options, headers });
+  }
+
+  async function read<T>(response: Response): Promise<T> {
+    if (response.status === 401) throw new Error('Google Drive access expired. Reconnect Google Drive and retry.');
+    if (!response.ok) {
+      const body = await response.json().catch(() => undefined);
+      throw new Error(body?.error?.message || `Google Drive request failed (${response.status}).`);
+    }
+    return response.json() as Promise<T>;
+  }
+
+  async function getFolder() {
+    if (folderId) return folderId;
+    const query = new URLSearchParams({
+      q: `trashed = false and 'root' in parents and mimeType = '${folderMime}' and appProperties has { key='riFieldReport' and value='incoming' }`,
+      fields: 'files(id)', pageSize: '1',
+    });
+    const list = await read<{ files: { id: string }[] }>(await driveFetch(`${api}/files?${query}`));
+    folderId = list.files[0]?.id || (await read<{ id: string }>(await driveFetch(`${api}/files?fields=id`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'RI Field Report - Incoming Letters', mimeType: folderMime, appProperties: { riFieldReport: 'incoming' } }),
+    }))).id;
+    return folderId;
+  }
+
+  return {
+    get accountId() { return accountId; },
+    async connect() {
+      const user = signedInUser();
+      const provider = new GoogleAuthProvider();
+      provider.addScope('https://www.googleapis.com/auth/drive.file');
+      provider.setCustomParameters({ prompt: 'consent', login_hint: user.email ?? '' });
+      const result = await reauthenticateWithPopup(user, provider);
+      const credential = GoogleAuthProvider.credentialFromResult(result);
+      if (!credential?.accessToken) throw new Error('Google did not provide a Drive access token.');
+      const googleId = result.user.providerData.find(identity => identity.providerId === 'google.com')?.uid;
+      if (!googleId) throw new Error('Could not identify the signed-in Google account.');
+      token = credential.accessToken;
+      accountId = `google:${googleId}`;
+      return result.user.email ?? 'Google Drive connected';
+    },
+    async allocateFileId() {
+      const result = await read<{ ids: string[] }>(await driveFetch(`${api}/files/generateIds?count=1&space=drive&type=files`));
+      if (!result.ids[0]) throw new Error('Google Drive did not reserve a file ID.');
+      return result.ids[0];
+    },
+    async upload(id: string, name: string, file: File) {
+      const metadata = { id, name, mimeType: 'application/pdf', parents: [await getFolder()] };
+      const fields = 'id,name,webViewLink,trashed';
+      let response: Response;
+      if (file.size > 5 * 1024 * 1024) {
+        response = await driveFetch(`${uploads}/files?uploadType=resumable&fields=${fields}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Upload-Content-Type': 'application/pdf', 'X-Upload-Content-Length': String(file.size) },
+          body: JSON.stringify(metadata),
+        });
+        if (response.ok) {
+          const location = response.headers.get('Location');
+          if (!location || new URL(location).origin !== new URL(uploads).origin) throw new Error('Google Drive did not provide a secure upload location.');
+          response = await driveFetch(location, { method: 'PUT', headers: { 'Content-Type': 'application/pdf' }, body: file });
+        }
+      } else {
+        const boundary = `ri-${crypto.randomUUID()}`;
+        const body = new Blob([
+          `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n`,
+          `--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`, file, `\r\n--${boundary}--\r\n`,
+        ]);
+        response = await driveFetch(`${uploads}/files?uploadType=multipart&fields=${fields}`, {
+          method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body,
+        });
+      }
+      const stored = await read<{ id: string; name: string; webViewLink?: string; trashed?: boolean }>(
+        response.status === 409 ? await driveFetch(`${api}/files/${encodeURIComponent(id)}?fields=${fields}`) : response,
+      );
+      if (stored.id !== id || stored.trashed) throw new Error('The saved Drive file is unavailable.');
+      return {
+        id, name: stored.name, url: stored.webViewLink || `https://drive.google.com/open?id=${encodeURIComponent(id)}`,
+        driveId: '', account: accountId, provider: 'google-drive' as const,
+      };
+    },
+  };
+}
