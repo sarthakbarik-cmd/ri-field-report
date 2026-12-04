@@ -1,3 +1,4 @@
+import { LrmsGenealogy, MutationGenealogyPage, type MutationFamily } from './LrmsGenealogy';
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import type { LrmsOutcome } from '../../utils/lrmsMutation';
 import { getRIProfile } from '../../utils/storage';
@@ -51,6 +52,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [hearingReason, setHearingReason] = useState('');
   const [nextDate, setNextDate] = useState('');
   const [draftOutcome, setDraftOutcome] = useState<LrmsOutcome['kind']>();
+  const [family, setFamily] = useState<MutationFamily>();
   const [showReport, setShowReport] = useState(false);
   const [reportLanguage, setReportLanguage] = useState(language);
   const reportText = (en: string, or: string) => reportLanguage === 'or' ? or : en;
@@ -81,6 +83,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setHearingReason('');
       setNextDate('');
       setDraftOutcome(undefined);
+      setFamily(undefined);
       setShowReport(false);
       setFindings('');
       setRecommendation('');
@@ -225,6 +228,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         </>}
         {copyStatus && <p role="status">{copyStatus}</p>}
       </section>
+      <LrmsGenealogy language={language} family={family} onChange={setFamily} />
       <section className={panel}>
         <div className="flex flex-wrap items-end gap-3">
           <button type="button" className="rounded-lg border px-3 py-2" aria-expanded={showReport}
@@ -274,6 +278,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
               <div className="ml-auto min-h-10 w-32" data-ri-signature-slot />
               <p>{reportText('Revenue Inspector', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ')}</p>
             </footer>
+            <MutationGenealogyPage family={family} language={reportLanguage} caseNumber={review.caseNumber} />
           </article>
           <ReportPreviewAction targetId="lrms-enquiry-report" language={language} />
         </>}
