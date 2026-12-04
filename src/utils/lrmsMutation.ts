@@ -20,7 +20,7 @@ export function parseLrmsMutation(source: string) {
   const hearingDate = read(new RegExp(`Hearing Date\\s*[:—–-]\\s*(${date})`, 'i'));
   const hearingApplicant = read(/\bapplicant\s+namely\s+(?:Sri\s*\/\s*Smt\.?\s*|(?:Sri|Smt|Shri)\.?\s+)?(.+?)\s+has\s+(?:purchased|received|got)\b/i)
     .replace(/\s+/g, ' ');
-  const plots = new Map<string, { khata: string; plot: string; acres: string; hectares: string; kisam: string; satwa: string; portalTransaction: string }>();
+  const plots = new Map<string, { khata: string; plot: string; acres: string; hectares: string; kisam: string; satwa: string; portalTransaction: string; mutationAcres: string }>();
   let detailed = false;
   for (const raw of lines) {
     if (/Khata No.*Plot No/i.test(raw)) {
@@ -35,7 +35,7 @@ export function parseLrmsMutation(source: string) {
     if (!/^\d+(?:\/\d+)*$/.test(khata ?? '') || !/^\d+(?:\/\d+)*$/.test(plot ?? '') || !/^\d+(?:\.\d+)?$/.test(acres ?? '')) continue;
     const key = `${khata}:${plot}`;
     plots.set(key, { khata, plot, acres, hectares: plots.get(key)?.hectares || hectares || '', kisam: kisam || '',
-      satwa: detailed ? cells[2] || '' : '', portalTransaction: detailed ? cells[7] || '' : '' });
+      satwa: detailed ? cells[2] || '' : '', portalTransaction: detailed ? cells[7] || '' : '', mutationAcres: '' });
   }
   const previous = hearingRemarks ? { date: hearingDate, notes: hearingRemarks } : [...history].reverse().find(order => /Hearing date|case record is forwarded|allowed for mutation/i.test(order.notes));
   const proposedArea = read(/Area allowed for mutation\s*[—–:-]\s*Ac\.?\s*([\d.]+)/i).replace(/\.$/, '');
@@ -73,6 +73,32 @@ export function parseLrmsMutation(source: string) {
   };
 }
 
+export const mutationLandChecks = [
+  ['devottar', 'Devottar land', 'ଦେବୋତ୍ତର ଜମି', 'The land does not fall under the authority of the Law (Devottar) Department.', 'The land falls under the authority of the Law (Devottar) Department.'],
+  ['ceiling', 'Ceiling limit exceeded', 'ସର୍ବୋଚ୍ଚ ଜମି ସୀମା ଅତିକ୍ରମ', 'The land does not exceed the applicable ceiling limit.', 'The applicable ceiling limit is exceeded.'],
+  ['chaka', 'Part of Chaka land', 'ଚକ ଜମିର ଅଂଶ', 'The land does not form part of Chaka land.', 'The land forms part of Chaka land.'],
+  ['transfer', 'SC/ST transfer restriction applies', 'ଅନୁସୂଚିତ ଜାତି ବା ଜନଜାତି ହସ୍ତାନ୍ତର କଟକଣା', 'No restriction relating to transfer by a Scheduled Caste or Scheduled Tribe transferor applies.', 'A restriction relating to transfer by a Scheduled Caste or Scheduled Tribe transferor applies.'],
+] as const;
+
+const acreage = (value: string) => /^\d+(?:\.\d{1,4})?$/.test(value.trim()) ? Math.round(Number(value) * 10000) : NaN;
+
+export function mutationApprovalReady(review: ReturnType<typeof parseLrmsMutation>, answers: Record<string, string>, findings: string) {
+  const rows = review.plots.filter(row => row.khata || row.plot);
+  return Boolean(review.hearingDate.trim() && review.deedNumber.trim() && review.deedDate.trim() &&
+    review.beneficiaries.trim() && review.mouza.trim() && rows.length && rows.every(row => {
+      const proposed = acreage(rows.length === 1 ? review.proposedArea : row.mutationAcres);
+      return row.khata.trim() && row.plot.trim() && Number.isSafeInteger(proposed) && proposed > 0 && proposed <= acreage(row.acres);
+    }) && ['notice', 'general', 'return', 'objection', 'expired', 'deed', 'field', 'sketch'].every(key => answers[key]) &&
+    answers.authority && answers.attendance && (answers.attendance !== 'representative' || answers.representative?.trim()) &&
+    answers.deedType && (answers.deed !== 'yes' || answers.deedResult) &&
+    (answers.field !== 'yes' || (answers.enquiryOfficer && answers.enquiryReport)) &&
+    answers.possession?.trim() && answers.fee &&
+    (answers.fee !== 'paid' || (Number(review.measurementFee) > 0 && answers.receiptNo?.trim() && answers.receiptDate)) &&
+    (answers.expired !== 'yes' || (/^\d+$/.test(review.confirmedObjectionDays.trim()) && Number(review.confirmedObjectionDays) > 0)) &&
+    mutationLandChecks.every(([key]) => answers[key]) &&
+    (!(answers.objection === 'yes' || answers.deedResult === 'differs' || mutationLandChecks.some(([key]) => answers[key] === 'yes')) || findings.trim()));
+}
+
 export type LrmsOutcome =
   | { kind: 'mutation' }
   | { kind: 'rejection'; reason: string }
@@ -88,7 +114,7 @@ export function buildLrmsForwarding(
 ) {
   const introduction = [
     review.instituted && `was instituted on ${review.instituted}`,
-    review.applicant && `on the application of ${review.applicant}${review.parent ? ` (father/husband: ${review.parent})` : ''}${review.address ? `, of ${review.address}` : ''}`,
+    review.applicant && `on the application of ${review.applicant}${review.parent ? ` (related person named in the application: ${review.parent})` : ''}${review.address ? `, of ${review.address}` : ''}`,
   ].filter(Boolean).join(' ');
   const days = review.confirmedObjectionDays.trim();
   const expiry = answers.expired === 'yes' && /^\d+$/.test(days) && Number(days) > 0
@@ -107,14 +133,13 @@ export function buildLrmsForwarding(
   const rows = review.plots.filter(row => row.khata || row.plot);
   const single = rows.length === 1 ? rows[0] : undefined;
   const area = review.proposedArea.trim();
-  const acreage = (value: string) => /^\d+(?:\.\d{1,4})?$/.test(value.trim()) ? Math.round(Number(value) * 10000) : NaN;
   const total = single ? acreage(single.acres) : NaN;
   const proposed = acreage(area);
   const balance = Number.isSafeInteger(total) && Number.isSafeInteger(proposed) && proposed > 0 && total >= proposed
     ? ((total - proposed) / 10000).toFixed(4) : '';
   const deed = [review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`,
     review.registrationOffice && `registered at ${review.registrationOffice}`].filter(Boolean).join(' ');
-  const approvalOffice = `the Tahasildar / Additional Tahasildar${office.tahasil ? `, ${office.tahasil}` : ''}`;
+  const approvalOffice = `the ${answers.authority === 'additional' ? 'Additional Tahasildar' : 'Tahasildar'}${office.tahasil ? `, ${office.tahasil}` : ''}`;
   const opening = [
     [`MUTATION CASE NO. ${review.caseNumber.trim()}`, review.hearingDate && `Hearing date — ${review.hearingDate}`,
       [office.circle && `RI Circle — ${office.circle}`, office.tahasil && `Tahasil ${office.tahasil}`].filter(Boolean).join(', '),
@@ -142,21 +167,43 @@ export function buildLrmsForwarding(
       `The case record is forwarded to ${approvalOffice} for orders.`,
     ].filter(Boolean).join('\n\n');
   }
+  const attendance = ({
+    applicant: 'The applicant appeared in person.',
+    representative: `${answers.representative} appeared on behalf of the applicant.`,
+    absent: 'The applicant was absent at the hearing.',
+  } as Record<string, string>)[answers.attendance];
+  const deedTitle = ({ sale: 'Sale', gift: 'Gift', partition: 'Partition' } as Record<string, string>)[answers.deedType];
+  const enquiryOfficer = ({ ri: 'I conducted the field enquiry.', amin: 'The Amin conducted the field enquiry.', ari: 'The ARI conducted the field enquiry.' } as Record<string, string>)[answers.enquiryOfficer];
+  const fee = ({
+    exempt: 'The measurement fee was not applicable.',
+    pending: 'The measurement fee remains unpaid.',
+    paid: `The measurement fee of Rs. ${review.measurementFee} was paid vide receipt No. ${answers.receiptNo} dated ${answers.receiptDate?.split('-').reverse().join('/')}.`,
+  } as Record<string, string>)[answers.fee];
   const sections = [
     ...opening,
+    attendance,
     review.recordedTenants && [review.rorDate && `The Record Keeper’s RoR verification report is dated ${review.rorDate}.`,
       'RECORDED TENANTS AS PER RoR', review.recordedTenants.trim()].filter(Boolean).join('\n'),
-    [deed && `Registered Sale Deed ${deed}.`,
-      answers.deed === 'yes' && 'The original deed was compared with the photocopy on record.',
+    [deed && `Registered ${deedTitle ? `${deedTitle} ` : ''}Deed ${deed}.`,
+      answers.deed === 'yes' && (answers.deedResult === 'agrees'
+        ? 'The original deed was compared with the photocopy on record and found to agree with it.'
+        : 'The original deed was compared with the photocopy on record and discrepancies were found.'),
       answers.deed === 'no' && 'The original deed has not been compared with the photocopy on record.',
-      review.seller && `Seller(s): ${review.seller.trim()}.`, review.buyer && `Buyer: ${review.buyer.trim()}.`,
+      review.seller && `Transferor — ${review.seller.trim()}.`, review.buyer && `Transferee — ${review.buyer.trim()}.`,
     ].filter(Boolean).join(' '),
-    [confirmed(['field']), findings.trim(), confirmed(['sketch', 'feeExempt'])].filter(Boolean).join(' '),
-    [review.beneficiaries.trim() && `Proposed beneficiary or beneficiaries: ${review.beneficiaries.trim()}.`, recommendation.trim(),
+    [answers.field === 'yes' ? enquiryOfficer : confirmed(['field']),
+      answers.field === 'yes' && (answers.enquiryReport === 'yes' ? 'The field enquiry report forms part of the case record.' : 'The field enquiry report is not on record.'),
+      answers.possession?.trim(), findings.trim(), confirmed(['sketch']), fee,
+    ].filter(Boolean).join(' '),
+    mutationLandChecks.map(([key, , , no, yes]) => answers[key] === 'yes' ? yes : answers[key] === 'no' ? no : '').filter(Boolean).join(' '),
+    [review.beneficiaries.trim() && `Accordingly, mutation of the land specified below in favour of ${review.beneficiaries.trim()} is allowed subject to approval by ${approvalOffice}.`, recommendation.trim(),
       balance && Number(balance) > 0 && `The balance area in the existing RoR would be Ac. ${balance}, subject to approval.`,
     ].filter(Boolean).join(' '),
-    [...schedule,
-      area && `Proposed area for mutation — Ac. ${area}`,
+    [...(single ? schedule : [...schedule.slice(0, 3), ...rows.map((row, index) =>
+      [schedule[index + 3], `Area allowed for mutation, subject to approval — Ac. ${row.mutationAcres}`,
+        `Balance area in the existing RoR — Ac. ${((acreage(row.acres) - acreage(row.mutationAcres)) / 10000).toFixed(4)}`,
+      ].join('\n'))]),
+      single && area && `Area allowed for mutation, subject to approval — Ac. ${area}`,
       balance && `Balance area in the existing RoR — Ac. ${balance}`,
     ].filter(Boolean).join('\n'),
     `The case record is forwarded to ${approvalOffice} for approval.`,

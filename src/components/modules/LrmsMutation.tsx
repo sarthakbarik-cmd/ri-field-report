@@ -3,7 +3,7 @@ import type { LrmsOutcome } from '../../utils/lrmsMutation';
 import { getRIProfile } from '../../utils/storage';
 import { LrmsEvidence } from './LrmsEvidence';
 import { useState } from 'react';
-import { buildLrmsForwarding, parseLrmsMutation } from '../../utils/lrmsMutation';
+import { buildLrmsForwarding, mutationApprovalReady, mutationLandChecks, parseLrmsMutation } from '../../utils/lrmsMutation';
 
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-5';
@@ -27,8 +27,17 @@ const enquiryQuestions = [
         ['objection', 'Objection received?', 'ଆପତ୍ତି ମିଳିଛି କି?'], ['deed', 'Original deed compared?', 'ମୂଳ ଦଲିଲ ଯାଞ୍ଚ ହୋଇଛି କି?'],
         ['expired', 'Objection period expired before hearing?', 'ଶୁଣାଣି ପୂର୍ବରୁ ଆପତ୍ତି ଅବଧି ଶେଷ ହୋଇଛି କି?'],
         ['sketch', 'Sketch map on record?', 'ନକ୍ସା ମାମଲା ରେକର୍ଡରେ ଅଛି କି?'],
-        ['feeExempt', 'Measurement fee not applicable?', 'ମାପ ଶୁଳ୍କ ପ୍ରଯୁଜ୍ୟ ନୁହେଁ କି?'],
       ] as const;
+
+const approvalChoices = [
+  ['authority', 'Approving officer', 'ଅନୁମୋଦନକାରୀ ଅଧିକାରୀ', [['tahasildar', 'Tahasildar', 'ତହସିଲଦାର'], ['additional', 'Additional Tahasildar', 'ଅତିରିକ୍ତ ତହସିଲଦାର']]],
+  ['attendance', 'Attendance at hearing', 'ଶୁଣାଣିରେ ଉପସ୍ଥିତି', [['applicant', 'Applicant appeared', 'ଆବେଦନକାରୀ ଉପସ୍ଥିତ'], ['representative', 'Representative appeared', 'ପ୍ରତିନିଧି ଉପସ୍ଥିତ'], ['absent', 'Applicant absent', 'ଆବେଦନକାରୀ ଅନୁପସ୍ଥିତ']]],
+  ['deedType', 'Deed type', 'ଦଲିଲ ପ୍ରକାର', [['sale', 'Sale', 'ବିକ୍ରୟ'], ['gift', 'Gift', 'ଦାନ'], ['partition', 'Partition', 'ଭାଗବଣ୍ଟା']]],
+  ['deedResult', 'Original deed comparison result', 'ମୂଳ ଦଲିଲ ତୁଳନା ଫଳ', [['agrees', 'Agrees with the copy', 'ନକଲ ସହ ମେଳ'], ['differs', 'Discrepancies found', 'ଭିନ୍ନତା ମିଳିଲା']]],
+  ['enquiryOfficer', 'Field enquiry conducted by', 'କ୍ଷେତ୍ର ତଦନ୍ତ କରିଥିବା କର୍ମଚାରୀ', [['ri', 'RI', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ'], ['amin', 'Amin', 'ଅମିନ'], ['ari', 'ARI', 'ସହକାରୀ ରାଜସ୍ୱ ନିରୀକ୍ଷକ']]],
+  ['enquiryReport', 'Field enquiry report on record', 'ତଦନ୍ତ ରିପୋର୍ଟ ରେକର୍ଡରେ ଅଛି', [['yes', 'Yes', 'ହଁ'], ['no', 'No', 'ନା']]],
+  ['fee', 'Measurement fee status', 'ମାପ ଶୁଳ୍କ ସ୍ଥିତି', [['exempt', 'Not applicable', 'ପ୍ରଯୁଜ୍ୟ ନୁହେଁ'], ['paid', 'Paid', 'ଦାଖଲ ହୋଇଛି'], ['pending', 'Pending', 'ବାକି ଅଛି']]],
+] as const;
 
 export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
@@ -102,13 +111,13 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       <h3 className="font-bold">{t('Land schedule', 'ଜମିର ବିବରଣୀ')}</h3>
       {!review.plots.length && <p>{t('No plot rows were extracted. Check the pasted schedule or add a row.', 'ପ୍ଲଟ୍ ବିବରଣୀ ମିଳିଲା ନାହିଁ। ପେଷ୍ଟ ଯାଞ୍ଚ କରନ୍ତୁ ବା ଧାଡ଼ି ଯୋଡ଼ନ୍ତୁ।')}</p>}
       {review.plots.map((plot, index) => <div key={index} className="grid gap-2 sm:grid-cols-4">
-        {([['khata', 'Khata', 'ଖାତା'], ['plot', 'Plot', 'ପ୍ଲଟ୍'], ['acres', 'Recorded acres', 'ରେକର୍ଡ ରକବା (ଏକର)'], ['hectares', 'Recorded hectares', 'ରେକର୍ଡ ରକବା (ହେକ୍ଟର)'], ['kisam', 'Kisam', 'କିସମ'], ['satwa', 'Satwa', 'ସତ୍ତ୍ୱ'], ['portalTransaction', 'LRMS transaction acres', 'LRMS କାରବାର ରକବା (ଏକର)']] as const).map(([key, en, or]) =>
+        {([['khata', 'Khata', 'ଖାତା'], ['plot', 'Plot', 'ପ୍ଲଟ୍'], ['acres', 'Recorded acres', 'ରେକର୍ଡ ରକବା (ଏକର)'], ['hectares', 'Recorded hectares', 'ରେକର୍ଡ ରକବା (ହେକ୍ଟର)'], ['kisam', 'Kisam', 'କିସମ'], ['satwa', 'Satwa', 'ସତ୍ତ୍ୱ'], ['portalTransaction', 'LRMS transaction acres', 'LRMS କାରବାର ରକବା (ଏକର)'], ['mutationAcres', 'Area for mutation (acres)', 'ମ୍ୟୁଟେସନ୍ ରକବା (ଏକର)']] as const).filter(([key]) => key !== 'mutationAcres' || review.plots.length > 1).map(([key, en, or]) =>
           <label key={key}>{t(en, or)}<input className={field} value={plot[key]} onChange={event => setReview({
             ...review, plots: review.plots.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: event.target.value } : row),
           })} /></label>)}
       </div>)}
       <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setReview({
-        ...review, plots: [...review.plots, { khata: '', plot: '', acres: '', hectares: '', kisam: '', satwa: '', portalTransaction: '' }],
+        ...review, plots: [...review.plots, { khata: '', plot: '', acres: '', hectares: '', kisam: '', satwa: '', portalTransaction: '', mutationAcres: '' }],
       })}>{t('Add plot', 'ପ୍ଲଟ୍ ଯୋଡ଼ନ୍ତୁ')}</button>
       {extracted.plots.length === 1 && extracted.proposedArea && extracted.plots[0].portalTransaction &&
         Number(extracted.proposedArea) !== Number(extracted.plots[0].portalTransaction) && <p className="text-amber-900">
@@ -149,6 +158,32 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           </label>
         </>}
         {outcome === 'mutation' && <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {approvalChoices.filter(([key]) => (key !== 'deedResult' || answers.deed === 'yes') &&
+              ((key !== 'enquiryOfficer' && key !== 'enquiryReport') || answers.field === 'yes')).map(([key, en, or, options]) =>
+              <label key={key}>{t(en, or)}
+                <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+                  <option value="">{t('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</option>
+                  {options.map(([value, english, odia]) => <option key={value} value={value}>{t(english, odia)}</option>)}
+                </select>
+              </label>)}
+            {mutationLandChecks.map(([key, en, or]) => <label key={key}>{t(en, or)}
+              <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+                <option value="">{t('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
+              </select>
+            </label>)}
+            {answers.attendance === 'representative' && <label>{t('Representative name and capacity', 'ପ୍ରତିନିଧିଙ୍କ ନାମ ଓ ପରିଚୟ')}
+              <input className={field} value={answers.representative ?? ''} onChange={event => setAnswers({ ...answers, representative: event.target.value })} />
+            </label>}
+            {answers.fee === 'paid' && <>
+              <label>{t('Receipt number', 'ରସିଦ ସଂଖ୍ୟା')}<input className={field} value={answers.receiptNo ?? ''} onChange={event => setAnswers({ ...answers, receiptNo: event.target.value })} /></label>
+              <label>{t('Receipt date', 'ରସିଦ ତାରିଖ')}<input className={field} type="date" value={answers.receiptDate ?? ''} onChange={event => setAnswers({ ...answers, receiptDate: event.target.value })} /></label>
+            </>}
+          </div>
+          <label className="block">{t('Verified possession finding (complete sentence)', 'ଯାଞ୍ଚ ହୋଇଥିବା ଦଖଲ ବିବରଣୀ')}
+            <textarea className={field} rows={2} value={answers.possession ?? ''} onChange={event => setAnswers({ ...answers, possession: event.target.value })} />
+          </label>
+
         <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}
           <input className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
         </label>
@@ -162,8 +197,11 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
         </label>
         </>}
+        {outcome === 'mutation' && !mutationApprovalReady(review, answers, findings) && <p className="text-sm text-amber-900">
+          {t('Confirm the hearing, deed, enquiry, possession, fee and land checks. Enter the beneficiary and a valid proposed area for each plot. Explain objections, deed discrepancies or restrictions in Enquiry findings.', 'ଶୁଣାଣି, ଦଲିଲ, ତଦନ୍ତ, ଦଖଲ, ଶୁଳ୍କ ଓ ଜମି ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ। ହିତାଧିକାରୀ ଓ ପ୍ରତ୍ୟେକ ପ୍ଲଟର ପ୍ରସ୍ତାବିତ ରକବା ଲେଖନ୍ତୁ। ଆପତ୍ତି ବା କଟକଣା ତଦନ୍ତ ବିବରଣୀରେ ଲେଖନ୍ତୁ।')}
+        </p>}
         <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
-        <button type="button" disabled={!review.caseNumber.trim() || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
+        <button type="button" disabled={!review.caseNumber.trim() || (outcome === 'mutation' && !mutationApprovalReady(review, answers, findings)) || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
           onClick={() => {
             if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
             const profile = getRIProfile();
