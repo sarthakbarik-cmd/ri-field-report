@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import { getRIProfile } from '../../utils/storage';
 import type { parseLrmsMutation } from '../../utils/lrmsMutation';
@@ -6,59 +6,17 @@ import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { BhulekhKhataLookup, type CorrectionKhata } from './BhulekhKhataLookup';
 import { GFormPlotLookup, type VerifiedPlot } from './GFormPlotLookup';
 
-const input = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 const panel = 'space-y-3 rounded-xl border border-emerald-900/15 p-4';
 
 export function LrmsEvidence({ language, review }: { language: 'en' | 'or'; review: ReturnType<typeof parseLrmsMutation> }) {
   const { user } = useAuth();
   const t = (en: string, or: string) => language === 'or' ? or : en;
-  const [deed, setDeed] = useState<File>();
-  const [preview, setPreview] = useState<{ file: File; url: string; image?: string; error?: boolean }>();
-  const [deedArea, setDeedArea] = useState('');
   const [mode, setMode] = useState<'khata' | 'plot'>('khata');
   const [khatas, setKhatas] = useState<CorrectionKhata[]>([]);
   const [mapped, setMapped] = useState<VerifiedPlot>();
   const profile = user ? getRIProfile(user.uid) : undefined;
 
-  useEffect(() => {
-    if (!deed) return;
-    let active = true;
-    const url = URL.createObjectURL(deed);
-    setPreview({ file: deed, url });
-    void import('../../utils/rorPdf').then(module => module.previewPdfFirstPage(deed))
-      .then(image => { if (active) setPreview({ file: deed, url, image }); })
-      .catch(() => { if (active) setPreview({ file: deed, url, error: true }); });
-    return () => { active = false; URL.revokeObjectURL(url); };
-  }, [deed]);
-
-  return <>
-    <section className={panel}>
-      <h3 className="font-bold">{t('Original sale deed', 'ମୂଳ ବିକ୍ରୟ ଦଲିଲ')}</h3>
-      <label>{t('Choose a sale deed PDF', 'ବିକ୍ରୟ ଦଲିଲ PDF ବାଛନ୍ତୁ')}
-        <input className={input} type="file" accept=".pdf,application/pdf" onChange={event => {
-          setDeed(event.target.files?.[0]);
-          setDeedArea('');
-        }} />
-      </label>
-      {deed && preview?.file === deed && <>
-        {preview.image && <img className="max-h-64 max-w-full rounded border" src={preview.image}
-          alt={t('First page of sale deed', 'ବିକ୍ରୟ ଦଲିଲର ପ୍ରଥମ ପୃଷ୍ଠା')} />}
-        {preview.error && <p role="status">{t('Preview unavailable. Open the PDF to check the deed.', 'ପୂର୍ବଦୃଶ୍ୟ ମିଳିଲା ନାହିଁ। PDF ଖୋଲି ଦଲିଲ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
-        <a className="inline-block text-emerald-900 underline" href={preview.url} target="_blank" rel="noreferrer">
-          {t('Open full deed PDF', 'ସମ୍ପୂର୍ଣ୍ଣ ଦଲିଲ PDF ଖୋଲନ୍ତୁ')} · {deed.name}
-        </a>
-        <p className="text-sm">{t('Check the deed number, date, buyer and seller and correct the review fields above.', 'ଦଲିଲ ସଂଖ୍ୟା, ତାରିଖ, କ୍ରେତା ଓ ବିକ୍ରେତା ଯାଞ୍ଚ କରି ଉପର ତଥ୍ୟ ସଂଶୋଧନ କରନ୍ତୁ।')}</p>
-        <label>{t('Area conveyed in the deed (acres)', 'ଦଲିଲରେ ହସ୍ତାନ୍ତରିତ ରକବା (ଏକର)')}
-          <input className={input} inputMode="decimal" value={deedArea} onChange={event => setDeedArea(event.target.value)} />
-        </label>
-        {deedArea && review.proposedArea && normalizeNumber(deedArea) !== normalizeNumber(review.proposedArea) &&
-          Number(normalizeNumber(deedArea)) !== Number(normalizeNumber(review.proposedArea)) && <p className="text-amber-900">
-            {t('Compare the deed area with the proposed mutation area.', 'ଦଲିଲ ରକବା ଓ ପ୍ରସ୍ତାବିତ ମ୍ୟୁଟେସନ୍ ରକବା ତୁଳନା କରନ୍ତୁ।')}
-            {' '}{deedArea} / {review.proposedArea}
-          </p>}
-      </>}
-    </section>
-    <section className={panel}>
+  return <section className={panel}>
       <h3 className="font-bold">{t('Bhulekh and BhuNaksha verification', 'ଭୂଲେଖ ଓ ଭୂନକ୍ସା ଯାଞ୍ଚ')}</h3>
       {!user || !profile ? <p>{t('Sign in with your RI profile to look up official records.', 'ସରକାରୀ ରେକର୍ଡ ଖୋଜିବା ପାଇଁ RI ପ୍ରୋଫାଇଲ୍‌ରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p> : <>
         <p className="text-sm">{t('Select the same mouza shown in LRMS before comparing the results.', 'ଫଳାଫଳ ତୁଳନା ପୂର୍ବରୁ LRMS ରେ ଥିବା ମୌଜା ବାଛନ୍ତୁ।')} {review.mouza}</p>
@@ -82,6 +40,5 @@ export function LrmsEvidence({ language, review }: { language: 'en' | 'or'; revi
             : t('Plot missing from this result', 'ଏହି ଫଳାଫଳରେ ପ୍ଲଟ୍ ମିଳିଲା ନାହିଁ')}</p>;
         })}
       </div>)}
-    </section>
-  </>;
+    </section>;
 }

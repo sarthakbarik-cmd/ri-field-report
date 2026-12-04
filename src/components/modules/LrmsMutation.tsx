@@ -64,6 +64,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
     {review && extracted && <section className={panel}>
       <h2 className="text-lg font-bold">{t('Review extracted details', 'ମାମଲା ବିବରଣୀ ଯାଞ୍ଚ')}</h2>
       {!extracted.caseNumber && <p role="alert">{t('Case number was missing or unreadable. Enter it below.', 'ମାମଲା ସଂଖ୍ୟା ମିଳିଲା ନାହିଁ। ତଳେ ଲେଖନ୍ତୁ।')}</p>}
+      <p className="text-sm">{t('Check the deed details against the original and correct the fields below as needed.', 'ମୂଳ ଦଲିଲ ସହ ବିବରଣୀ ଯାଞ୍ଚ କରି ଆବଶ୍ୟକ ହେଲେ ତଳେ ସଂଶୋଧନ କରନ୍ତୁ।')}</p>
       <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}
         <input className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
       </label>)}</div>
