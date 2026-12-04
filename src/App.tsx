@@ -180,7 +180,10 @@ export default function App() {
 
   useEffect(() => { setShowVault(false); setWorkSource(undefined); }, [user?.uid]);
 
+  const [workDispatch, setWorkDispatch] = useState<{ year: string; number: number }>();
+
   const handleSelectModule = (mod: ModuleType) => {
+    setWorkDispatch(undefined);
     setWorkSource(undefined);
     if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || ['#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
       const url = new URL(window.location.href);
@@ -349,8 +352,11 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
-        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} /></div>}
-        {activeModule === 'DISPATCH' && <div key={user?.uid || 'guest'}><DispatchModule profile={riProfile} interfaceLanguage={language} /></div>}
+        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
+          handleSelectModule('DISPATCH');
+          setWorkDispatch({ year, number });
+        }} /></div>}
+        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule

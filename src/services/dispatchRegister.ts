@@ -46,9 +46,9 @@ function register(uid: string, year: string) {
   return doc(db, 'users', uid, 'dispatchYears', year);
 }
 
-export function watchDispatch(uid: string, year: string, onEntries: (entries: DispatchEntry[]) => void, onError: (error: Error) => void) {
-  return onSnapshot(collection(register(uid, year), 'entries'), snapshot => {
-    onEntries(snapshot.docs.map(row => row.data() as DispatchEntry).sort((a, b) => b.number - a.number));
+export function watchDispatch(uid: string, year: string, onEntries: (entries: DispatchEntry[], fromCache: boolean) => void, onError: (error: Error) => void) {
+  return onSnapshot(collection(register(uid, year), 'entries'), { includeMetadataChanges: true }, snapshot => {
+    onEntries(snapshot.docs.map(row => row.data() as DispatchEntry).sort((a, b) => b.number - a.number), snapshot.metadata.fromCache);
   }, onError);
 }
 

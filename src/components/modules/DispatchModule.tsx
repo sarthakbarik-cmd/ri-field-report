@@ -4,7 +4,7 @@ import { PrintReportButton } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
 import { cancelDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
@@ -37,19 +37,24 @@ function classify(subject: string): LetterDraft['type'] {
   return 'Other';
 }
 
-export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProfile; interfaceLanguage: LetterDraft['language'] }) {
+export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
+  profile: RIProfile;
+  interfaceLanguage: LetterDraft['language'];
+  initialEntry?: { year: string; number: number };
+}) {
   const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
   const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
   const { user, login, driveSession } = useAuth();
   const currentYear = dispatchDate().slice(0, 4);
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(initialEntry?.year ?? currentYear);
+  const openingEntry = useRef(initialEntry);
   const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage }));
   const [id, setId] = useState(() => crypto.randomUUID());
   const [entries, setEntries] = useState<DispatchEntry[]>([]);
   const [issued, setIssued] = useState<DispatchEntry>();
   const [signed, setSigned] = useState(false);
   const [scanId, setScanId] = useState(() => crypto.randomUUID());
-  const [tab, setTab] = useState<'compose' | 'register'>('compose');
+  const [tab, setTab] = useState<'compose' | 'register'>(initialEntry ? 'register' : 'compose');
   const [mode, setMode] = useState<'paste' | 'template' | 'scan'>('paste');
   const [mobilePreview, setMobilePreview] = useState(false);
   const [search, setSearch] = useState('');
@@ -111,8 +116,20 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
 
   useEffect(() => {
     setEntries([]);
-    if (uid) return watchDispatch(uid, year, setEntries, error => setNotice(error.message));
-  }, [uid, year]);
+    if (uid) return watchDispatch(uid, year, (rows, fromCache) => {
+      setEntries(rows);
+      const target = openingEntry.current;
+      if (target?.year !== year) return;
+      const entry = rows.find(row => row.number === target.number);
+      if (entry) {
+        openingEntry.current = undefined;
+        setIssued(entry);
+      } else if (!fromCache) {
+        openingEntry.current = undefined;
+        setNotice(interfaceLanguage === 'or' ? 'ଏହି ପ୍ରେରିତ ପତ୍ର ମିଳିଲା ନାହିଁ।' : 'This dispatch letter could not be found.');
+      }
+    }, error => setNotice(error.message));
+  }, [uid, year, interfaceLanguage]);
 
   async function readMemo(file: File) {
     setBusy(true);

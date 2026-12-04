@@ -48,7 +48,11 @@ function relevantDates(row: Work) {
   return [row.scheduled, row.due, row.visit, row.completed].filter(Boolean);
 }
 
-export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; onOpenSource: (source: WorkSource) => void }) {
+export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
+  language: 'en' | 'or';
+  onOpenSource: (source: WorkSource) => void;
+  onOpenDispatch: (year: string, number: number) => void;
+}) {
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
@@ -292,6 +296,10 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
                   </p>}
                   <p className="text-xs text-slate-600">{row.completed ? `${t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · ${row.completed}` :
                     row.due ? `${t('Due', 'ଶେଷ ତାରିଖ')} · ${row.due}` : row.scheduled || row.visit}</p>
+                  {row.dispatchYear && row.dispatchNumber && <button type="button" className="mr-3 text-sm text-emerald-900 underline"
+                    onClick={() => onOpenDispatch(row.dispatchYear!, row.dispatchNumber!)}>
+                    {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}
+                  </button>}
                   {row.incomingFileUrl && <a href={row.incomingFileUrl} target="_blank" rel="noreferrer" className="text-sm text-emerald-900 underline">
                     {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')}
                   </a>}
