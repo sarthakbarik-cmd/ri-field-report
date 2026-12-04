@@ -33,6 +33,8 @@ jobs:
       - run: npx tsc --noEmit
       - uses: actions/configure-pages@v5
       - run: npm run build:pages
+        env:
+          VITE_ONEDRIVE_CLIENT_ID: ${{ vars.VITE_ONEDRIVE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

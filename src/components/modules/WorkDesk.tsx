@@ -1,3 +1,4 @@
+import { IncomingLetters } from './IncomingLetters';
 import { watchWorkHistory } from '../../services/workDeskHistory';
 import type { WorkHistoryItem, WorkSource } from '../../services/workDeskHistory';
 import { downloadDispatchPdf } from '../../services/dispatchRegister';
@@ -15,6 +16,7 @@ type Work = {
   citizen: string;
   village: string;
   outcome: string;
+  incomingFileUrl?: string;
   visit: string;
   scheduled: string;
   due: string;
@@ -48,6 +50,7 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
   const uid = user?.uid;
   const today = dispatchDate();
   const t = (en: string, or: string) => language === 'or' ? or : en;
+  const [showIncoming, setShowIncoming] = useState(false);
   const [rows, setRows] = useState<WorkRow[]>([]);
   const [history, setHistory] = useState<WorkHistoryItem[]>([]);
   const [historyError, setHistoryError] = useState('');
@@ -145,15 +148,18 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
     <header className={panel + ' flex flex-wrap items-center justify-between gap-3 bg-emerald-50'}>
       <h1 className="text-2xl font-bold text-emerald-950">{t('Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି')}</h1>
       {uid && <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy} onClick={() => open('task')}>{t('New task', 'ନୂଆ କାର୍ଯ୍ୟ')}</button>
-        <button type="button" className={outline} disabled={busy} onClick={() => open('grievance')}>{t('Log grievance', 'ଅଭିଯୋଗ ଲେଖନ୍ତୁ')}</button>
+        <button type="button" className={outline} aria-pressed={showIncoming} onClick={() => setShowIncoming(value => !value)}>
+          {showIncoming ? t('Calendar & tasks', 'କ୍ୟାଲେଣ୍ଡର ଓ କାର୍ଯ୍ୟ') : t('Incoming letters', 'ପ୍ରାପ୍ତ ପତ୍ର')}
+        </button>
+        {!showIncoming && <>        <button type="button" className={button} disabled={busy} onClick={() => open('task')}>{t('New task', 'ନୂଆ କାର୍ଯ୍ୟ')}</button>
+        <button type="button" className={outline} disabled={busy} onClick={() => open('grievance')}>{t('Log grievance', 'ଅଭିଯୋଗ ଲେଖନ୍ତୁ')}</button></>}
       </div>}
     </header>
     {historyError && <p role="alert" className="text-sm text-rose-800">{t("Could not load the full case history.", "ସମ୍ପୂର୍ଣ୍ଣ ମାମଲା ଇତିହାସ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।")} {historyError}</p>}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
     {!uid ? <button type="button" className={button} onClick={() => void login().catch(failure => setError(String(failure)))}>
       {t('Sign in to open Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
-    </button> : <>
+    </button> : showIncoming ? <IncomingLetters uid={uid} language={language} /> : <>
       {editor && <form className={panel + ' grid gap-3 sm:grid-cols-2'} onSubmit={save}>
         <h2 className="font-bold sm:col-span-2">{editor.kind === 'grievance' ? t('Citizen grievance', 'ନାଗରିକ ଅଭିଯୋଗ') : t('Task', 'କାର୍ଯ୍ୟ')}</h2>
         <label className="sm:col-span-2">{editor.kind === 'grievance' ? t('Issue or request', 'ଅଭିଯୋଗ ବା ଅନୁରୋଧ') : t('Task title', 'କାର୍ଯ୍ୟର ନାମ')}
@@ -247,6 +253,9 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
                   <strong>{row.title}</strong>
                   <p className="text-xs text-slate-600">{row.completed ? `${t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · ${row.completed}` :
                     row.due ? `${t('Due', 'ଶେଷ ତାରିଖ')} · ${row.due}` : row.scheduled || row.visit}</p>
+                  {row.incomingFileUrl && <a href={row.incomingFileUrl} target="_blank" rel="noreferrer" className="text-sm text-emerald-900 underline">
+                    {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')}
+                  </a>}
                   {row.outcome && <p className="mt-1 whitespace-pre-wrap text-sm">{row.outcome}</p>}
                 </div>
                 <button type="button" className={outline} disabled={busy} onClick={() => { setEditingId(id); setEditor(row); }}>{t('Edit', 'ସମ୍ପାଦନ')}</button>
