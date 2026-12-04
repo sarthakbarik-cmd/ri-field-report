@@ -1,0 +1,85 @@
+import { useState } from 'react';
+import { parseLrmsMutation } from '../../utils/lrmsMutation';
+
+const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
+const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-5';
+const fields = [
+  ['caseNumber', 'Mutation case number', 'ମ୍ୟୁଟେସନ୍ ମାମଲା ସଂଖ୍ୟା'], ['instituted', 'Institution date', 'ମାମଲା ରୁଜୁ ତାରିଖ'],
+  ['applicant', 'Applicant', 'ଆବେଦନକାରୀ'], ['parent', 'Father / husband', 'ପିତା / ସ୍ୱାମୀ'],
+  ['address', 'Address', 'ଠିକଣା'], ['contact', 'Contact', 'ଯୋଗାଯୋଗ'], ['mouza', 'Mouza', 'ମୌଜା'],
+  ['deedNumber', 'Deed number', 'ଦଲିଲ ସଂଖ୍ୟା'], ['deedDate', 'Deed date', 'ଦଲିଲ ତାରିଖ'],
+  ['seller', 'Seller', 'ବିକ୍ରେତା'], ['buyer', 'Buyer', 'କ୍ରେତା'], ['proposedArea', 'Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ରକବା (ଏକର)'],
+] as const;
+
+export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
+  const t = (en: string, or: string) => language === 'or' ? or : en;
+  const [source, setSource] = useState('');
+  const [extracted, setExtracted] = useState<ReturnType<typeof parseLrmsMutation>>();
+  const [review, setReview] = useState<typeof extracted>();
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  return <section className="mx-auto max-w-6xl space-y-4 p-4">
+    <form className={panel} onSubmit={event => {
+      event.preventDefault();
+      if (!source.trim()) return;
+      const result = parseLrmsMutation(source);
+      setExtracted(result);
+      setReview(result);
+      setAnswers({});
+    }}>
+      <h1 className="text-2xl font-bold">{t('LRMS Mutation Forwarding', 'LRMS ମ୍ୟୁଟେସନ୍ ପ୍ରେରଣ')}</h1>
+      <p className="text-sm text-emerald-950">{t('Case details stay on this page until you leave or reload.', 'ପୃଷ୍ଠା ଛାଡ଼ିବା ବା ପୁଣି ଲୋଡ୍ କରିବା ପର୍ଯ୍ୟନ୍ତ ମାମଲା ବିବରଣୀ ଏଠାରେ ରହିବ।')}</p>
+      <label className="block">{t('Paste the complete LRMS case', 'ସମ୍ପୂର୍ଣ୍ଣ LRMS ମାମଲା ପେଷ୍ଟ କରନ୍ତୁ')}
+        <textarea className={field} rows={8} required value={source} onChange={event => setSource(event.target.value)} />
+      </label>
+      <button className="rounded-lg bg-emerald-900 px-4 py-2 text-white">{t('Extract case details', 'ମାମଲା ବିବରଣୀ ପଢ଼ନ୍ତୁ')}</button>
+    </form>
+    {review && extracted && <section className={panel}>
+      <h2 className="text-lg font-bold">{t('Review extracted details', 'ମାମଲା ବିବରଣୀ ଯାଞ୍ଚ')}</h2>
+      {!extracted.caseNumber && <p role="alert">{t('Case number was missing or unreadable. Enter it below.', 'ମାମଲା ସଂଖ୍ୟା ମିଳିଲା ନାହିଁ। ତଳେ ଲେଖନ୍ତୁ।')}</p>}
+      <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}
+        <input className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
+      </label>)}</div>
+      <label className="block">{t('Recorded tenants from LRMS', 'LRMS ଅନୁଯାୟୀ ରେକର୍ଡଭୁକ୍ତ ରୟତ')}
+        <textarea className={field} rows={4} value={review.recordedTenants} onChange={event => setReview({ ...review, recordedTenants: event.target.value })} />
+      </label>
+      <h3 className="font-bold">{t('Land schedule', 'ଜମିର ବିବରଣୀ')}</h3>
+      {!review.plots.length && <p>{t('No plot rows were extracted. Check the pasted schedule or add a row.', 'ପ୍ଲଟ୍ ବିବରଣୀ ମିଳିଲା ନାହିଁ। ପେଷ୍ଟ ଯାଞ୍ଚ କରନ୍ତୁ ବା ଧାଡ଼ି ଯୋଡ଼ନ୍ତୁ।')}</p>}
+      {review.plots.map((plot, index) => <div key={index} className="grid gap-2 sm:grid-cols-4">
+        {([['khata', 'Khata', 'ଖାତା'], ['plot', 'Plot', 'ପ୍ଲଟ୍'], ['acres', 'Recorded acres', 'ରେକର୍ଡ ରକବା (ଏକର)'], ['hectares', 'Recorded hectares', 'ରେକର୍ଡ ରକବା (ହେକ୍ଟର)'], ['kisam', 'Kisam', 'କିସମ'], ['satwa', 'Satwa', 'ସତ୍ତ୍ୱ'], ['portalTransaction', 'LRMS transaction acres', 'LRMS କାରବାର ରକବା (ଏକର)']] as const).map(([key, en, or]) =>
+          <label key={key}>{t(en, or)}<input className={field} value={plot[key]} onChange={event => setReview({
+            ...review, plots: review.plots.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: event.target.value } : row),
+          })} /></label>)}
+      </div>)}
+      <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setReview({
+        ...review, plots: [...review.plots, { khata: '', plot: '', acres: '', hectares: '', kisam: '', satwa: '', portalTransaction: '' }],
+      })}>{t('Add plot', 'ପ୍ଲଟ୍ ଯୋଡ଼ନ୍ତୁ')}</button>
+      {extracted.plots.length === 1 && extracted.proposedArea && extracted.plots[0].portalTransaction &&
+        Number(extracted.proposedArea) !== Number(extracted.plots[0].portalTransaction) && <p className="text-amber-900">
+          {t('Confirm the mutation area. LRMS transaction acres differ from the prior remarks.', 'ମ୍ୟୁଟେସନ୍ ରକବା ଯାଞ୍ଚ କରନ୍ତୁ। LRMS ଓ ପୂର୍ବ ମନ୍ତବ୍ୟରେ ରକବା ଭିନ୍ନ।')}
+          {' '}{extracted.plots[0].portalTransaction} / {extracted.proposedArea}
+        </p>}
+      {extracted.objectionPeriods.length > 1 && <p className="text-amber-900">
+        {t('Confirm the objection period. The order sheet cites different periods.', 'ଆପତ୍ତି ଅବଧି ଯାଞ୍ଚ କରନ୍ତୁ। ଆଦେଶ ପତ୍ରରେ ଭିନ୍ନ ଅବଧି ଅଛି।')}
+        {' '}{extracted.objectionPeriods.join(' / ')}
+      </p>}
+      {extracted.applicant && extracted.buyer && extracted.applicant.toLowerCase() !== extracted.buyer.replace(/^(?:Sri|Shri|Smt)\.?\s+/i, '').toLowerCase() &&
+        <p className="text-amber-900">{t('Review applicant and deed buyer names against the original deed. Record the relationship or explanation during enquiry.', 'ଆବେଦନକାରୀ ଓ କ୍ରେତାଙ୍କ ନାମ ମୂଳ ଦଲିଲ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
+      <h3 className="font-bold">{t('Enquiry confirmation', 'ତଦନ୍ତ ନିଶ୍ଚିତକରଣ')}</h3>
+      <div className="grid gap-3 sm:grid-cols-2">{([
+        ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
+        ['general', 'General notice published?', 'ସାଧାରଣ ନୋଟିସ୍ ପ୍ରକାଶ ହୋଇଛି କି?'], ['return', 'Service return received?', 'ତାମିଲ ରିପୋର୍ଟ ମିଳିଛି କି?'],
+        ['objection', 'Objection received?', 'ଆପତ୍ତି ମିଳିଛି କି?'], ['deed', 'Original deed compared?', 'ମୂଳ ଦଲିଲ ଯାଞ୍ଚ ହୋଇଛି କି?'],
+      ] as const).map(([key, en, or]) => <label key={key}>{t(en, or)}
+        <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+          <option value="">{t('Unconfirmed', 'ନିଶ୍ଚିତ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
+        </select>
+      </label>)}</div>
+      <details><summary>{t('Order-sheet history', 'ଆଦେଶ ପତ୍ର ଇତିହାସ')}</summary>
+        {extracted.history.map((order, index) => <div className="mt-2" key={index}><strong>{order.date}</strong><p className="whitespace-pre-wrap">{order.notes}</p></div>)}
+      </details>
+      {extracted.previous && <details><summary>{t('Previous forwarding remarks', 'ପୂର୍ବ ପ୍ରେରଣ ମନ୍ତବ୍ୟ')}</summary>
+        <p className="mt-2 whitespace-pre-wrap">{extracted.previous.notes}</p>
+      </details>}
+    </section>}
+  </section>;
+}

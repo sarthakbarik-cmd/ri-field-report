@@ -3,6 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { ModuleType } from './types';
 
 export const modules = [
+  { id: 'LRMS_MUTATION', icon: FileText, title: 'LRMS Mutation Forwarding', odia: 'LRMS ମ୍ୟୁଟେସନ୍ ପ୍ରେରଣ', description: 'Paste and review the mutation case and land schedule.', odiaDescription: 'ମ୍ୟୁଟେସନ୍ ମାମଲା ଓ ଜମି ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।' },
   { id: 'WORK_DESK', icon: CalendarDays, title: 'Work Desk', odia: 'କାର୍ଯ୍ୟ ପଞ୍ଜି', description: 'Plan deadlines, log grievances and review completed work.', odiaDescription: 'କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ ଲେଖନ୍ତୁ ଏବଂ ସମ୍ପୂର୍ଣ୍ଣ କାମ ଦେଖନ୍ତୁ।' },
   { id: 'DISPATCH', icon: Mail, title: 'Dispatch & Letters', odia: 'ପତ୍ର ଓ ପ୍ରେରଣ ରେଜିଷ୍ଟର', description: 'Prepare letters, sign PDFs, and review the annual dispatch register.', odiaDescription: 'ପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ, PDFରେ ସ୍ୱାକ୍ଷର କରନ୍ତୁ ଓ ବାର୍ଷିକ ପ୍ରେରଣ ପଞ୍ଜି ଦେଖନ୍ତୁ।' },
   { id: 'ENCROACHMENT', icon: MapPin, title: 'G Form & Register IV', odia: 'ଖ ଫର୍ମ ଓ ରେଜିଷ୍ଟର IV', description: 'Issue encroachment reports and export Register IV.', odiaDescription: 'ଜବରଦଖଲ ରିପୋର୍ଟ ଜାରି କରନ୍ତୁ ଓ ରେଜିଷ୍ଟର IV ଡାଉନଲୋଡ୍ କରନ୍ତୁ।' },
