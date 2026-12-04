@@ -353,7 +353,7 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
-        {activeModule === 'LRMS_MUTATION' && <LrmsMutation language={language} />}
+        {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsMutation language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
           handleSelectModule('DISPATCH');
           setWorkDispatch({ year, number });

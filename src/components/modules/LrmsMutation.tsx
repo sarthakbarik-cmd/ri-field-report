@@ -1,3 +1,4 @@
+import { LrmsEvidence } from './LrmsEvidence';
 import { useState } from 'react';
 import { parseLrmsMutation } from '../../utils/lrmsMutation';
 
@@ -13,6 +14,7 @@ const fields = [
 
 export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
+  const [revision, setRevision] = useState(0);
   const [source, setSource] = useState('');
   const [extracted, setExtracted] = useState<ReturnType<typeof parseLrmsMutation>>();
   const [review, setReview] = useState<typeof extracted>();
@@ -25,6 +27,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setExtracted(result);
       setReview(result);
       setAnswers({});
+      setRevision(value => value + 1);
     }}>
       <h1 className="text-2xl font-bold">{t('LRMS Mutation Forwarding', 'LRMS ମ୍ୟୁଟେସନ୍ ପ୍ରେରଣ')}</h1>
       <p className="text-sm text-emerald-950">{t('Case details stay on this page until you leave or reload.', 'ପୃଷ୍ଠା ଛାଡ଼ିବା ବା ପୁଣି ଲୋଡ୍ କରିବା ପର୍ଯ୍ୟନ୍ତ ମାମଲା ବିବରଣୀ ଏଠାରେ ରହିବ।')}</p>
@@ -64,6 +67,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       </p>}
       {extracted.applicant && extracted.buyer && extracted.applicant.toLowerCase() !== extracted.buyer.replace(/^(?:Sri|Shri|Smt)\.?\s+/i, '').toLowerCase() &&
         <p className="text-amber-900">{t('Review applicant and deed buyer names against the original deed. Record the relationship or explanation during enquiry.', 'ଆବେଦନକାରୀ ଓ କ୍ରେତାଙ୍କ ନାମ ମୂଳ ଦଲିଲ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
+      <LrmsEvidence key={revision} language={language} review={review} />
       <h3 className="font-bold">{t('Enquiry confirmation', 'ତଦନ୍ତ ନିଶ୍ଚିତକରଣ')}</h3>
       <div className="grid gap-3 sm:grid-cols-2">{([
         ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
