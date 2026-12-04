@@ -46,3 +46,12 @@ and full Odia/offline support are pending.
 Completed Offline Correction dossiers and Legal Heir Enquiry reports use profile signatures and the single annual Dispatch Register series. Case issuance archives the PDF and number together. Legal Heir’s online application reference is optional.
 
 The Vault highlights potential duplicate records for manual comparison. The Vault and dashboard workspace cards follow the interface language.
+
+## Work Desk and OneDrive rollout
+
+Agreed on 4 December 2026. Implement one step at a time.
+
+1. Work Desk under the existing sign-in. Start with shared calendar, manual tasks, in-app deadlines and citizen grievances. Evaluate the existing separate calendar when its source is available. Keep scheduled, due, and completed dates distinct.
+2. Connect work history to issued Legal Heir enquiries, completed Column 2 camps and completed Khana-2 corrections. Use stable source IDs and recorded completion evidence. An overdue date never completes an item. Link Annexure III and follow-up work separately.
+3. Pilot private OneDrive filing for incoming letters and outgoing PDFs, keeping Firebase as the index and annual dispatch counter. Preview and rename incoming PDFs, add follow-ups, and match references by sender/date when ambiguous. Keep the incoming link internal. Retry a failed upload under the same dispatch number. Existing archives remain accessible.
+4. Verify older work history and add a manual register export. Skip scheduled PDF backups if direct OneDrive filing works. Consider email reminders separately.

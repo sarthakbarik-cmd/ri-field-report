@@ -5,6 +5,7 @@
 
 export type ModuleType =
   | 'HOME'
+  | 'WORK_DESK'
   | 'KHANA_2'
   | 'FARMER_VERIFICATION'
   | 'LEGAL_HEIR_ENQUIRY'
