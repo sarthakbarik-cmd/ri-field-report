@@ -9,7 +9,11 @@ const fields = [
   ['applicant', 'Applicant', 'ଆବେଦନକାରୀ'], ['parent', 'Father / husband', 'ପିତା / ସ୍ୱାମୀ'],
   ['address', 'Address', 'ଠିକଣା'], ['contact', 'Contact', 'ଯୋଗାଯୋଗ'], ['mouza', 'Mouza', 'ମୌଜା'],
   ['deedNumber', 'Deed number', 'ଦଲିଲ ସଂଖ୍ୟା'], ['deedDate', 'Deed date', 'ଦଲିଲ ତାରିଖ'],
-  ['seller', 'Seller', 'ବିକ୍ରେତା'], ['buyer', 'Buyer', 'କ୍ରେତା'], ['proposedArea', 'Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ରକବା (ଏକର)'],
+  ['hearingDate', 'Hearing date', 'ଶୁଣାଣି ତାରିଖ'], ['caseStatus', 'Case status', 'ମାମଲା ସ୍ଥିତି'],
+  ['possessionType', 'Possession type', 'ଦଖଲ ପ୍ରକାର'], ['possessionStatus', 'Possession status', 'ଦଖଲ ସ୍ଥିତି'],
+  ['furtherHearing', 'Further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି'], ['applicantHolding', 'Applicant has a holding', 'ଆବେଦନକାରୀଙ୍କ ଖାତା ଅଛି'],
+  ['measurementFee', 'Measurement fee', 'ମାପ ଶୁଳ୍କ'],
+  ['buyer', 'Buyer', 'କ୍ରେତା'], ['proposedArea', 'Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ରକବା (ଏକର)'],
 ] as const;
 
 export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
@@ -42,6 +46,9 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}
         <input className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
       </label>)}</div>
+      <label className="block">{t('Seller(s) from LRMS remarks', 'LRMS ମନ୍ତବ୍ୟରୁ ବିକ୍ରେତା')}
+        <textarea className={field} rows={3} value={review.seller} onChange={event => setReview({ ...review, seller: event.target.value })} />
+      </label>
       <label className="block">{t('Recorded tenants from LRMS', 'LRMS ଅନୁଯାୟୀ ରେକର୍ଡଭୁକ୍ତ ରୟତ')}
         <textarea className={field} rows={4} value={review.recordedTenants} onChange={event => setReview({ ...review, recordedTenants: event.target.value })} />
       </label>
