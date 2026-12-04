@@ -67,7 +67,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       </p>}
       {extracted.applicant && extracted.buyer && extracted.applicant.toLowerCase() !== extracted.buyer.replace(/^(?:Sri|Shri|Smt)\.?\s+/i, '').toLowerCase() &&
         <p className="text-amber-900">{t('Review applicant and deed buyer names against the original deed. Record the relationship or explanation during enquiry.', 'ଆବେଦନକାରୀ ଓ କ୍ରେତାଙ୍କ ନାମ ମୂଳ ଦଲିଲ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
-      <LrmsEvidence key={revision} language={language} review={review} />
+      <div key={revision}><LrmsEvidence language={language} review={review} /></div>
       <h3 className="font-bold">{t('Enquiry confirmation', 'ତଦନ୍ତ ନିଶ୍ଚିତକରଣ')}</h3>
       <div className="grid gap-3 sm:grid-cols-2">{([
         ['field', 'Field verification done?', 'କ୍ଷେତ୍ର ଯାଞ୍ଚ ହୋଇଛି କି?'], ['notice', 'Individual notices served?', 'ବ୍ୟକ୍ତିଗତ ନୋଟିସ୍ ତାମିଲ ହୋଇଛି କି?'],
