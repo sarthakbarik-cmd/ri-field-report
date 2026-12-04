@@ -52,6 +52,19 @@ export function watchDispatch(uid: string, year: string, onEntries: (entries: Di
   }, onError);
 }
 
+export function dispatchDeadline(value: string) {
+  const digits = value.trim().replace(/[୦-୯]/g, digit => String(digit.charCodeAt(0) - '୦'.charCodeAt(0)));
+  const dayFirst = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(digits);
+  const iso = dayFirst ? `${dayFirst[3]}-${dayFirst[2].padStart(2, '0')}-${dayFirst[1].padStart(2, '0')}` : digits;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const date = new Date(iso);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === iso ? iso : '';
+}
+
+function dispatchTask(uid: string, entry: DispatchEntry) {
+  return doc(db, 'users', uid, 'workDesk', `dispatch-${entry.date.slice(0, 4)}-${entry.id}`);
+}
+
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
   buildPdf?: (number: number, date: string) => Promise<Uint8Array>,
   archive?: { drive: DriveDispatchArchive; incoming?: IncomingDispatchLink }) {
@@ -80,6 +93,13 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     }
     transaction.set(year, { lastNumber: issued.number });
     transaction.set(entry, issued);
+    const due = dispatchDeadline(issued.deadline);
+    if (due) transaction.set(dispatchTask(uid, issued), {
+      kind: 'task', title: issued.subject, citizen: '', village: '', outcome: '',
+      visit: '', scheduled: '', due, completed: '',
+      dispatchNumber: issued.number, dispatchYear: date.slice(0, 4),
+      ...(issued.incoming ? { incomingFileUrl: issued.incoming.url } : {}),
+    });
     return issued;
   });
 }
@@ -139,7 +159,11 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
   return runTransaction(db, async transaction => {
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error('This letter is unavailable.');
-    if (!snapshot.get('cancelledReason')) transaction.update(ref, { cancelledReason: reason });
+    if (snapshot.get('cancelledReason')) return;
+    const taskRef = dispatchTask(uid, entry);
+    const task = await transaction.get(taskRef);
+    transaction.update(ref, { cancelledReason: reason });
+    if (task.exists()) transaction.update(taskRef, { dispatchCancelled: true });
   });
 }
 

@@ -17,6 +17,9 @@ type Work = {
   village: string;
   outcome: string;
   incomingFileUrl?: string;
+  dispatchNumber?: number;
+  dispatchYear?: string;
+  dispatchCancelled?: boolean;
   visit: string;
   scheduled: string;
   due: string;
@@ -66,7 +69,8 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
   useEffect(() => {
     if (!uid) return;
     return onSnapshot(collection(db, 'users', uid, 'workDesk'), snapshot => {
-      setRows(snapshot.docs.map(item => ({ ...item.data() as Work, id: item.id })));
+      setRows(snapshot.docs.map(item => ({ ...item.data() as Work, id: item.id }))
+        .filter(row => !row.dispatchCancelled || row.completed));
       setLoading(false);
       setError('');
     }, failure => {
@@ -282,6 +286,10 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 break-words">
                   <strong>{row.title}</strong>
+                  {row.dispatchNumber && <p className="text-xs text-slate-600">
+                    {t('Dispatch no.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} {row.dispatchNumber}/{row.dispatchYear}
+                    {row.dispatchCancelled && ` · ${t('Cancelled', 'ବାତିଲ')}`}
+                  </p>}
                   <p className="text-xs text-slate-600">{row.completed ? `${t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · ${row.completed}` :
                     row.due ? `${t('Due', 'ଶେଷ ତାରିଖ')} · ${row.due}` : row.scheduled || row.visit}</p>
                   {row.incomingFileUrl && <a href={row.incomingFileUrl} target="_blank" rel="noreferrer" className="text-sm text-emerald-900 underline">

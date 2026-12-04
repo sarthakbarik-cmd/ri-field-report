@@ -7,7 +7,7 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -59,6 +59,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
   const [scanFile, setScanFile] = useState<File>();
   const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
   const [scanSubject, setScanSubject] = useState('');
+  const [scanDeadline, setScanDeadline] = useState('');
   const driveAccount = driveSession?.account;
   const [incomingRows, setIncomingRows] = useState<IncomingLetter[]>([]);
   const [incomingChoice, setIncomingChoice] = useState<{ reference: string; id: string }>();
@@ -246,7 +247,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       const sourcePdf = await scanFile.arrayBuffer();
       const row = await issueDispatch(uid, scanId, {
         ...blank, type: scanType, language: interfaceLanguage,
-        subject: scanSubject.trim(), recipient: scanRecipient.trim(), reference: scanReference.trim(),
+        subject: scanSubject.trim(), recipient: scanRecipient.trim(), reference: scanReference.trim(), deadline: scanDeadline,
       }, office, officer, parseDispatchStart(paper), layout, undefined,
       number => numberScannedLetter(sourcePdf, number), { drive: driveFile, incoming: incomingLink });
       issuedScan = row;
@@ -258,6 +259,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setScanPreview(undefined);
       setScanType('Other');
       setScanSubject('');
+      setScanDeadline('');
       setScanRecipient('');
       setScanReference('');
       setIncomingChoice(undefined);
@@ -420,6 +422,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         <label>{t('Incoming reference (optional)', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା (ଇଚ୍ଛାଧୀନ)')}
           <input className={fieldClass} value={scanReference} disabled={busy} onChange={event => setScanReference(event.target.value)} />
         </label>
+        <label>{t('Response deadline (optional)', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ (ଇଚ୍ଛାଧୀନ)')}
+          <input className={fieldClass} type="date" value={scanDeadline} disabled={busy} onChange={event => setScanDeadline(event.target.value)} />
+        </label>
         {incomingPicker}
         {scanFile && (scanPreview?.file !== scanFile ? <p role="status">{t('Loading first page…', 'ପ୍ରଥମ ପୃଷ୍ଠା ଲୋଡ୍ ହେଉଛି…')}</p> :
           scanPreview.image ? <figure className="rounded-xl bg-slate-100 p-3">
@@ -472,6 +477,9 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
         {([['subject', t('Subject', 'ବିଷୟ')], ['reference', t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')], ['deadline', t('Response deadline', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ')], ['enclosure', t('Enclosures', 'ସଂଲଗ୍ନକ')]] as const).map(([key, label]) =>
           <label key={key}>{label}<input className={fieldClass} value={draft[key]} required={key === 'subject'} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
       </div>
+      {draft.deadline.trim() && !dispatchDeadline(draft.deadline) && <p className="text-sm">
+        {t('Use YYYY-MM-DD or DD/MM/YYYY to add this deadline to Work Desk.', 'କାର୍ଯ୍ୟ ପଞ୍ଜିରେ ଶେଷ ତାରିଖ ଯୋଡ଼ିବା ପାଇଁ YYYY-MM-DD ବା DD/MM/YYYY ବ୍ୟବହାର କରନ୍ତୁ।')}
+      </p>}
       {incomingPicker}
       {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
         type={draft.type}
