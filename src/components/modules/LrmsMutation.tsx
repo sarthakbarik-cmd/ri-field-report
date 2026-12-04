@@ -1,3 +1,4 @@
+import type { LrmsOutcome } from '../../utils/lrmsMutation';
 import { getRIProfile } from '../../utils/storage';
 import { LrmsEvidence } from './LrmsEvidence';
 import { useState } from 'react';
@@ -26,6 +27,11 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [extracted, setExtracted] = useState<ReturnType<typeof parseLrmsMutation>>();
   const [review, setReview] = useState<typeof extracted>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [outcome, setOutcome] = useState<LrmsOutcome['kind']>('mutation');
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [hearingReason, setHearingReason] = useState('');
+  const [nextDate, setNextDate] = useState('');
+  const [draftOutcome, setDraftOutcome] = useState<LrmsOutcome['kind']>();
   const [findings, setFindings] = useState('');
   const [recommendation, setRecommendation] = useState('');
   const [forwarding, setForwarding] = useState('');
@@ -48,6 +54,11 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setExtracted(result);
       setReview(result);
       setAnswers({});
+      setOutcome('mutation');
+      setRejectionReason('');
+      setHearingReason('');
+      setNextDate('');
+      setDraftOutcome(undefined);
       setFindings('');
       setRecommendation('');
       setForwarding('');
@@ -112,6 +123,25 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       </label>)}</div>
       <section className={panel}>
         <h3 className="font-bold">{t('English forwarding draft', 'ଇଂରାଜୀ ପ୍ରେରଣ ଖସଡ଼ା')}</h3>
+        <label className="block">{t('RI outcome', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତ')}
+          <select className={field} value={outcome} onChange={event => { setOutcome(event.target.value as LrmsOutcome['kind']); setCopyStatus(''); }}>
+            <option value="mutation">{t('Recommend mutation', 'ମ୍ୟୁଟେସନ୍ ପାଇଁ ସୁପାରିଶ')}</option>
+            <option value="rejection">{t('Recommend rejection', 'ନାମଞ୍ଜୁର ପାଇଁ ସୁପାରିଶ')}</option>
+            <option value="further-hearing">{t('Further hearing required', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି ଆବଶ୍ୟକ')}</option>
+          </select>
+        </label>
+        {outcome === 'rejection' && <label className="block">{t('Main reason for rejection', 'ନାମଞ୍ଜୁରର ମୁଖ୍ୟ କାରଣ')}
+          <textarea className={field} rows={3} value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} />
+        </label>}
+        {outcome === 'further-hearing' && <>
+          <label className="block">{t('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}
+            <textarea className={field} rows={3} value={hearingReason} onChange={event => setHearingReason(event.target.value)} />
+          </label>
+          <label className="block">{t('Next hearing date (optional)', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି ତାରିଖ (ଇଚ୍ଛାଧୀନ)')}
+            <input className={field} type="date" value={nextDate} onChange={event => setNextDate(event.target.value)} />
+          </label>
+        </>}
+        {outcome === 'mutation' && <>
         <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}
           <input className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
         </label>
@@ -124,15 +154,23 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <label className="block">{t('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}
           <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
         </label>
+        </>}
         <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
-        <button type="button" disabled={!review.caseNumber.trim()} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
+        <button type="button" disabled={!review.caseNumber.trim() || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
           onClick={() => {
             if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
             const profile = getRIProfile();
-            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }));
+            const decision: LrmsOutcome = outcome === 'rejection' ? { kind: outcome, reason: rejectionReason }
+              : outcome === 'further-hearing' ? { kind: outcome, reason: hearingReason, nextDate: nextDate.split('-').reverse().join('/') }
+              : { kind: outcome };
+            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }, decision));
+            setDraftOutcome(outcome);
             setCopyStatus('');
           }}>{t('Generate forwarding draft', 'ପ୍ରେରଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>
-        {forwarding && <>
+        {forwarding && draftOutcome !== outcome && <p role="status">
+          {t('Generate a draft for the selected outcome before copying.', 'କପି ପୂର୍ବରୁ ବାଛିଥିବା ଫଳାଫଳ ପାଇଁ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ।')}
+        </p>}
+        {forwarding && draftOutcome === outcome && <>
           <label className="block">{t('Edit draft before copying', 'କପି ପୂର୍ବରୁ ଖସଡ଼ା ସମ୍ପାଦନ କରନ୍ତୁ')}
             <textarea lang="en" className={field} rows={14} value={forwarding} onChange={event => { setForwarding(event.target.value); setCopyStatus(''); }} />
           </label>

@@ -73,12 +73,18 @@ export function parseLrmsMutation(source: string) {
   };
 }
 
+export type LrmsOutcome =
+  | { kind: 'mutation' }
+  | { kind: 'rejection'; reason: string }
+  | { kind: 'further-hearing'; reason: string; nextDate: string };
+
 export function buildLrmsForwarding(
   review: ReturnType<typeof parseLrmsMutation>,
   answers: Record<string, string>,
   findings: string,
   recommendation: string,
   office: { circle?: string; tahasil?: string } = {},
+  outcome: LrmsOutcome = { kind: 'mutation' },
 ) {
   const introduction = [
     review.instituted && `was instituted on ${review.instituted}`,
@@ -109,7 +115,7 @@ export function buildLrmsForwarding(
   const deed = [review.deedNumber && `No. ${review.deedNumber}`, review.deedDate && `dated ${review.deedDate}`,
     review.registrationOffice && `registered at ${review.registrationOffice}`].filter(Boolean).join(' ');
   const approvalOffice = `the Tahasildar / Additional Tahasildar${office.tahasil ? `, ${office.tahasil}` : ''}`;
-  const sections = [
+  const opening = [
     [`MUTATION CASE NO. ${review.caseNumber.trim()}`, review.hearingDate && `Hearing date — ${review.hearingDate}`,
       [office.circle && `RI Circle — ${office.circle}`, office.tahasil && `Tahasil ${office.tahasil}`].filter(Boolean).join(', '),
     ].filter(Boolean).join('\n'),
@@ -117,6 +123,27 @@ export function buildLrmsForwarding(
       review.hearingDate && (expiry ? `The case was taken up for hearing on ${review.hearingDate}${expiry}.` : `The recorded hearing date is ${review.hearingDate}.`),
       confirmed(['notice', 'general', 'return', 'objection']),
     ].filter(Boolean).join(' '),
+  ];
+  const schedule = ['LAND SCHEDULE', review.mouza && `Mouza — ${review.mouza}`, review.policeStation && `P.S. — ${review.policeStation}`,
+    ...rows.map(row => [[row.khata && `Khata No. ${row.khata}`, row.plot && `Plot No. ${row.plot}`].filter(Boolean).join(', '),
+      row.satwa && `Satwa — ${row.satwa}`, row.kisam && `Kisam — ${row.kisam}`,
+      row.acres && `Total recorded area — Ac. ${row.acres}${row.hectares ? ` (${row.hectares} ha)` : ''}`,
+    ].filter(Boolean).join('\n')),
+  ];
+  if (outcome.kind === 'further-hearing') {
+    return [...opening, outcome.reason.trim(), [
+      'Further hearing is required.',
+      outcome.nextDate && `The case is posted for further hearing on ${outcome.nextDate}.`,
+    ].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
+  }
+  if (outcome.kind === 'rejection') {
+    return [...opening, schedule.length > 1 && schedule.filter(Boolean).join('\n'), outcome.reason.trim(),
+      'Accordingly, rejection of the mutation application is recommended on the above ground.',
+      `The case record is forwarded to ${approvalOffice} for orders.`,
+    ].filter(Boolean).join('\n\n');
+  }
+  const sections = [
+    ...opening,
     review.recordedTenants && [review.rorDate && `The Record Keeper’s RoR verification report is dated ${review.rorDate}.`,
       'RECORDED TENANTS AS PER RoR', review.recordedTenants.trim()].filter(Boolean).join('\n'),
     [deed && `Registered Sale Deed ${deed}.`,
@@ -128,11 +155,7 @@ export function buildLrmsForwarding(
     [review.beneficiaries.trim() && `Proposed beneficiary or beneficiaries: ${review.beneficiaries.trim()}.`, recommendation.trim(),
       balance && Number(balance) > 0 && `The balance area in the existing RoR would be Ac. ${balance}, subject to approval.`,
     ].filter(Boolean).join(' '),
-    ['LAND SCHEDULE', review.mouza && `Mouza — ${review.mouza}`, review.policeStation && `P.S. — ${review.policeStation}`,
-      ...rows.map(row => [[row.khata && `Khata No. ${row.khata}`, row.plot && `Plot No. ${row.plot}`].filter(Boolean).join(', '),
-        row.satwa && `Satwa — ${row.satwa}`, row.kisam && `Kisam — ${row.kisam}`,
-        row.acres && `Total recorded area — Ac. ${row.acres}${row.hectares ? ` (${row.hectares} ha)` : ''}`,
-      ].filter(Boolean).join('\n')),
+    [...schedule,
       area && `Proposed area for mutation — Ac. ${area}`,
       balance && `Balance area in the existing RoR — Ac. ${balance}`,
     ].filter(Boolean).join('\n'),
