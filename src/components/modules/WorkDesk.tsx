@@ -23,7 +23,7 @@ type Work = {
   completed: string;
 };
 type WorkRow = Work & { id: string };
-type Filter = 'today' | 'upcoming' | 'overdue' | 'done' | 'activity' | 'all';
+type Filter = 'due-today' | 'today' | 'upcoming' | 'overdue' | 'done' | 'activity' | 'all';
 
 const empty: Work = { kind: 'task', title: '', citizen: '', village: '', outcome: '', visit: '', scheduled: '', due: '', completed: '' };
 const panel = 'rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
@@ -88,18 +88,37 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
     : t('Khana-2 Offline Correction', 'ଖାନା-୨ ଅଫଲାଇନ୍ ସଂଶୋଧନ');
 
   const views: [Filter, string][] = [
-    ['today', t('Today', 'ଆଜି')], ['upcoming', t('Upcoming', 'ଆଗାମୀ')],
+    ['today', t('Today', 'ଆଜି')], ...(filter === 'due-today' ? [['due-today', t('Due today', 'ଆଜି ଶେଷ ତାରିଖ')] as [Filter, string]] : []), ['upcoming', t('Upcoming', 'ଆଗାମୀ')],
     ['overdue', t('Overdue', 'ସମୟ ଅତିକ୍ରାନ୍ତ')], ['done', t('Work Done', 'ସମ୍ପୂର୍ଣ୍ଣ କାର୍ଯ୍ୟ')],
     ['activity', t('Past Activity', 'ପୂର୍ବ କାର୍ଯ୍ୟକଳାପ')], ['all', t('All', 'ସମସ୍ତ')],
   ];
   const inView = (row: Work) => {
     if (selectedDay) return relevantDates(row).includes(selectedDay);
     if (filter === 'done') return !!row.completed;
+    if (filter === 'due-today') return !row.completed && row.due === today;
     if (filter === 'overdue') return !row.completed && !!row.due && row.due < today;
     if (filter === 'upcoming') return !row.completed && relevantDates(row).some(date => date > today);
     if (filter === 'activity') return [row.scheduled, row.visit, row.completed].some(date => date && date < today);
     return filter === 'all' || relevantDates(row).includes(today);
   };
+  const dueToday = rows.filter(row => !row.completed && row.due === today).length;
+  const overdue = rows.filter(row => !row.completed && row.due && row.due < today).length;
+
+  async function completeTask(id: string) {
+    if (!uid || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await updateDoc(doc(db, 'users', uid, 'workDesk', id), {
+        completed: today, updatedAt: new Date().toISOString(),
+      });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const visible = rows.filter(inView).sort((a, b) => {
     if (filter === 'done') return b.completed.localeCompare(a.completed);
     return (a.due || a.scheduled || a.visit || '9999').localeCompare(b.due || b.scheduled || b.visit || '9999');
@@ -160,6 +179,15 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
     {!uid ? <button type="button" className={button} onClick={() => void login().catch(failure => setError(String(failure)))}>
       {t('Sign in to open Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
     </button> : showIncoming ? <IncomingLetters uid={uid} language={language} /> : <>
+      {(overdue > 0 || dueToday > 0) && <section aria-label={t('Deadline reminders', 'ଶେଷ ତାରିଖ ସ୍ମରଣ')}
+        className={panel + ' flex flex-wrap items-center gap-2'}>
+        {overdue > 0 && <button type="button" className={outline + ' text-rose-800'} onClick={() => { setSelectedDay(''); setFilter('overdue'); }}>
+          {t('Overdue', 'ସମୟ ଅତିକ୍ରାନ୍ତ')} · {overdue}
+        </button>}
+        {dueToday > 0 && <button type="button" className={outline} onClick={() => { setSelectedDay(''); setFilter('due-today'); }}>
+          {t('Due today', 'ଆଜି ଶେଷ ତାରିଖ')} · {dueToday}
+        </button>}
+      </section>}
       {editor && <form className={panel + ' grid gap-3 sm:grid-cols-2'} onSubmit={save}>
         <h2 className="font-bold sm:col-span-2">{editor.kind === 'grievance' ? t('Citizen grievance', 'ନାଗରିକ ଅଭିଯୋଗ') : t('Task', 'କାର୍ଯ୍ୟ')}</h2>
         <label className="sm:col-span-2">{editor.kind === 'grievance' ? t('Issue or request', 'ଅଭିଯୋଗ ବା ଅନୁରୋଧ') : t('Task title', 'କାର୍ଯ୍ୟର ନାମ')}
@@ -242,6 +270,9 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
                 {item.source && <button type="button" className={outline} onClick={() => { if (item.source) onOpenSource(item.source); }}>
                   {t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}
                 </button>}
+                {item.dispatch?.driveArchive?.url && <a className={outline} href={item.dispatch.driveArchive.url} target="_blank" rel="noreferrer">
+                  {t('Open PDF in Google Drive', 'Google Drive ରେ PDF ଖୋଲନ୍ତୁ')}
+                </a>}
                 {Boolean(item.dispatch?.pdfParts) && <button type="button" className={outline} onClick={() => {
                   if (item.dispatch) void downloadDispatchPdf(uid, item.dispatch).catch(failure => setError(String(failure)));
                 }}>{t('Download PDF', 'PDF ଡାଉନଲୋଡ୍')}</button>}
@@ -258,7 +289,11 @@ export function WorkDesk({ language, onOpenSource }: { language: 'en' | 'or'; on
                   </a>}
                   {row.outcome && <p className="mt-1 whitespace-pre-wrap text-sm">{row.outcome}</p>}
                 </div>
+                <div className="flex flex-wrap gap-2">
+                  {!row.completed && <button type="button" className={outline} disabled={busy || Boolean(editor)}
+                    onClick={() => void completeTask(id)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}
                 <button type="button" className={outline} disabled={busy} onClick={() => { setEditingId(id); setEditor(row); }}>{t('Edit', 'ସମ୍ପାଦନ')}</button>
+                </div>
               </div>
             </li>)}
           </ul>
