@@ -1,3 +1,4 @@
+import { workDeskHoliday } from '../../utils/workDeskHolidays';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { addDoc, collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -108,6 +109,15 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
     }
   }
 
+  function holidayLabel(date: string) {
+    const holiday = workDeskHoliday(date);
+    const weekly = holiday.weekly === 'sunday' ? t('Sunday', 'ରବିବାର') :
+      holiday.weekly === 'second' ? t('2nd Saturday', 'ଦ୍ୱିତୀୟ ଶନିବାର') :
+      holiday.weekly === 'fourth' ? t('4th Saturday', 'ଚତୁର୍ଥ ଶନିବାର') : '';
+    const name = holiday.optional && holiday.name ? `${holiday.name} (${t('optional', 'ଇଚ୍ଛାଧୀନ')})` : holiday.name;
+    return [weekly, name].filter(Boolean).join(' · ');
+  }
+
   function moveMonth(change: number) {
     const [year, number] = month.split('-').map(Number);
     setMonth(new Date(Date.UTC(year, number - 1 + change, 1)).toISOString().slice(0, 7));
@@ -164,21 +174,39 @@ export function WorkDesk({ language }: { language: 'en' | 'or' }) {
             </span>)}
             {datesForMonth(month).map((date, index) => {
               if (!date) return <span key={index} />;
+              const holiday = workDeskHoliday(date);
+              const label = holidayLabel(date);
+              const color = holiday.closed ? 'border-red-200 bg-red-50 text-red-800' :
+                holiday.optional ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-900/10 bg-white';
               const count = rows.filter(row => relevantDates(row).includes(date)).length;
-              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${date} · ${count}`}
-                className={`min-h-10 rounded-lg border text-sm ${selectedDay === date ? 'bg-emerald-900 text-white' : date === today ? 'border-emerald-700 bg-emerald-50' : 'border-emerald-900/10 bg-white'}`}
+              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${date} · ${count}${label ? ` · ${label}` : ''}`} title={label || undefined}
+                className={`min-h-10 rounded-lg border text-sm ${color} ${selectedDay === date ? 'ring-2 ring-emerald-800' :
+                  date === today ? 'font-bold ring-1 ring-emerald-700' : ''}`}
                 onClick={() => setSelectedDay(selectedDay === date ? '' : date)}>
                 {Number(date.slice(-2))}{count > 0 && <span className="block text-xs">• {count}</span>}
               </button>;
             })}
           </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <span className="rounded bg-red-50 px-2 py-1 text-red-800">{t('Office / weekly holiday', 'କାର୍ଯ୍ୟାଳୟ / ସାପ୍ତାହିକ ଛୁଟି')}</span>
+            <span className="rounded bg-amber-50 px-2 py-1 text-amber-900">{t('Optional holiday', 'ଇଚ୍ଛାଧୀନ ଛୁଟି')}</span>
+          </div>
+          <ul className="mt-3 space-y-1 text-sm">
+            {datesForMonth(month).filter(date => date && workDeskHoliday(date).name).map(date =>
+              <li key={date}><button type="button" className="text-left hover:underline" onClick={() => setSelectedDay(date)}>
+                <span className="font-semibold">{Number(date.slice(-2))}</span> · {holidayLabel(date)}
+              </button></li>)}
+          </ul>
         </section>
         <section className={panel + ' space-y-3'}>
           <div className="flex flex-wrap gap-1">
             {views.map(([id, label]) => <button key={id} type="button" aria-pressed={!selectedDay && filter === id}
               className={!selectedDay && filter === id ? button : outline} onClick={() => { setSelectedDay(''); setFilter(id); }}>{label}</button>)}
           </div>
-          {selectedDay && <h2 className="font-semibold">{selectedDay}</h2>}
+          {selectedDay && <div>
+            <h2 className="font-semibold">{selectedDay}</h2>
+            {holidayLabel(selectedDay) && <p className={workDeskHoliday(selectedDay).closed ? 'text-red-800' : 'text-amber-900'}>{holidayLabel(selectedDay)}</p>}
+          </div>}
           {loading ? <p>{t('Loading work…', 'କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…')}</p> : !visible.length && <p className="text-sm text-slate-600">{t('No work in this view.', 'ଏଠାରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।')}</p>}
           <ul className="space-y-2">
             {visible.map(({ id, ...row }) => <li key={id} className="rounded-xl border border-emerald-900/15 bg-white p-3">

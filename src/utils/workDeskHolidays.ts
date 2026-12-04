@@ -1,0 +1,108 @@
+// Odisha Revenue and Disaster Management notifications 42428 (2026) and 44027 (2027).
+const closures: Record<string, string> = {
+  '2026-01-14': 'Makar Sankranti',
+  '2026-01-23': 'Subash Chandra Bose Jayanti / Vir Surendrasai Jayanti / Basanta Panchami',
+  '2026-01-26': 'Republic Day',
+  '2026-03-03': 'Dola Purnima',
+  '2026-03-04': 'Holi',
+  '2026-03-21': 'Id-ul-Fitre',
+  '2026-03-27': 'Shree Rama Navami',
+  '2026-04-01': 'Utkal Divas',
+  '2026-04-03': 'Good Friday',
+  '2026-04-14': 'Dr. B. R. Ambedkar Jayanti / Maha Visuva Sankranti',
+  '2026-05-01': 'Buddha Purnima / Pandit Raghunath Murmu’s Birthday',
+  '2026-05-16': 'Sabitri Amabasya',
+  '2026-05-27': 'Id-ul-Zuha',
+  '2026-06-15': 'Raja Sankranti',
+  '2026-06-26': 'Muharram',
+  '2026-07-16': 'Rath Yatra',
+  '2026-08-15': 'Independence Day',
+  '2026-08-26': 'Birthday of Prophet Muhammad',
+  '2026-08-27': 'Jhulana Purnima',
+  '2026-09-04': 'Janmasthami',
+  '2026-09-14': 'Ganesh Puja',
+  '2026-09-15': 'Nuakhai',
+  '2026-09-16': 'Day following Nuakhai',
+  '2026-10-02': 'Gandhi Jayanti',
+  '2026-10-17': 'Mahasaptami',
+  '2026-10-19': 'Mahanavami',
+  '2026-10-20': 'Vijaya Dasami',
+  '2026-11-24': 'Rahas Purnima',
+  '2026-12-25': 'Christmas Day',
+  '2027-01-14': 'Makar Sankranti',
+  '2027-01-26': 'Republic Day',
+  '2027-02-11': 'Basanta Panchami',
+  '2027-03-06': 'Maha Shivaratri',
+  '2027-03-10': 'Id-ul-Fitre',
+  '2027-03-22': 'Dola Purnima',
+  '2027-03-23': 'Holi',
+  '2027-03-26': 'Good Friday',
+  '2027-04-01': 'Utkal Divas',
+  '2027-04-14': 'Dr. B. R. Ambedkar Jayanti / Maha Visuva Sankranti',
+  '2027-04-15': 'Shree Rama Navami',
+  '2027-05-17': 'Id-ul-Zuha',
+  '2027-05-20': 'Budhadev Jayanti / Baisakha Purnima / Birthday of Pt. Raghunath Murmu',
+  '2027-06-04': 'Sabitri Amabasya',
+  '2027-06-14': 'Pahili Raja',
+  '2027-06-15': 'Raja Sankranti',
+  '2027-06-16': 'Muharram',
+  '2027-07-05': 'Rath Yatra',
+  '2027-08-17': 'Jhulana Purnima',
+  '2027-08-24': 'Janmasthami',
+  '2027-09-04': 'Ganesh Puja',
+  '2027-09-06': 'Day following Nuakhai',
+  '2027-09-30': 'Mahalaya',
+  '2027-10-02': 'Gandhi Jayanti',
+  '2027-10-06': 'Maha Saptami',
+  '2027-10-07': 'Maha Asthami',
+  '2027-10-08': 'Maha Navami',
+  '2027-10-15': 'Kumar Purnima',
+  '2027-10-29': 'Diwali',
+};
+
+const optional: Record<string, string> = {
+  '2026-01-06': 'Guru Gobind Singh’s Birthday',
+  '2026-03-17': 'Sab-e-Quadar',
+  '2026-04-04': 'Easter Saturday',
+  '2026-05-22': 'Birthday of Raja Ram Mohan Roy',
+  '2026-07-24': 'Bahuda Yatra',
+  '2026-08-20': 'Foundation Day of Bramho Samaj',
+  '2026-11-18': 'Anla Navami',
+  '2026-12-01': 'Prathamastami',
+  '2026-12-24': 'Christmas Eve',
+  '2027-01-15': 'Guru Gobind Singh’s Birthday',
+  '2027-07-13': 'Bahuda Yatra',
+  '2027-08-20': 'Foundation Day of Bramho Samaj',
+  '2027-12-24': 'Christmas Eve',
+};
+
+const weekendFestivals: Record<string, string> = {
+  '2026-02-15': 'Maha Shivratri',
+  '2026-06-14': 'Pahili Raja',
+  '2026-10-10': 'Mahalaya',
+  '2026-10-18': 'Mahasthami',
+  '2026-10-25': 'Kumar Purnima',
+  '2026-11-08': 'Diwali',
+  '2027-01-23': 'Subash Chandra Bose Jayanti / Vir Surendrasai Jayanti',
+  '2027-08-15': 'Independence Day / Birthday of Prophet Mohammad',
+  '2027-09-05': 'Nuakhai',
+  '2027-10-10': 'Vijaya Dasami',
+  '2027-11-14': 'Rahas Purnima',
+  '2027-12-25': 'Christmas Day',
+};
+const weekendOptional: Record<string, string> = {
+  '2027-03-07': 'Sab-e-Quadar',
+  '2027-03-27': 'Easter Saturday',
+  '2027-05-22': 'Birthday of Raja Ram Mohan Roy',
+  '2027-11-07': 'Anla Navami',
+  '2027-11-21': 'Prathamastami',
+};
+
+export function workDeskHoliday(date: string) {
+  const day = Number(date.slice(-2));
+  const weekday = new Date(date + 'T00:00:00Z').getUTCDay();
+  const weekly = weekday === 0 ? 'sunday' : weekday === 6 && day >= 8 && day <= 14 ? 'second' :
+    weekday === 6 && day >= 22 && day <= 28 ? 'fourth' : undefined;
+  const name = closures[date] ?? weekendFestivals[date] ?? optional[date] ?? weekendOptional[date];
+  return { weekly, closed: Boolean(weekly || closures[date]), name, optional: Boolean(optional[date] || weekendOptional[date]) };
+}
