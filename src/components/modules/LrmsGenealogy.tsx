@@ -12,8 +12,8 @@ type Language = 'or' | 'en';
 const relationships = ['Son', 'Daughter', 'Wife', 'Husband', 'Mother', 'Father', 'Grandson', 'Granddaughter', 'Daughter-in-law', 'Son-in-law', 'Brother', 'Sister', 'Other'];
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 
-export function LrmsGenealogy({ language, family, onChange }: {
-  language: Language; family: MutationFamily | undefined; onChange: (value: MutationFamily | undefined) => void;
+export function LrmsGenealogy({ language, family, onChange, required = false }: {
+  language: Language; family: MutationFamily | undefined; required?: boolean; onChange: (value: MutationFamily | undefined) => void;
 }) {
   const { user } = useAuth();
   const [vault, setVault] = useState(false);
@@ -35,10 +35,10 @@ export function LrmsGenealogy({ language, family, onChange }: {
 
   return <section className="space-y-3 rounded-xl border border-emerald-900/15 p-4">
     <h3 className="font-bold">{t('Succession genealogy', 'ଉତ୍ତରାଧିକାର ବଂଶାବଳୀ')}</h3>
-    <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(family)} onChange={event => {
+    {!required && <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(family)} onChange={event => {
       if (event.target.checked) onChange({ root: '', members: [] });
       else if (!family?.members.length || window.confirm(t('Remove the genealogy from this case?', 'ଏହି ମାମଲାରୁ ବଂଶାବଳୀ ହଟାଇବେ କି?'))) onChange(undefined);
-    }} />{t('Include a family tree for a succession claim', 'ଉତ୍ତରାଧିକାର ଦାବି ପାଇଁ ବଂଶାବଳୀ ଯୋଡ଼ନ୍ତୁ')}</label>
+    }} />{t('Include a family tree for a succession claim', 'ଉତ୍ତରାଧିକାର ଦାବି ପାଇଁ ବଂଶାବଳୀ ଯୋଡ଼ନ୍ତୁ')}</label>}
     {family && <>
       <label className="block">{t('Name of deceased buyer or recorded tenant', 'ମୃତ କ୍ରେତା ବା ରେକର୍ଡଭୁକ୍ତ ରୟତଙ୍କ ନାମ')}
         <input className={field} value={family.root} onChange={event => onChange({ ...family, root: event.target.value })} />

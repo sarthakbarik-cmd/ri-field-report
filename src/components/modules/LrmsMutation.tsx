@@ -53,6 +53,15 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [nextDate, setNextDate] = useState('');
   const [draftOutcome, setDraftOutcome] = useState<LrmsOutcome['kind']>();
   const [family, setFamily] = useState<MutationFamily>();
+  const [succession, setSuccession] = useState(false);
+  const [heirIds, setHeirIds] = useState<string[]>([]);
+  const [draftBeneficiaries, setDraftBeneficiaries] = useState('');
+  const eligibleHeirs = family?.members.filter(member => !member.isDeceased && member.name.trim() && member.relationship.trim()) ?? [];
+  const selectedHeirs = eligibleHeirs.filter(member => heirIds.includes(member.id));
+  const successionReady = Boolean(family?.root.trim() && selectedHeirs.length && family.members.every(member => member.name.trim() && member.relationship.trim()));
+  const beneficiaries = succession ? (successionReady ? selectedHeirs.map(member => member.name.trim()).join(', ') : '') : review?.applicant.trim() ?? '';
+  const approvalReview = review && { ...review, beneficiaries };
+  const draftMatches = draftOutcome === outcome && (outcome !== 'mutation' || (Boolean(beneficiaries) && beneficiaries === draftBeneficiaries));
   const [showReport, setShowReport] = useState(false);
   const [reportLanguage, setReportLanguage] = useState(language);
   const reportText = (en: string, or: string) => reportLanguage === 'or' ? or : en;
@@ -84,6 +93,9 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setNextDate('');
       setDraftOutcome(undefined);
       setFamily(undefined);
+      setSuccession(false);
+      setHeirIds([]);
+      setDraftBeneficiaries('');
       setShowReport(false);
       setFindings('');
       setRecommendation('');
@@ -190,9 +202,30 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}
           <input className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
         </label>
-        <label className="block">{t('Proposed beneficiaries (include succession basis if applicable)', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ ଓ ଉତ୍ତରାଧିକାର ଆଧାର')}
-          <input className={field} value={review.beneficiaries} onChange={event => setReview({ ...review, beneficiaries: event.target.value })} />
-        </label>
+        <fieldset className="space-y-2">
+          <legend className="font-semibold">{t('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}</legend>
+          <label className="block">
+            <select className={field} aria-label={t('Beneficiary basis', 'ହିତାଧିକାରୀଙ୍କ ଆଧାର')} value={succession ? 'heirs' : 'applicant'} onChange={event => {
+              const isSuccession = event.target.value === 'heirs';
+              setSuccession(isSuccession);
+              setCopyStatus('');
+              if (isSuccession && !family) setFamily({ root: '', members: [] });
+            }}>
+              <option value="applicant">{t('Same as applicant', 'ଆବେଦନକାରୀ ନିଜେ')}</option>
+              <option value="heirs">{t('Different beneficiaries — succession', 'ଭିନ୍ନ ହିତାଧିକାରୀ — ଉତ୍ତରାଧିକାର')}</option>
+            </select>
+          </label>
+          {!succession && <p>{beneficiaries || t('Enter the applicant name above.', 'ଉପରେ ଆବେଦନକାରୀଙ୍କ ନାମ ଲେଖନ୍ତୁ।')}</p>}
+          {succession && <>
+            <p className="text-sm">{t('Complete the family tree below, then select the living heirs proposed for mutation.', 'ତଳେ ବଂଶାବଳୀ ପୂରଣ କରନ୍ତୁ, ତାପରେ ଜୀବିତ ଉତ୍ତରାଧିକାରୀ ବାଛନ୍ତୁ।')}</p>
+            {eligibleHeirs.map(member => <label key={member.id} className="flex items-center gap-2">
+              <input type="checkbox" checked={heirIds.includes(member.id)} onChange={event => {
+                setHeirIds(previous => event.target.checked ? [...previous, member.id] : previous.filter(id => id !== member.id));
+                setCopyStatus('');
+              }} />{member.name}
+            </label>)}
+          </>}
+        </fieldset>
         <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}
           <textarea className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
         </label>
@@ -200,25 +233,26 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
         </label>
         </>}
-        {outcome === 'mutation' && !mutationApprovalReady(review, answers, findings) && <p className="text-sm text-amber-900">
+        {outcome === 'mutation' && !mutationApprovalReady(approvalReview!, answers, findings) && <p className="text-sm text-amber-900">
           {t('Confirm the hearing, deed, enquiry, possession, fee and land checks. Enter the beneficiary and a valid proposed area for each plot. Explain objections, deed discrepancies or restrictions in Enquiry findings.', 'ଶୁଣାଣି, ଦଲିଲ, ତଦନ୍ତ, ଦଖଲ, ଶୁଳ୍କ ଓ ଜମି ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ। ହିତାଧିକାରୀ ଓ ପ୍ରତ୍ୟେକ ପ୍ଲଟର ପ୍ରସ୍ତାବିତ ରକବା ଲେଖନ୍ତୁ। ଆପତ୍ତି ବା କଟକଣା ତଦନ୍ତ ବିବରଣୀରେ ଲେଖନ୍ତୁ।')}
         </p>}
         <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
-        <button type="button" disabled={!review.caseNumber.trim() || (outcome === 'mutation' && !mutationApprovalReady(review, answers, findings)) || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
+        <button type="button" disabled={!review.caseNumber.trim() || (outcome === 'mutation' && !mutationApprovalReady(approvalReview!, answers, findings)) || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
           onClick={() => {
             if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
             const profile = getRIProfile();
             const decision: LrmsOutcome = outcome === 'rejection' ? { kind: outcome, reason: rejectionReason }
               : outcome === 'further-hearing' ? { kind: outcome, reason: hearingReason, nextDate: nextDate.split('-').reverse().join('/') }
               : { kind: outcome };
-            setForwarding(buildLrmsForwarding(review, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }, decision));
+            setForwarding(buildLrmsForwarding(approvalReview!, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }, decision));
             setDraftOutcome(outcome);
+            setDraftBeneficiaries(beneficiaries);
             setCopyStatus('');
           }}>{t('Generate forwarding draft', 'ପ୍ରେରଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>
-        {forwarding && draftOutcome !== outcome && <p role="status">
-          {t('Generate a draft for the selected outcome before copying.', 'କପି ପୂର୍ବରୁ ବାଛିଥିବା ଫଳାଫଳ ପାଇଁ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ।')}
+        {forwarding && !draftMatches && <p role="status">
+          {t('Regenerate the draft for the current outcome and beneficiaries before copying.', 'କପି ପୂର୍ବରୁ ବାଛିଥିବା ଫଳାଫଳ ପାଇଁ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ।')}
         </p>}
-        {forwarding && draftOutcome === outcome && <>
+        {forwarding && draftMatches && <>
           <label className="block">{t('Edit draft before copying', 'କପି ପୂର୍ବରୁ ଖସଡ଼ା ସମ୍ପାଦନ କରନ୍ତୁ')}
             <textarea lang="en" className={field} rows={14} value={forwarding} onChange={event => { setForwarding(event.target.value); setCopyStatus(''); }} />
           </label>
@@ -228,7 +262,10 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         </>}
         {copyStatus && <p role="status">{copyStatus}</p>}
       </section>
-      <LrmsGenealogy language={language} family={family} onChange={setFamily} />
+      <LrmsGenealogy language={language} family={family} required={outcome === 'mutation' && succession} onChange={value => {
+        setFamily(value);
+        setHeirIds(previous => previous.filter(id => value?.members.some(member => member.id === id && !member.isDeceased)));
+      }} />
       <section className={panel}>
         <div className="flex flex-wrap items-end gap-3">
           <button type="button" className="rounded-lg border px-3 py-2" aria-expanded={showReport}
@@ -263,6 +300,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
                 {[row.khata, row.plot, row.kisam, row.acres].map((value, cell) => <td key={cell} className="border border-slate-400 p-1">{value}</td>)}
               </tr>)}</tbody>
             </table>}
+            {outcome === 'mutation' && beneficiaries && <p><strong>{reportText('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}</strong> · {beneficiaries}</p>}
             {outcome === 'mutation' && review.proposedArea.trim() && <p>{reportText('Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ମ୍ୟୁଟେସନ୍ ରକବା (ଏକର)')} · {review.proposedArea}</p>}
             {enquiryQuestions.some(([key]) => answers[key]) && <dl className="grid grid-cols-2 gap-1 text-sm">
               {enquiryQuestions.filter(([key]) => answers[key]).map(([key, en, or]) => <div key={key}>
@@ -280,7 +318,9 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
             </footer>
             <MutationGenealogyPage family={family} language={reportLanguage} caseNumber={review.caseNumber} />
           </article>
-          <ReportPreviewAction targetId="lrms-enquiry-report" language={language} />
+          {outcome === 'mutation' && succession && !successionReady
+            ? <p role="status">{t('Complete the succession tree and select the proposed heirs before printing.', 'ପ୍ରିଣ୍ଟ ପୂର୍ବରୁ ବଂଶାବଳୀ ପୂରଣ କରି ଉତ୍ତରାଧିକାରୀ ବାଛନ୍ତୁ।')}</p>
+            : <ReportPreviewAction targetId="lrms-enquiry-report" language={language} />}
         </>}
       </section>
       <details><summary>{t('Order-sheet history', 'ଆଦେଶ ପତ୍ର ଇତିହାସ')}</summary>
