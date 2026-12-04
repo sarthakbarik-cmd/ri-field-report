@@ -8,7 +8,7 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, downloadDispatchPdf, finishDispatchDrive, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -178,17 +178,6 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     }
   }
 
-  async function sendToDrive(account: string, row: DispatchEntry) {
-    const connection = drive.current;
-    if (!connection || !row.driveArchive || connection.accountId !== row.driveArchive.account)
-      throw new Error('Reconnect the Google Drive account used to issue this letter.');
-    if (row.driveArchive.url) return row;
-    const pdf = await readDispatchPdf(account, row);
-    const filename = `Letter-${row.date.slice(0, 4)}-${row.number}.pdf`;
-    const stored = await connection.upload(row.driveArchive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
-    return finishDispatchDrive(account, row, stored);
-  }
-
   async function archivePdf(account: string, row: DispatchEntry) {
     const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
     const image = await readIssuedSignature(account, row);
@@ -231,7 +220,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setSource('');
       setPasted('');
       setIncomingChoice(undefined);
-      if (row.driveArchive) setIssued(await sendToDrive(uid, row));
+      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, drive.current));
       else if (!row.pdfParts) await archivePdf(uid, row);
       setNotice(`Letter ${row.number} issued and archived.`);
     } catch (error) {
@@ -287,7 +276,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
       setScanRecipient('');
       setScanReference('');
       setIncomingChoice(undefined);
-      if (row.driveArchive) setIssued(await sendToDrive(uid, row));
+      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, drive.current));
       setNotice(t(`Letter ${row.number} numbered and archived.`, `ପତ୍ର ସଂଖ୍ୟା ${row.number} ସହ PDF ସଂରକ୍ଷିତ ହୋଇଛି।`));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -303,7 +292,7 @@ export function DispatchModule({ profile, interfaceLanguage }: { profile: RIProf
     setBusy(true);
     try {
       if (row.driveArchive) {
-        setIssued(await sendToDrive(uid, row));
+        setIssued(await uploadDispatchPdf(uid, row, drive.current));
         setNotice(`Letter ${row.number} saved in Google Drive.`);
       } else if (row.pdfParts) await downloadDispatchPdf(uid, row);
       else {

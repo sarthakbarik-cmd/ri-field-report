@@ -1,8 +1,9 @@
+import { createGoogleDriveConnection } from '../../services/googleDrive';
 import type { LegalHeirEnquiryCase } from '../../types';
 import { PrintReportButton, ReportSignature } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readLegalDispatchPreview } from '../../services/dispatchRegister';
+import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readLegalDispatchPreview, uploadDispatchPdf } from '../../services/dispatchRegister';
 import type { CaseDispatchKind, DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 import { readProfileSignature, signatureLanguages } from '../../services/profileSignatures';
 import type { SignatureLanguage } from '../../services/profileSignatures';
@@ -81,6 +82,40 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const running = useRef(false);
+  const drive = useRef<ReturnType<typeof createGoogleDriveConnection>>(undefined);
+  const [driveAccount, setDriveAccount] = useState('');
+  const drivePending = Boolean(issued?.driveArchive && !issued.driveArchive.url);
+
+  async function connectDrive() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      drive.current ??= createGoogleDriveConnection(uid, 'dispatch');
+      setDriveAccount(await drive.current.connect());
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+      running.current = false;
+    }
+  }
+
+  async function retryDrive() {
+    if (!issued || running.current) return;
+    running.current = true;
+    setBusy(true);
+    setNotice('');
+    try {
+      setIssued(await uploadDispatchPdf(uid, issued, drive.current));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+      running.current = false;
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -136,7 +171,8 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   }
 
   async function generate() {
-    if (running.current || (signed && !image) || blocked) return;
+    const connection = drive.current;
+    if (running.current || (signed && !image) || blocked || !connection?.accountId) return;
     running.current = true;
     setBusy(true);
     setNotice('');
@@ -155,8 +191,15 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
         report: JSON.parse(JSON.stringify(legalReport)) as LegalHeirEnquiryCase,
         ...(signed && image ? { signature: image } : {}),
       } : undefined;
-      setIssued(await issueCaseDispatch(uid, kind, caseId, draft, office,
-        profile.riName || 'Revenue Inspector', parseDispatchStart(paper), buildPdf, signed, legalPreview));
+      const driveArchive = { id: await connection.allocateFileId(), account: connection.accountId };
+      const row = await issueCaseDispatch(uid, kind, caseId, draft, office,
+        profile.riName || 'Revenue Inspector', parseDispatchStart(paper), buildPdf, signed, legalPreview, driveArchive);
+      setIssued(row);
+      try {
+        setIssued(await uploadDispatchPdf(uid, row, connection));
+      } catch (error) {
+        setNotice(error instanceof Error ? error.message : String(error));
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Unable to generate this report.');
     } finally {
@@ -167,13 +210,25 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
 
   const button = 'rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50';
   return <div className="space-y-3 text-sm print:hidden">
+    {!checking && (!issued || drivePending) && <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={button} disabled={busy} onClick={() => void connectDrive()}>
+        {odiaUi ? 'Google Drive ସଂଯୋଗ କରନ୍ତୁ' : 'Connect Google Drive'}
+      </button>
+      {driveAccount && <span>{driveAccount}</span>}
+      {drivePending && <span>{odiaUi ? 'ପ୍ରେରଣ ସଂଖ୍ୟା ଜାରି ହୋଇଛି। Drive ଅପଲୋଡ୍ ବାକି ଅଛି।' : 'Dispatch number assigned. Drive upload pending.'}</span>}
+      {drivePending && <button type="button" className={button} disabled={busy || !driveAccount} onClick={() => void retryDrive()}>
+        {odiaUi ? 'Drive ଅପଲୋଡ୍ ପୁଣି କରନ୍ତୁ' : 'Retry Drive upload'}
+      </button>}
+    </div>}
     {checking ? <p>{labels.checking}</p> : issued ? <>
       <p>{labels.number} <strong>{odiaUi ? toOdiaNumber(issued.number) : issued.number}</strong> · {odiaUi ? toOdiaNumber(issued.date) : issued.date}{issued.cancelledReason && ` · ${labels.cancelled}`}</p>
       {issued.reference && <p>{labels.reference} {issued.reference}</p>}
       <div className="flex flex-wrap gap-2">
-        <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
+        {issued.driveArchive?.url ? <a className={button} href={issued.driveArchive.url} target="_blank" rel="noreferrer">
+          {odiaUi ? 'Drive ରେ PDF ଖୋଲନ୍ତୁ' : 'Open PDF in Google Drive'}
+        </a> : <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
           {odiaUi ? 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ' : 'Download archived PDF'}
-        </button>
+        </button>}
         {archivedPreview && !previewLoading && !issued.cancelledReason &&
           <PrintReportButton targetId={targetId} language={language} />}
         {!archivedPreview && !previewLoading && <p className="basis-full">
@@ -205,15 +260,15 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
         </label>}
         <PrintReportButton targetId={targetId} language={language} disabled={busy || (signed && !image)}
           label={odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ / PDF' : 'Print draft / Save as PDF'} />
-        <button type="button" className={button} disabled={busy || Boolean(blocked) || (signed && !image)} onClick={() => void generate()}>
+        <button type="button" className={button} disabled={busy || !driveAccount || Boolean(blocked) || (signed && !image)} onClick={() => void generate()}>
           {signed
             ? (odiaUi ? 'ସ୍ୱାକ୍ଷର ସହ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue signed & save PDF')
             : (odiaUi ? 'ବିନା ସ୍ୱାକ୍ଷରରେ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue unsigned & save PDF')}
         </button>
       </div>
       <p>{odiaUi
-        ? 'ଜାରି କଲେ ପରବର୍ତ୍ତୀ ପ୍ରେରଣ ସଂଖ୍ୟା ମିଳିବ ଓ PDF ପଞ୍ଜିରେ ସଂରକ୍ଷିତ ହେବ। ଖସଡ଼ା ପ୍ରିଣ୍ଟ ପାଇଁ ପ୍ରେରଣ ସଂଖ୍ୟା ଲାଗେ ନାହିଁ।'
-        : 'Issuing assigns the next dispatch number and saves the PDF in the register. Printing a draft uses no dispatch number.'}</p>
+        ? 'ଜାରି କଲେ ପରବର୍ତ୍ତୀ ପ୍ରେରଣ ସଂଖ୍ୟା ମିଳିବ ଓ PDF Google Drive ରେ ସଂରକ୍ଷିତ ହେବ। ଖସଡ଼ା ପ୍ରିଣ୍ଟ ପାଇଁ ପ୍ରେରଣ ସଂଖ୍ୟା ଲାଗେ ନାହିଁ।'
+        : 'Issuing assigns the next dispatch number and saves the PDF to Google Drive with a link in the register. Printing a draft uses no dispatch number.'}</p>
       {blocked && <p>{blocked}</p>}
     </>}
     {notice && <p role="status">{notice}</p>}

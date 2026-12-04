@@ -1,6 +1,7 @@
 import type { LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
 import { Bytes, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
+import type { createGoogleDriveConnection } from './googleDrive';
 import { auth, db } from '../lib/firebase';
 
 export const letterTypes = ['Birth enquiry', 'Death enquiry', 'Genealogy', 'Land schedule', 'Grievance', 'Annexure III', 'Legal Heir Enquiry', 'Other'] as const;
@@ -100,7 +101,7 @@ export async function readCaseDispatch(uid: string, kind: CaseDispatchKind, case
 
 export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: string, draft: LetterDraft,
   office: string, officer: string, lastPaperNumber: number | null,
-  buildPdf: (number: number, date: string) => Promise<Uint8Array>, signed: boolean, legalPreview?: { report: LegalHeirEnquiryCase; signature?: string }) {
+  buildPdf: (number: number, date: string) => Promise<Uint8Array>, signed: boolean, legalPreview?: { report: LegalHeirEnquiryCase; signature?: string }, driveArchive?: DriveDispatchArchive) {
   const date = dispatchDate();
   const year = date.slice(0, 4);
   const counterRef = register(uid, year);
@@ -123,6 +124,7 @@ export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: s
     const pdf = await buildPdf(number, date);
     const pdfParts = writePdfParts(transaction, ref, pdf);
     const row: DispatchEntry = { ...draft, id: index.id, number, date, office, officer, pdfParts,
+      ...(driveArchive ? { driveArchive } : {}),
       ...(signed ? { signedBy: uid, signedAt: new Date().toISOString() } : {}) };
     transaction.set(counterRef, { lastNumber: number });
     transaction.set(ref, row);
@@ -180,6 +182,18 @@ export async function finishDispatchDrive(uid: string, entry: DispatchEntry, fil
     transaction.update(ref, { driveArchive, pdfParts: 0, pdfSavedAt: serverTimestamp() });
     return { ...current, driveArchive, pdfParts: 0 };
   });
+}
+
+export async function uploadDispatchPdf(uid: string, entry: DispatchEntry, connection?: ReturnType<typeof createGoogleDriveConnection>) {
+  const archive = entry.driveArchive;
+  if (!archive || archive.url) return entry;
+  if (!connection || connection.accountId !== archive.account) {
+    throw new Error('Reconnect the Google Drive account used to issue this report.');
+  }
+  const pdf = await readDispatchPdf(uid, entry);
+  const filename = `Letter-${entry.date.slice(0, 4)}-${entry.number}.pdf`;
+  const stored = await connection.upload(archive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
+  return finishDispatchDrive(uid, entry, stored);
 }
 
 export function saveDispatchPdf(uid: string, entry: DispatchEntry, pdf: Uint8Array) {
