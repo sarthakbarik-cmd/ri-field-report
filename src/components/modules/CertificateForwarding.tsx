@@ -57,9 +57,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const [community, setCommunity] = useState('');
   const [communitySearch, setCommunitySearch] = useState('');
   const [evidence, setEvidence] = useState<string[]>([]);
-  const [evidenceDetails, setEvidenceDetails] = useState('');
   const [nameFinding, setNameFinding] = useState('');
-  const [nameExplanation, setNameExplanation] = useState('');
   const [otherRelationship, setOtherRelationship] = useState('');
   const [relationship, setRelationship] = useState('');
   const [income, setIncome] = useState('');
@@ -77,20 +75,16 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const visibleCommunities = communityEntries.filter(entry => entry === selectedCommunity
     || nameKey(entry.label).includes(nameKey(communitySearch)) || String(entry.number) === communitySearch.trim());
   const confirmedRelationship = relationship === 'other' ? otherRelationship.trim() : relationships.find(([key]) => key === relationship)?.[1];
-  const needsEvidenceDetails = evidence.includes('manual') || evidence.includes('other');
   const needsTenantCheck = Boolean(tenant || (application?.tenant && (evidence.includes('bhulekh') || evidence.includes('manual'))));
-  const identityConfirmed = nameFinding === 'exact' || (nameFinding === 'variation' && nameExplanation.trim());
+  const identityConfirmed = nameFinding === 'exact' || nameFinding === 'variation';
   const canDraft = Boolean(application?.reference.trim() && application.applicant.trim() && outcome
-    && (!needsEvidenceDetails || evidenceDetails.trim())
     && (relationship !== 'other' || otherRelationship.trim())
-    && (nameFinding !== 'variation' || nameExplanation.trim())
     && (outcome === 'recommend' ? selectedCommunity && evidence.length && (!needsTenantCheck || (confirmedRelationship && identityConfirmed)) : reason.trim()));
 
   function resetTenantFindings() {
     setRelationship('');
     setOtherRelationship('');
     setNameFinding('');
-    setNameExplanation('');
     setEvidence(values => values.filter(value => value !== 'bhulekh'));
   }
 
@@ -105,9 +99,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         ror && tenant && evidence.includes('bhulekh') && `The Bhulekh RoR for Khata No. ${ror.khata} of Mouza ${ror.village} was reviewed and lists ${tenant} as a recorded tenant.`,
         confirmedRelationship && identityConfirmed && `The recorded tenant is the applicant's ${confirmedRelationship.toLowerCase()}.`,
         nameFinding && `Name finding: ${findings.find(([key]) => key === nameFinding)?.[1]}.`,
-        nameFinding === 'variation' && nameExplanation.trim(),
         evidence.length > 0 && `Evidence reviewed: ${evidenceOptions.filter(([key]) => evidence.includes(key)).map(([, label]) => label).join(', ')}.`,
-        evidence.length > 0 && evidenceDetails.trim(),
         selectedCommunity && `The verified community corresponds to ${category === 'OBC' ? 'Central OBC (Odisha)' : `Odisha ${category}`} entry ${selectedCommunity.number} (${selectedCommunity.label}).`,
         community === 'unverified' && 'The community could not be verified.',
         backward && income.trim() && `Verified annual parental income from all sources: Rs. ${income.trim()}.`,
@@ -133,7 +125,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       <button type="button" className={button} disabled={!source.trim()} onClick={() => {
         const parsed = parseCertificateApplication(source);
         setApplication({ ...parsed, circle: parsed.circle || profile.riCircle, tahasil: parsed.tahasil || profile.tahasil });
-        setSource(''); setLookupError(''); setRor(undefined); setTenant(''); setCommunity(''); setCommunitySearch(parsed.community); setEvidence([]); setEvidenceDetails(''); resetTenantFindings();
+        setSource(''); setLookupError(''); setRor(undefined); setTenant(''); setCommunity(''); setCommunitySearch(parsed.community); setEvidence([]); resetTenantFindings();
         setOutcome(''); setReason(''); setIncome(''); setDraft('');
       }}>{t('Extract application details', 'ଆବେଦନ ବିବରଣୀ ବାହାର କରନ୍ତୁ')}</button>
     </div>
@@ -183,7 +175,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         </label>
         {tenant && <p>{application.tenant && nameKey(application.tenant) === nameKey(tenant) && (nameKey(application.relation) !== 'father' || !application.parent || nameKey(application.parent) === nameKey(tenant))
           ? t('Entered names match the selected spelling. Confirm the relationship separately.', 'ନାମର ବନାନ ମେଳ ଖାଉଛି। ସମ୍ପର୍କ ପୃଥକ ଭାବେ ଯାଞ୍ଚ କରନ୍ତୁ।')
-          : t('Name variation found. Review both names and record how the identity and relationship were confirmed.', 'ନାମରେ ଭିନ୍ନତା ଅଛି। ପରିଚୟ ଓ ସମ୍ପର୍କ କିପରି ଯାଞ୍ଚ ହେଲା ଲେଖନ୍ତୁ।')}</p>}
+          : t('Name variation found. Review both names and select the name finding.', 'ନାମରେ ଭିନ୍ନତା ଅଛି। ଉଭୟ ନାମ ଯାଞ୍ଚ କରି ଫଳ ବାଛନ୍ତୁ।')}</p>}
       </div>}
       <div className="space-y-3 rounded-xl border bg-white p-4">
         <label>{t('Recorded tenant’s relationship to the applicant', 'ଆବେଦନକାରୀଙ୍କ ସହ ରୟତଙ୍କ ସମ୍ପର୍କ')}
@@ -202,9 +194,6 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
             {findings.map(([key, en, or]) => <option key={key} value={key}>{t(en, or)}</option>)}
           </select>
         </label>
-        {nameFinding === 'variation' && <label>{t('How was the name variation verified?', 'ନାମର ଭିନ୍ନତା କିପରି ଯାଞ୍ଚ ହେଲା?')} *
-          <textarea className={input} value={nameExplanation} onChange={event => { setNameExplanation(event.target.value); setDraft(''); }} />
-        </label>}
         <details className="rounded-lg border p-2">
           <summary className="cursor-pointer">{t('Evidence reviewed', 'ଯାଞ୍ଚ ହୋଇଥିବା ପ୍ରମାଣ')} ({evidence.length})</summary>
           {evidenceOptions.map(([key, en, or]) => <label key={key} className="mt-2 flex items-center gap-2">
@@ -217,9 +206,6 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
           </label>)}
           {ror && tenant && <p className="mt-2 text-sm">{ror.village} · {ror.khata} · {tenant}</p>}
         </details>
-        {evidence.length > 0 && <label>{t('Evidence details', 'ପ୍ରମାଣ ବିବରଣୀ')}{needsEvidenceDetails && ' *'}
-          <textarea className={input} value={evidenceDetails} onChange={event => { setEvidenceDetails(event.target.value); setDraft(''); }} />
-        </label>}
         <div className="space-y-2">
           <label>{t('Search official community list', 'ସରକାରୀ ଜାତି ତାଲିକାରେ ଖୋଜନ୍ତୁ')}
             <input type="search" className={input} value={communitySearch} onChange={event => setCommunitySearch(event.target.value)} />
