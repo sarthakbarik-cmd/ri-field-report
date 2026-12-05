@@ -65,3 +65,50 @@ Register a Microsoft Entra application that supports the Microsoft account you w
 Google Drive replaces OneDrive for new incoming letters during the pilot. Connect from **Work Desk → Incoming Letters** and use the same Google account as RI Field Report. The Firebase Google provider requests the per-file `drive.file` scope in a reauthentication popup. Enable **Google Drive API** in the Firebase project's associated Google Cloud project (`osrfoa-b23ae`). If the Google OAuth consent screen is in Testing, add the pilot account as a test user if prompted. The app creates a private folder in My Drive and stores only the incoming index and file link in Firestore. Existing OneDrive links remain readable. Outgoing dispatch storage and incoming-reference matching are separate rollout steps.
 
 New letters issued or numbered in Dispatch use the private **RI Field Report - Dispatch Letters** Drive folder. The dispatch transaction reserves the annual number and temporarily stages the PDF for retries. The app removes the temporary PDF parts only after recording the confirmed Drive file link. Existing archives remain accessible. Incoming-reference links are internal register metadata and are excluded from the outgoing letter.
+
+## Pending work agreed on 5 December 2026
+
+Implementation of these items follows review and approval of each workflow.
+
+1. **Work Desk and Google Calendar.** Connect the Google account used to sign
+   into RI Field Report through a separate Calendar consent prompt. Start with an
+   opt-in sync of selected scheduled work and deadlines to a dedicated calendar.
+   Store Google event IDs so edits and retries update the same event. Use
+   Asia/Kolkata for local dates and reminders. Keep Work Desk as the source of
+   completion status. Keep citizen names, phone numbers and case documents out of
+   Google event details by default. Leave the in-app calendar usable when Google
+   authorization is unavailable.
+2. **Google Tasks feasibility.** Evaluate Google Tasks for optional sync of
+   Work Desk to-dos, using its own consent scope and task IDs. Check how due
+   dates, completion and reopening map to Work Desk. Keep timed reminders in
+   Calendar where needed. Start with one-way sync to avoid conflicting edits.
+3. **LRMS Mutation consent form (Sahamati Patra).** Add a separate printable
+   consent form when one recorded co-sharer executes the deed and other recorded
+   tenants remain. Reuse the reviewed tenant list and land schedule, identify the
+   executing seller, and provide signature space for each consenting co-sharer.
+   Preserve consent status as a separate case finding. Review the official
+   wording and layout before implementation. Use the shared HTML preview and
+   Print / Save as PDF flow.
+4. **eDistrict Certificate Forwarding.** Add a separate workspace for editable,
+   copy-ready online forwarding drafts. Start by reviewing a real portal
+   extract and a sample draft for the first certificate type. Capture the
+   application reference and confirmed enquiry findings. Reuse the existing
+   Bhulekh lookup for certificate types that require land particulars.
+5. **Work Desk grievance intake.** Add a citizen mobile field and a village
+   dropdown populated from the signed-in RI's configured jurisdiction. Store
+   the selected village ID and display name. Keep older grievances readable
+   when these fields are absent and confirm which fields should be mandatory
+   before implementation.
+
+### Earlier items still open
+
+- Finish the sitewide Odia interface and document-mode audit. Check remaining
+  labels, official names, font shaping, pagination and signature placement in
+  the HTML preview and printed PDFs.
+- Review legacy work history coverage and add the planned Work Desk register
+  export. Confirm how older cases without reliable completion evidence should
+  appear. Existing case history already covers supported source workspaces.
+- Evaluate email reminders separately from Google Calendar reminders. Direct
+  Google Drive filing is in use, so scheduled PDF backups are deferred.
+- Offline reading, drafts and conflict resolution remain deferred while the
+  portal operates online.
