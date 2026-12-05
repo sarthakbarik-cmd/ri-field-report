@@ -82,8 +82,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const [showReport, setShowReport] = useState(false);
   const [reportLanguage, setReportLanguage] = useState<'or' | 'en'>('or');
   const reportText = (en: string, or: string) => reportLanguage === 'or' ? or : en;
-  const [findings, setFindings] = useState('');
-  const [recommendation, setRecommendation] = useState('');
+  const [remarks, setRemarks] = useState('');
   const [forwarding, setForwarding] = useState('');
   const [copyStatus, setCopyStatus] = useState('');
 
@@ -105,7 +104,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   if (needsTree && !familyComplete) missing.add('genealogy');
   if (outcome === 'mutation' && succession && (!successionReady || bothAlive)) missing.add('beneficiaries');
   if (outcome === 'mutation' && approvalReview) {
-    for (const key of mutationApprovalMissing(approvalReview, answers, findings)) missing.add(key);
+    for (const key of mutationApprovalMissing(approvalReview, answers)) missing.add(key);
     if (!succession && !approvalReview.applicant.trim()) missing.add('applicant');
   }
   if (outcome === 'rejection' && !rejectionReason.trim()) missing.add('rejectionReason');
@@ -121,7 +120,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   function invalid(key: string) {
     return missing.has(key) ? { 'aria-invalid': true, 'aria-describedby': `lrms-required-${key}` } : {};
   }
-  const version = JSON.stringify([review, answers, outcome, findings, recommendation, rejectionReason, hearingReason, nextDate, family, beneficiaries, seller]);
+  const version = JSON.stringify([review, answers, outcome, remarks, rejectionReason, hearingReason, nextDate, family, beneficiaries, seller]);
   const draftMatches = draftVersion === version;
   const evidenceSummary = [
     ...([['khataMatch', 'Khata number'], ['areaMatch', 'Recorded area'], ['tenantMatch', 'Recorded tenant names']] as const).map(([key, label]) =>
@@ -161,8 +160,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setSuccession(false);
       setHeirIds([]);
       setShowReport(false);
-      setFindings('');
-      setRecommendation('');
+      setRemarks('');
       setForwarding('');
       setCopyStatus('');
     }}>
@@ -321,13 +319,10 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           </>}
           {reason('beneficiaries', bothAlive && succession ? 'Both parties are alive. Select Same as applicant or correct their status.' : succession ? 'Complete the genealogy and select the proposed living heirs.' : 'Enter the applicant’s name above.', 'ଆବେଦନକାରୀଙ୍କ ନାମ ଲେଖନ୍ତୁ କିମ୍ବା ବଂଶାବଳୀ ପୂରଣ କରି ଉତ୍ତରାଧିକାରୀ ବାଛନ୍ତୁ।')}
         </fieldset>
-        <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}{star('findings')}
-          <textarea {...invalid('findings')} className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
-        {reason('findings', 'Explain the objection, deed discrepancy, or restriction recorded above.', 'ଉପରେ ଥିବା ଆପତ୍ତି, ଦଲିଲର ଅମେଳ ବା କଟକଣା ବୁଝାନ୍ତୁ।')}</label>
-        <label className="block">{t('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}
-          <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
-        </label>
         </>}
+        <label className="block">{t('Additional remarks (optional)', 'ଅତିରିକ୍ତ ମନ୍ତବ୍ୟ (ଇଚ୍ଛାଧୀନ)')}
+          <textarea className={field} rows={3} value={remarks} onChange={event => setRemarks(event.target.value)} />
+        </label>
         <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
       </section>
       {missing.has('genealogy') && <p>{star('genealogy')}{reason('genealogy', 'Enter the deceased person and each heir’s name and relationship in the genealogy below.', 'ତଳେ ବଂଶାବଳୀରେ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଓ ପ୍ରତ୍ୟେକ ଉତ୍ତରାଧିକାରୀଙ୍କ ନାମ ଏବଂ ସମ୍ପର୍କ ଲେଖନ୍ତୁ।')}</p>}
@@ -390,7 +385,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
             <ol className="list-decimal space-y-1 pl-5 text-sm">
               <li>{reportText('Possession', 'ଦଖଲ ସ୍ଥିତି')} · {answers.possession || reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
               <li>{reportText('Seller and RoR name discrepancy and genealogy', 'ବିକ୍ରେତା ଓ ଖତିୟାନ ରୟତଙ୍କ ନାମରେ ଅମେଳ ଏବଂ କୁର୍ସିନାମା')} · {answers.rorNotes || reportText('See RoR and succession checks below.', 'ତଳେ ଖତିୟାନ ଓ ବଂଶାବଳୀ ଯାଞ୍ଚ ଦେଖନ୍ତୁ।')}</li>
-              <li>{reportText('Permission for restricted transfer', 'ହସ୍ତାନ୍ତର କଟକଣା ଓ ଦକ୍ଷ ଅଧିକାରୀଙ୍କ ଅନୁମତି')} · {answers.transfer === 'no' ? reportText('Restriction does not apply.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ ନୁହେଁ।') : answers.transfer === 'yes' ? reportText('Restriction applies. See enquiry findings.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ। ତଦନ୍ତ ଫଳାଫଳ ଦେଖନ୍ତୁ।') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
+              <li>{reportText('Permission for restricted transfer', 'ହସ୍ତାନ୍ତର କଟକଣା ଓ ଦକ୍ଷ ଅଧିକାରୀଙ୍କ ଅନୁମତି')} · {answers.transfer === 'no' ? reportText('Restriction does not apply.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ ନୁହେଁ।') : answers.transfer === 'yes' ? reportText('Restriction applies.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ।') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
             </ol>
             <dl className="grid grid-cols-2 gap-1 text-xs">
               {[...visibleChecks, ...mutationLandChecks].map(([key,en,or]) => <div key={key}><dt className="font-semibold">{reportText(en,or)}</dt>
@@ -405,8 +400,10 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
                 <dd>{answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : reportText('No', 'ନା')}</dd>
               </div>)}
             </dl>}
-            {findings.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Enquiry findings', 'ତଦନ୍ତ ଫଳାଫଳ')}</strong>{'\n'}{findings}</p>}
-            {outcome === 'mutation' && recommendation.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}</strong>{'\n'}{recommendation}</p>}
+            {remarks.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Additional remarks', 'ଅତିରିକ୍ତ ମନ୍ତବ୍ୟ')}</strong>{'\n'}{remarks}</p>}
+            {outcome === 'mutation' && <p><strong>{reportText('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସୁପାରିସ')}</strong>
+              {' · '}{reportText('Mutation is recommended for the proposed schedule, subject to approval.', 'ପ୍ରସ୍ତାବିତ ଜମି ବିବରଣୀ ଅନୁଯାୟୀ ଅନୁମୋଦନ ସାପେକ୍ଷରେ ଦାଖଲ ଖାରଜ ପାଇଁ ସୁପାରିସ କରାଯାଉଛି।')}
+            </p>}
             {outcome === 'rejection' && rejectionReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for recommending rejection', 'ନାମଞ୍ଜୁର ସୁପାରିଶର କାରଣ')}</strong>{'\n'}{rejectionReason}</p>}
             {outcome === 'further-hearing' && hearingReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}</strong>{'\n'}{hearingReason}</p>}
             <footer className="lrms-report-signatures break-inside-avoid pt-5 text-xs" data-ri-signoff>
@@ -437,7 +434,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
             const decision: LrmsOutcome = outcome === 'rejection' ? { kind: outcome, reason: rejectionReason }
               : outcome === 'further-hearing' ? { kind: outcome, reason: hearingReason, nextDate: nextDate.split('-').reverse().join('/') }
               : { kind: outcome };
-            setForwarding(buildLrmsForwarding(approvalReview!, answers, findings, recommendation, { circle: profile.riCircle, tahasil: profile.tahasil }, decision, evidenceSummary));
+            setForwarding(buildLrmsForwarding(approvalReview!, answers, remarks, { circle: profile.riCircle, tahasil: profile.tahasil }, decision, evidenceSummary));
             setDraftVersion(version);
             setCopyStatus('');
           }}>{t('Generate forwarding draft', 'ପ୍ରେରଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>

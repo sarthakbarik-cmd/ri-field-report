@@ -82,7 +82,7 @@ export const mutationLandChecks = [
 
 const acreage = (value: string) => /^\d+(?:\.\d{1,4})?$/.test(value.trim()) ? Math.round(Number(value) * 10000) : NaN;
 
-export function mutationApprovalMissing(review: ReturnType<typeof parseLrmsMutation>, answers: Record<string, string>, findings: string) {
+export function mutationApprovalMissing(review: ReturnType<typeof parseLrmsMutation>, answers: Record<string, string>) {
   const missing: string[] = [];
   const require = (key: string, value: unknown) => { if (!value) missing.push(key); };
   for (const key of ['hearingDate', 'deedNumber', 'deedDate', 'beneficiaries', 'mouza'] as const) require(key, review[key].trim());
@@ -111,7 +111,6 @@ export function mutationApprovalMissing(review: ReturnType<typeof parseLrmsMutat
     require('receiptDate', answers.receiptDate);
   }
   if (answers.expired === 'yes') require('confirmedObjectionDays', /^\d+$/.test(review.confirmedObjectionDays.trim()) && Number(review.confirmedObjectionDays) > 0);
-  if (answers.objection === 'yes' || answers.deedResult === 'differs' || mutationLandChecks.some(([key]) => answers[key] === 'yes')) require('findings', findings.trim());
   return missing;
 }
 
@@ -123,8 +122,7 @@ export type LrmsOutcome =
 export function buildLrmsForwarding(
   review: ReturnType<typeof parseLrmsMutation>,
   answers: Record<string, string>,
-  findings: string,
-  recommendation: string,
+  remarks: string,
   office: { circle?: string; tahasil?: string } = {},
   outcome: LrmsOutcome = { kind: 'mutation' },
   evidenceSummary = '',
@@ -174,13 +172,13 @@ export function buildLrmsForwarding(
     ].filter(Boolean).join('\n')),
   ];
   if (outcome.kind === 'further-hearing') {
-    return [...opening, outcome.reason.trim(), [
+    return [...opening, outcome.reason.trim(), remarks.trim(), [
       'Further hearing is required.',
       outcome.nextDate && `The case is posted for further hearing on ${outcome.nextDate}.`,
     ].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
   }
   if (outcome.kind === 'rejection') {
-    return [...opening, schedule.length > 1 && schedule.filter(Boolean).join('\n'), outcome.reason.trim(),
+    return [...opening, schedule.length > 1 && schedule.filter(Boolean).join('\n'), remarks.trim(), outcome.reason.trim(),
       'Accordingly, rejection of the mutation application is recommended on the above ground.',
       `The case record is forwarded to ${approvalOffice} for orders.`,
     ].filter(Boolean).join('\n\n');
@@ -211,10 +209,10 @@ export function buildLrmsForwarding(
     ].filter(Boolean).join(' '),
     [answers.field === 'yes' ? enquiryOfficer : confirmed(['field']),
       answers.field === 'yes' && (answers.enquiryReport === 'yes' ? 'The field enquiry report forms part of the case record.' : 'The field enquiry report is not on record.'),
-      answers.possession?.trim(), findings.trim(), confirmed(['sketch']), fee,
+      answers.possession?.trim(), remarks.trim(), confirmed(['sketch']), fee,
     ].filter(Boolean).join(' '),
     mutationLandChecks.map(([key, , , no, yes]) => answers[key] === 'yes' ? yes : answers[key] === 'no' ? no : '').filter(Boolean).join(' '),
-    [review.beneficiaries.trim() && `Accordingly, mutation of the land specified below in favour of ${review.beneficiaries.trim()} is allowed subject to approval by ${approvalOffice}.`, recommendation.trim(),
+    [review.beneficiaries.trim() && `Accordingly, mutation of the land specified below in favour of ${review.beneficiaries.trim()} is allowed subject to approval by ${approvalOffice}.`,
       balance && Number(balance) > 0 && `The balance area in the existing RoR would be Ac. ${balance}, subject to approval.`,
     ].filter(Boolean).join(' '),
     [...(single ? schedule : [...schedule.slice(0, 3), ...rows.map((row, index) =>
