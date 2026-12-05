@@ -43,6 +43,8 @@ export function parseCertificateApplication(source: string) {
     gender: get('personal details', 'gender'),
     applicant: get('personal details', "applicant's name"),
     parent: get("parent's details", "father's name") || get('personal details', "father's name"),
+    permanentTahasil: get(permanent, 'tehsil'),
+    permanentDistrict: get(permanent, 'district'),
     spouse: get('personal details', "husband's name"),
     presentVillage: get('present address', 'village') || get('present address', 'village(name)'),
     presentCircle: get('present address', 'ri circle') || get('present address', 'ri'),

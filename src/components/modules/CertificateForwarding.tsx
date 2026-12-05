@@ -61,6 +61,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const [otherRelationship, setOtherRelationship] = useState('');
   const [relationship, setRelationship] = useState('');
   const [birthVerification, setBirthVerification] = useState(false);
+  const [externalVerification, setExternalVerification] = useState(false);
   const [income, setIncome] = useState('');
   const [outcome, setOutcome] = useState('');
   const [reason, setReason] = useState('');
@@ -78,12 +79,14 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const confirmedRelationship = relationship === 'self' ? 'Applicant' : relationship === 'other' ? otherRelationship.trim() : relationships.find(([key]) => key === relationship)?.[1];
   const needsTenantCheck = Boolean(birthVerification || tenant || (application?.tenant && (evidence.includes('bhulekh') || evidence.includes('manual'))));
   const identityConfirmed = nameFinding === 'exact' || nameFinding === 'variation';
-  const canDraft = Boolean(application?.reference.trim() && application.applicant.trim() && outcome
+  const canDraft = Boolean(application?.reference.trim() && application.applicant.trim() && (externalVerification
+    ? application.presentVillage.trim() && application.presentTahasil.trim() && application.village.trim() && application.permanentTahasil.trim() && application.permanentDistrict.trim()
+    : outcome
     && (relationship !== 'other' || otherRelationship.trim())
     && (outcome === 'recommend' ? selectedCommunity && evidence.length && (!needsTenantCheck || (confirmedRelationship && identityConfirmed))
       && (!birthVerification || (application.presentVillage.trim() && application.presentTahasil.trim()
         && ((ror && tenant && evidence.includes('bhulekh'))
-          || (evidence.includes('manual') && application.khata.trim() && application.landVillage.trim() && application.tenant.trim())))) : reason.trim()));
+          || (evidence.includes('manual') && application.khata.trim() && application.landVillage.trim() && application.tenant.trim())))) : reason.trim())));
 
   function resetTenantFindings() {
     setRelationship('');
@@ -96,19 +99,32 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
     if (!application || !canDraft) return;
     const certificate = `${certificates[category]} Certificate`;
     const location = [application.village, application.circle && `${application.circle} RI Circle`, application.tahasil && `${application.tahasil} Tahasil`].filter(Boolean).join(', ');
-    if (outcome === 'recommend' && selectedCommunity) {
+    if (externalVerification || (outcome === 'recommend' && selectedCommunity)) {
       const residence = application.village ? 'village ' + application.village : '';
       const jurisdiction = [application.circle && `${application.circle} RI Circle`, application.tahasil && `${application.tahasil} Tahasil`].filter(Boolean).join(', ');
       const address = [residence, jurisdiction].filter(Boolean).join(residence ? ' under ' : '');
       const salutation = /^shri$/i.test(application.salutation) ? 'Sri' : application.salutation;
       const applicantName = [salutation, application.applicant].filter(Boolean).join(' ');
       const child = /^male$/i.test(application.gender) ? 'son' : /^female$/i.test(application.gender) ? 'daughter' : 'child';
-      const spouse = birthVerification && application.spouse.trim() ? `wife of ${application.spouse.trim()}` : '';
+      const spouse = (birthVerification || externalVerification) && application.spouse.trim() ? `wife of ${application.spouse.trim()}` : '';
       const family = [application.parent && `${child} of ${application.parent}`, spouse].filter(Boolean).join(' and ');
       const applicant = `The applicant, ${applicantName}${family ? `, ${family}` : ''},`;
       const currentJurisdiction = [application.presentCircle && `${application.presentCircle} RI Circle`, application.presentTahasil && `${application.presentTahasil} Tahasil`].filter(Boolean).join(', ');
       const purpose = /^for service$/i.test(application.purpose.trim()) ? ' for service purposes'
         : application.purpose.trim() ? ` (${application.purpose.trim()})` : '';
+      if (externalVerification) {
+        const permanentAddress = `village ${application.village}, ${application.permanentTahasil} Tahasil, ${application.permanentDistrict} district`;
+        setDraft([
+          `${applicant} presently resides in village ${application.presentVillage} under ${currentJurisdiction}. The application records the permanent address as ${permanentAddress}. The applicant has applied for a ${certificate}${purpose}.${
+            application.community.trim() ? ` The community stated in the application is “${application.community.trim()}”.` : ''
+          }`,
+          backward && income.trim() && `The verified annual income of the applicant's parents from all sources is Rs. ${income.trim()}.`,
+          `The application is forwarded to the Tahasildar, Champua, for further action at his end to enable verification of the applicant’s caste status by birth by the competent authority having jurisdiction over the applicant’s permanent address at ${permanentAddress}.`,
+        ].filter(Boolean).join('\n\n'));
+        setCopyStatus('');
+        return;
+      }
+      if (!selectedCommunity) return;
       const introduction = birthVerification
         ? `${applicant} presently resides in village ${application.presentVillage} under ${currentJurisdiction}. The application was referred to ${profile.riCircle} RI Circle for verification of caste status by birth.`
         : address
@@ -179,6 +195,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       <button type="button" className={button} disabled={!source.trim()} onClick={() => {
         const parsed = parseCertificateApplication(source);
         setBirthVerification(false);
+        setExternalVerification(false);
         setApplication({ ...parsed, circle: parsed.circle || profile.riCircle, tahasil: parsed.tahasil || profile.tahasil });
         setSource(''); setLookupError(''); setRor(undefined); setTenant(''); setCommunity(''); setCommunitySearch(parsed.community); setEvidence([]); resetTenantFindings();
         setOutcome(''); setReason(''); setIncome(''); setDraft('');
@@ -190,17 +207,27 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
           <input type="checkbox" checked={birthVerification} onChange={event => {
             const checked = event.target.checked;
             setBirthVerification(checked);
+            if (checked) setExternalVerification(false);
             if (checked && !application.landVillage) setApplication({ ...application, landVillage: application.village });
             resetTenantFindings();
             setDraft('');
           }} />
           {t('Confirm referral for caste-by-birth verification', 'ଜନ୍ମସୂତ୍ରେ ଜାତି ଯାଞ୍ଚ ପାଇଁ ପ୍ରେରିତ ହୋଇଥିବା ନିଶ୍ଚିତ କରନ୍ତୁ')}
         </label>
-        {!birthVerification && application.presentTahasil && application.tahasil &&
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={externalVerification} onChange={event => {
+            setExternalVerification(event.target.checked);
+            if (event.target.checked) setBirthVerification(false);
+            resetTenantFindings();
+            setDraft('');
+          }} />
+          {t('Request caste-by-birth verification at the permanent address', 'ସ୍ଥାୟୀ ଠିକଣାରେ ଜନ୍ମସୂତ୍ରେ ଜାତି ଯାଞ୍ଚ ପାଇଁ ଅନୁରୋଧ')}
+        </label>
+        {!birthVerification && !externalVerification && application.presentTahasil && application.tahasil &&
           locationKey(application.presentTahasil) !== locationKey(application.tahasil) &&
           locationKey(application.tahasil) === locationKey(profile.tahasil) &&
           <p>{t('The present and permanent addresses are in different Tahasils. Check whether this is a caste-by-birth referral.', 'ବର୍ତ୍ତମାନ ଓ ସ୍ଥାୟୀ ଠିକଣା ଭିନ୍ନ ତହସିଲରେ ଅଛି। ଜନ୍ମସୂତ୍ରେ ଜାତି ଯାଞ୍ଚ ପାଇଁ ପ୍ରେରିତ ହୋଇଛି କି ଦେଖନ୍ତୁ।')}</p>}
-        {birthVerification && ([
+        {(birthVerification || externalVerification) && ([
           ['presentVillage', 'Present village', 'ବର୍ତ୍ତମାନ ଗ୍ରାମ'],
           ['presentCircle', 'Present RI circle', 'ବର୍ତ୍ତମାନ ରାଜସ୍ୱ ମଣ୍ଡଳ'],
           ['presentTahasil', 'Present Tahasil', 'ବର୍ତ୍ତମାନ ତହସିଲ'],
@@ -212,7 +239,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         </label>)}
       </div>
       <div className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2">
-        {fields.map(([key, en, or]) => <label key={key}>{t(en, or)}{['reference', 'applicant'].includes(key) && ' *'}
+        {fields.filter(([key]) => !externalVerification || ['reference', 'applicant', 'parent', 'village', 'purpose', 'community'].includes(key)).map(([key, en, or]) => <label key={key}>{t(en, or)}{['reference', 'applicant'].includes(key) && ' *'}
           <input className={input} value={application[key]} onChange={event => {
             setApplication({ ...application, [key]: event.target.value });
             setLookupError('');
@@ -224,6 +251,17 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
           }} />
         </label>)}
       </div>
+      {externalVerification && <div className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2">
+        {([
+          ['permanentTahasil', 'Permanent Tahasil', 'ସ୍ଥାୟୀ ଠିକଣାର ତହସିଲ'],
+          ['permanentDistrict', 'Permanent district', 'ସ୍ଥାୟୀ ଠିକଣାର ଜିଲ୍ଲା'],
+        ] as const).map(([key, en, or]) => <label key={key}>{t(en, or)} *
+          <input className={input} value={application[key]} onChange={event => {
+            setApplication({ ...application, [key]: event.target.value }); setDraft('');
+          }} />
+        </label>)}
+      </div>}
+      {!externalVerification && <>
       <section className="space-y-2 rounded-xl border bg-white p-4">
       <h2 className="font-semibold">{t('Bhulekh RoR verification', 'ଭୂଲେଖ ଖତିୟାନ ଯାଞ୍ଚ')}</h2>
       {!jurisdictionMatches && <p role="status">{t('The pasted RoR district or Tahasil differs from your profile. Check the extracted location before applying a RoR.', 'ଆବେଦନର ଜିଲ୍ଲା ବା ତହସିଲ ପ୍ରୋଫାଇଲ୍ ସହ ମେଳ ଖାଉନାହିଁ। ଖତିୟାନ ନେବା ପୂର୍ବରୁ ସ୍ଥାନ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
@@ -304,10 +342,13 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
             {t('Open official list', 'ସରକାରୀ ତାଲିକା ଖୋଲନ୍ତୁ')}
           </a>
         </div>
+      </div>
+      </>}
+      <div className="space-y-3 rounded-xl border bg-white p-4">
         {backward && <label>{t('Verified annual parental income (₹), if applicable', 'ଯାଞ୍ଚ ହୋଇଥିବା ପିତାମାତାଙ୍କ ବାର୍ଷିକ ଆୟ (₹), ପ୍ରଯୁଜ୍ୟ ହେଲେ')}
           <input className={input} type="number" min="0" value={income} onChange={event => { setIncome(event.target.value); setDraft(''); }} />
         </label>}
-        <label>{t('RI outcome', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତ')}
+        {!externalVerification && <><label>{t('RI outcome', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତ')}
           <select className={input} value={outcome} onChange={event => { setOutcome(event.target.value); setDraft(''); }}>
             <option value="">—</option><option value="recommend">{t('Recommended', 'ସୁପାରିସ')}</option>
             <option value="pending">{t('Further verification required', 'ଅଧିକ ଯାଞ୍ଚ ଆବଶ୍ୟକ')}</option>
@@ -317,6 +358,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         {outcome && outcome !== 'recommend' && <label>{t('Reason', 'କାରଣ')} *
           <textarea className={input} value={reason} onChange={event => { setReason(event.target.value); setDraft(''); }} />
         </label>}
+        </>}
         <button className={button} type="button" disabled={!canDraft} onClick={generate}>{t('Generate English forwarding draft', 'ଇଂରାଜୀ ଅଗ୍ରେଷଣ ଖସଡ଼ା ପ୍ରସ୍ତୁତ କରନ୍ତୁ')}</button>
       </div>
       {draft && <div className="space-y-2 rounded-xl border bg-white p-4">
