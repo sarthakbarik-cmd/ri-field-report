@@ -1,13 +1,14 @@
+import { readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { fetchBhulekhKhatas } from '../../utils/bhulekhLocations.js';
 import { useEffect, useRef, useState } from 'react';
-import type { RIProfile } from '../../types';
+import type { RecordedTenant, RIProfile } from '../../types';
 import { bhulekhRoRSource, cacheRoR, fetchBrowserRoR, isFresh, normalizeNumber, readCachedRoR, rorCacheKey } from '../../utils/bhulekhRor.js';
 
 type Plot = { plot: string; kisam: string; area: string };
 type RoR = { khata: string; rows: Plot[]; complete: boolean; fetchedAt: number; recordedTenantsText?: string; thana?: string };
 export type KhataSelection = { village: string; khata: string; recordedTenantsText: string; area: string };
-export type CorrectionKhata = KhataSelection & { plots: Plot[]; source: string; thana: string };
+export type CorrectionKhata = KhataSelection & { plots: Plot[]; source: string; thana: string; tenants: RecordedTenant[] };
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2';
 
 export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection, referenceOnly = false, language = 'en' }: {
@@ -23,6 +24,7 @@ export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection
   const [khata, setKhata] = useState('');
   const [status, setStatus] = useState('');
   const [source, setSource] = useState('');
+  const [editedTenants, setEditedTenants] = useState<RecordedTenant[]>();
   const [record, setRecord] = useState<RoR>();
   const [plotIndex, setPlotIndex] = useState('');
   const [pending, setPending] = useState(false);
@@ -53,6 +55,7 @@ export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection
   function clear() {
     request.current?.abort();
     setRecord(undefined);
+    setEditedTenants(undefined);
     setPlotIndex('');
     setStatus('');
     setSource('');
@@ -99,6 +102,11 @@ export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection
     area: record.complete && new Set(record.rows.map(row => row.plot)).size === record.rows.length
       ? (record.rows.reduce((sum, row) => sum + Math.round(Number(row.area) * 10000), 0) / 10000).toFixed(4) : '',
   } : undefined;
+
+  const tenants = editedTenants ?? (result ? readBhulekhTenants(result.recordedTenantsText, result.village) : []);
+  function updateTenant(id: string, changes: Partial<RecordedTenant>) {
+    setEditedTenants(tenants.map(row => row.id === id ? { ...row, ...changes, isManuallyEdited: true } : row));
+  }
 
   return <fieldset className="space-y-3 rounded-lg border border-indigo-100 bg-indigo-50 p-3">
     <legend className="px-1 font-semibold">{t('Bhulekh Khata / ଭୂଲେଖ ଖତିୟାନ', 'ଭୂଲେଖ ଖତିୟାନ' )}</legend>
@@ -158,9 +166,25 @@ export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection
       </>}
       {(onKhata || onCorrection) && <>
         {result.recordedTenantsText && <p className="whitespace-pre-wrap text-sm">{result.recordedTenantsText}</p>}
+        {onCorrection && tenants.length > 0 && <div className="space-y-2 rounded border bg-white p-2">
+          <p className="font-semibold">{t('Review extracted tenant details before applying', 'ନେବା ପୂର୍ବରୁ ଖତିୟାନରୁ ମିଳିଥିବା ରୟତଙ୍କ ତଥ୍ୟ ଯାଞ୍ଚ କରନ୍ତୁ')}</p>
+          {tenants.map(row => <div key={row.id} className="grid gap-2 border-t pt-2 text-sm sm:grid-cols-3 lg:grid-cols-5">
+            <label>{t('Name', 'ନାମ')}<input className={input} value={row.name} onChange={event => updateTenant(row.id, { name: event.target.value })} /></label>
+            <label>{t('Relationship', 'ସମ୍ପର୍କ')}<select className={input} value={row.relativeKind ?? ''} onChange={event => {
+              const value = event.target.value;
+              updateTenant(row.id, { relativeKind: value === 'father' || value === 'husband' ? value : undefined });
+            }}><option value="">{t('Unspecified', 'ଉଲ୍ଲେଖ ନାହିଁ')}</option><option value="father">{t('Father', 'ପିତା')}</option><option value="husband">{t('Husband', 'ସ୍ୱାମୀ')}</option></select></label>
+            <label>{t('Relative’s name', 'ସମ୍ପର୍କୀୟଙ୍କ ନାମ')}<input className={input} value={row.fatherOrHusbandName} onChange={event => updateTenant(row.id, { fatherOrHusbandName: event.target.value })} /></label>
+            <label>{t('Caste as recorded', 'ରେକର୍ଡ ଅନୁଯାୟୀ ଜାତି')}<input className={input} value={row.caste ?? ''} onChange={event => updateTenant(row.id, { caste: event.target.value })} /></label>
+            <label>{t('Village', 'ଗ୍ରାମ')}<input className={input} value={row.village ?? ''} onChange={event => updateTenant(row.id, { village: event.target.value })} /></label>
+          </div>)}
+        </div>}
         <p className="text-sm">{result.area ? `Total of RoR plot rows: ${result.area} acres.` : 'Review the area in the official RoR before entering it.'}</p>
         <button type="button" className="text-indigo-800 underline" onClick={() => {
-          if (onCorrection) onCorrection({ ...result, plots: record.rows, source, thana: record.thana ?? '' });
+          if (onCorrection) onCorrection({ ...result, plots: record.rows, source, thana: record.thana ?? '', tenants: tenants.filter(row => row.name.trim()).map(({ relativeKind, caste, village, ...row }) => ({
+            ...row, name: row.name.trim(), fatherOrHusbandName: row.fatherOrHusbandName.trim(),
+            ...(relativeKind ? { relativeKind } : {}), ...(caste?.trim() ? { caste: caste.trim() } : {}), ...(village?.trim() ? { village: village.trim() } : {}),
+          })) });
           else onKhata?.(result);
         }}>Use khata details</button>
       </>}

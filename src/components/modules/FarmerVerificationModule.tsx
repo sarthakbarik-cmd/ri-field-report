@@ -1,7 +1,7 @@
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
-import { allTenantStatusesSet, readBhulekhTenants } from '../../utils/bhulekhCorrection';
+import { allTenantStatusesSet } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -1541,7 +1541,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
           {user && !caseData.bhulekhSource && !caseData.recordedTenantName && !caseData.heirs.length && !caseData.coTenants?.length &&
             <div key={`bhulekh:${user.uid}:${caseData.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
-              const tenants = readBhulekhTenants(land.recordedTenantsText);
+              const tenants = land.tenants;
               if (!tenants.length) {
                 setActionNotice({ type: 'error', message: 'Bhulekh did not return readable tenant names. Check the official RoR and retry.' });
                 return;
@@ -1553,12 +1553,14 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 ...previous,
                 district: profile.district ?? previous.district, tahasil: profile.tahasil ?? previous.tahasil,
                 riCircle: profile.riCircle, mouza: land.village, village: land.village,
-                khataNo: land.khata, plotNos: land.plots.map(plot => plot.plot).join(', '), bhulekhSource: land.source,
+                khataNo: land.khata, plotNos: land.plots.map(plot => plot.plot).join(', '), bhulekhSource: land.source, bhulekhTenantsText: land.recordedTenantsText,
                 totalKhataAreaAcres: total, totalKhataAreaDecimals: Number((total * 100).toFixed(2)),
                 totalLandAreaAcres: 0, totalLandAreaDecimals: 0, isMultiRtKhata: true,
                 selectedRtId: '', selectedRtShareFraction: '', recordedTenantName: '', recordedTenantFather: '',
                 coTenants: tenants.map(tenant => ({
                   id: tenant.id, name: tenant.name, fatherOrHusbandName: tenant.fatherOrHusbandName,
+                  ...(tenant.relativeKind ? { relativeKind: tenant.relativeKind } : {}),
+                  ...(tenant.caste ? { caste: tenant.caste } : {}), ...(tenant.village ? { village: tenant.village } : {}),
                   shareFraction: `1/${count}`, shareAcres: Number((total / count).toFixed(3)),
                   shareDecimals: Number((total * 100 / count).toFixed(2)), isSubjectRT: false,
                 })),

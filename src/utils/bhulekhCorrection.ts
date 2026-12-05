@@ -1,21 +1,19 @@
 import type { RecordedTenant } from '../types';
 
-export function readBhulekhTenants(text: string): RecordedTenant[] {
-  return text.split(/[,;\n]+/u).flatMap((entry, index) => {
-    const line = entry.trim().replace(/^[0-9୦-୯]+[.)]\s*/u, '');
-    const relative = line.match(/\s+(?:ପିତା|ପି|ସ୍ୱାମୀ|ସ୍ୱା|[SDW]\s*\/\s*O)\s*[:：]\s*/iu);
-    const suffix = /\s+(?:ଜାତି|ଜା|ବାସସ୍ଥାନ|ବା|ସାକିନ|ସା)\s*[:：]/u;
-    const name = (relative ? line.slice(0, relative.index) : line.split(suffix)[0]).trim();
-    if (!name || suffix.test(' ' + name)) return [];
-    return [{
-      id: `bhulekh-rt-${index + 1}`,
-      serialNo: index + 1,
-      name,
-      fatherOrHusbandName: relative ? line.slice(relative.index! + relative[0].length).split(suffix)[0].trim() : '',
-      sourcePage: 1,
-      confidence: 0.5,
-    }];
-  });
+import { parseRecordedTenants } from './recordedTenants';
+
+export function readBhulekhTenants(text: string, mouza: string): RecordedTenant[] {
+  return parseRecordedTenants(text, mouza).map((tenant, index) => ({
+    id: `bhulekh-rt-${index + 1}`,
+    serialNo: index + 1,
+    name: tenant.name,
+    fatherOrHusbandName: tenant.relative?.name ?? '',
+    ...(tenant.relative ? { relativeKind: tenant.relative.kind } : {}),
+    ...(tenant.caste ? { caste: tenant.caste } : {}),
+    ...(tenant.village ? { village: tenant.village } : {}),
+    sourcePage: 1,
+    confidence: 0.5,
+  }));
 }
 
 export function buildCampTenantBranches(

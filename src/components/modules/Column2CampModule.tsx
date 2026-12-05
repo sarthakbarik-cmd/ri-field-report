@@ -1,6 +1,6 @@
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
-import { allTenantStatusesSet, buildCampTenantBranches, readBhulekhTenants } from '../../utils/bhulekhCorrection';
+import { allTenantStatusesSet, buildCampTenantBranches } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -1333,7 +1333,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           <div className="space-y-6">
               {user && !record.bhulekhTenants && !hasExistingGenealogy &&
                 <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
-                  const tenants = readBhulekhTenants(land.recordedTenantsText);
+                  const tenants = land.tenants;
                   if (!tenants.length) {
                     showNotice('error', 'Bhulekh did not return readable tenant names. Check the official RoR and retry.');
                     return;
@@ -1360,7 +1360,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <p className="font-semibold">ଖାତା ରୟତଙ୍କ ସ୍ଥିତି / Recorded tenant status</p>
                 {record.bhulekhSource && <a href={record.bhulekhSource} target="_blank" rel="noopener" className="text-indigo-800 underline">Open official Bhulekh RoR</a>}
                 {record.bhulekhTenants.map(tenant => <div key={tenant.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                  <span>{tenant.serialNo}. {tenant.name}{tenant.fatherOrHusbandName && ` · ${tenant.fatherOrHusbandName}`}</span>
+                  <span>{tenant.serialNo}. {tenant.name}{tenant.fatherOrHusbandName && ` · ${tenant.relativeKind === 'husband' ? 'ସ୍ୱାମୀ — ' : tenant.relativeKind === 'father' ? 'ପିତା — ' : ''}${tenant.fatherOrHusbandName}`}{tenant.caste && ` · ଜାତି — ${tenant.caste}`}{tenant.village && ` · ଗ୍ରାମ — ${tenant.village}`}</span>
                   <TenantVitalStatus name={tenant.name} value={tenant.status}
                     disabled={rtGroups.some(group => group.id === tenant.id && group.heirs.length > 0)}
                     onChange={status => setRecord(previous => {

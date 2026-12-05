@@ -158,7 +158,13 @@ export interface RORDocument {
 
 export type TenantVitalStatusValue = 'Alive' | 'Deceased';
 
-export interface RecordedTenant {
+export interface RecordedTenantDetails {
+  relativeKind?: 'father' | 'husband';
+  caste?: string;
+  village?: string;
+}
+
+export interface RecordedTenant extends RecordedTenantDetails {
   id: string; // unique ID within app
   serialNo: number;
   name: string; // Odia or English name
@@ -425,7 +431,7 @@ export interface FarmerHeirNode {
   address?: string;
 }
 
-export interface RecordedTenantBranch {
+export interface RecordedTenantBranch extends RecordedTenantDetails {
   vitalStatus?: TenantVitalStatusValue;
   id: string;
   name: string;
@@ -440,6 +446,7 @@ export interface RecordedTenantBranch {
 
 export interface FarmerVerificationCase {
   bhulekhSource?: string;
+  bhulekhTenantsText?: string;
   id: string;
   caseNo?: string; // Standardized case no: e.g. PPAS/2026/01
   userId?: string;
@@ -553,6 +560,7 @@ export interface LegalHeirEnquiryCase {
   // 3. ROR (Land) Verification
   isRorApplicable: boolean;
   bhulekhRorSource?: string;
+  bhulekhTenantsText?: string;
   mouza: string;
   khataNo: string;
   plotNo?: string;

@@ -1,3 +1,4 @@
+import { formatRecordedTenant } from '../../utils/recordedTenants';
 import { saveRtGenealogy } from '../../services/rtGenealogyRegistryService';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import type { CorrectionKhata } from './BhulekhKhataLookup';
@@ -410,14 +411,19 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       mouza: record.village,
       khataNo: record.khata,
       totalArea: record.area,
-      recordedTenantName: record.recordedTenantsText,
+      recordedTenantName: record.tenants.length ? record.tenants.map(tenant => formatRecordedTenant({
+        name: tenant.name,
+        relative: tenant.relativeKind && tenant.fatherOrHusbandName ? { kind: tenant.relativeKind, name: tenant.fatherOrHusbandName } : undefined,
+        caste: tenant.caste,
+        village: tenant.village,
+      }, language)).join(', ') : record.recordedTenantsText,
     };
     const fields = Object.keys(details) as Array<keyof typeof details>;
     if (fields.some(field => caseData[field].trim() && caseData[field].trim() !== details[field].trim()) &&
         !window.confirm(language === 'or'
           ? 'ବର୍ତ୍ତମାନର ଖତିୟାନ ବିବରଣୀକୁ ଭୂଲେଖ ବିବରଣୀରେ ବଦଳାଇବେ କି?'
           : 'Replace the current RoR details with this Bhulekh result?')) return;
-    setCaseData(previous => ({ ...previous, ...details, bhulekhRorSource: record.source }));
+    setCaseData(previous => ({ ...previous, ...details, bhulekhRorSource: record.source, bhulekhTenantsText: record.recordedTenantsText }));
   }
 
   // Save active case (Local + Cloud + RT Vault update)
@@ -1245,6 +1251,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                       className="text-sm text-indigo-800 underline">
                       {language === 'or' ? 'ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ' : 'Open the official RoR'}
                     </a>}
+                    {caseData.bhulekhRorSource && caseData.bhulekhTenantsText && <details className="text-sm">
+                      <summary>{language === 'or' ? 'ଭୂଲେଖର ମୂଳ ରୟତ ତଥ୍ୟ' : 'Original Bhulekh tenant text'}</summary>
+                      <p className="whitespace-pre-wrap">{caseData.bhulekhTenantsText}</p>
+                    </details>}
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">ମୌଜା (Mouza) *</label>

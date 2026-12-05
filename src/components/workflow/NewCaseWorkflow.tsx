@@ -7,7 +7,6 @@ import { BhulekhKhataLookup } from '../modules/BhulekhKhataLookup';
 import type { CorrectionKhata } from '../modules/BhulekhKhataLookup';
 import { getRIProfile, generateCaseId, saveCase } from '../../utils/storage';
 import { useAuth } from '../../lib/AuthContext';
-import { readBhulekhTenants } from '../../utils/bhulekhCorrection';
 import { Step2VerifyROR } from './Step2VerifyROR';
 import { Step3SelectRTs } from './Step3SelectRTs';
 import { Step4LegalHeirs } from './Step4LegalHeirs';
@@ -73,7 +72,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
         sourceFileName: 'Bhulekh RoR', pageCount: 2, bhulekhSource: land.source,
         sourceTenantsText: land.recordedTenantsText,
       },
-      recordedTenants: readBhulekhTenants(land.recordedTenantsText),
+      recordedTenants: land.tenants,
       plots: land.plots.map((plot, index) => ({
         id: `bhulekh-plot-${index + 1}`, plotNo: plot.plot,
         kisam: plot.kisam, area: `Ac. ${plot.area}`, sourcePage: 2,
