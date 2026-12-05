@@ -1,3 +1,4 @@
+import communityLists from '../../data/certificateCommunities.json';
 import { useState } from 'react';
 import type { RIProfile } from '../../types';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
@@ -6,6 +7,29 @@ import { normalizeCertificateName as nameKey, parseCertificateApplication } from
 import { BhulekhKhataLookup, type KhataSelection } from './BhulekhKhataLookup';
 
 const certificates = { ST: 'Scheduled Tribe', SC: 'Scheduled Caste', SEBC: 'Socially and Educationally Backward Classes', OBC: 'Other Backward Classes' };
+const communitySources = {
+  ST: '/2024-03/ST%20Community%20List%20Final.pdf',
+  SC: '/2020-02/ScheduledCast_List.pdf',
+  SEBC: '/2024-01/216%20REVISED%20LIST%20OF%20SEBC%20AS%20PER%20NOTIFICATION%20OF%20GOVERNMENT%20OF%20ODISHA%2019.01.2024%20Final.pdf',
+  OBC: '/2021-09/OBC_List_Central_Web-upload_.pdf',
+};
+const relationships = [
+  ['father', 'Father', 'ପିତା'], ['grandfather', 'Grandfather', 'ଜେଜେବାପା'],
+  ['great-grandfather', 'Great-grandfather', 'ଅଣଜେଜେବାପା'], ['other', 'Other', 'ଅନ୍ୟ'],
+] as const;
+const findings = [
+  ['exact', 'Exact spelling match', 'ବନାନ ମେଳ ଖାଉଛି'],
+  ['variation', 'Name variation verified as the same person', 'ନାମ ଭିନ୍ନ, ବ୍ୟକ୍ତି ସମାନ ବୋଲି ଯାଞ୍ଚ ହୋଇଛି'],
+  ['different', 'Different person', 'ଭିନ୍ନ ବ୍ୟକ୍ତି'],
+  ['unknown', 'Unable to confirm', 'ନିଶ୍ଚିତ କରିହେଲା ନାହିଁ'],
+] as const;
+const evidenceOptions = [
+  ['bhulekh', 'Official Bhulekh RoR', 'ସରକାରୀ ଭୂଲେଖ ଖତିୟାନ'],
+  ['manual', 'RoR copy checked manually', 'ଖତିୟାନ ନକଲ ଯାଞ୍ଚ'],
+  ['lineage', 'Lineage document', 'ବଂଶାବଳୀ ପ୍ରମାଣ'],
+  ['field', 'Field enquiry', 'କ୍ଷେତ୍ର ତଦନ୍ତ'],
+  ['other', 'Other', 'ଅନ୍ୟ'],
+] as const;
 const fields = [
   ['reference', 'Application reference', 'ଆବେଦନ ସଂଖ୍ୟା'], ['applicant', 'Applicant', 'ଆବେଦନକାରୀ'],
   ['parent', 'Father’s name', 'ପିତାଙ୍କ ନାମ'], ['village', 'Permanent village', 'ସ୍ଥାୟୀ ଗ୍ରାମ'],
@@ -31,7 +55,12 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const [ror, setRor] = useState<KhataSelection>();
   const [tenant, setTenant] = useState('');
   const [community, setCommunity] = useState('');
-  const [evidence, setEvidence] = useState('');
+  const [communitySearch, setCommunitySearch] = useState('');
+  const [evidence, setEvidence] = useState<string[]>([]);
+  const [evidenceDetails, setEvidenceDetails] = useState('');
+  const [nameFinding, setNameFinding] = useState('');
+  const [nameExplanation, setNameExplanation] = useState('');
+  const [otherRelationship, setOtherRelationship] = useState('');
   const [relationship, setRelationship] = useState('');
   const [income, setIncome] = useState('');
   const [outcome, setOutcome] = useState('');
@@ -43,8 +72,27 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
   const jurisdictionMatches = (!application?.landTahasil || locationKey(application.landTahasil) === locationKey(profile.tahasil))
     && (!application?.landDistrict || locationKey(application.landDistrict) === locationKey(profile.district));
   const tenants = ror ? readBhulekhTenants(ror.recordedTenantsText, ror.village) : [];
+  const communityEntries: { number: number; label: string; note?: string }[] = communityLists[category];
+  const selectedCommunity = communityEntries.find(entry => String(entry.number) === community);
+  const visibleCommunities = communityEntries.filter(entry => entry === selectedCommunity
+    || nameKey(entry.label).includes(nameKey(communitySearch)) || String(entry.number) === communitySearch.trim());
+  const confirmedRelationship = relationship === 'other' ? otherRelationship.trim() : relationships.find(([key]) => key === relationship)?.[1];
+  const needsEvidenceDetails = evidence.includes('manual') || evidence.includes('other');
+  const needsTenantCheck = Boolean(tenant || (application?.tenant && (evidence.includes('bhulekh') || evidence.includes('manual'))));
+  const identityConfirmed = nameFinding === 'exact' || (nameFinding === 'variation' && nameExplanation.trim());
   const canDraft = Boolean(application?.reference.trim() && application.applicant.trim() && outcome
-    && (outcome === 'recommend' ? community.trim() && evidence.trim() && (!tenant || relationship.trim()) : reason.trim()));
+    && (!needsEvidenceDetails || evidenceDetails.trim())
+    && (relationship !== 'other' || otherRelationship.trim())
+    && (nameFinding !== 'variation' || nameExplanation.trim())
+    && (outcome === 'recommend' ? selectedCommunity && evidence.length && (!needsTenantCheck || (confirmedRelationship && identityConfirmed)) : reason.trim()));
+
+  function resetTenantFindings() {
+    setRelationship('');
+    setOtherRelationship('');
+    setNameFinding('');
+    setNameExplanation('');
+    setEvidence(values => values.filter(value => value !== 'bhulekh'));
+  }
 
   function generate() {
     if (!application || !canDraft) return;
@@ -54,10 +102,14 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       `Application ${application.reference}\n${application.applicant}${application.parent ? `, whose father is ${application.parent},` : ''} has applied for a ${certificate}${application.purpose ? ` (purpose stated: ${application.purpose})` : ''}.${location ? ` The application lists the permanent address as ${location}.` : ''}`,
       [
         application.community && `The application states the community as ${application.community}.`,
-        ror && tenant && `The Bhulekh RoR for Khata No. ${ror.khata} of Mouza ${ror.village} was reviewed and lists ${tenant} as a recorded tenant.`,
-        relationship.trim() && `Confirmed relationship and name findings: ${relationship.trim()}`,
-        evidence.trim() && `Evidence reviewed: ${evidence.trim()}`,
-        community.trim() && `Verified community: ${community.trim()}.`,
+        ror && tenant && evidence.includes('bhulekh') && `The Bhulekh RoR for Khata No. ${ror.khata} of Mouza ${ror.village} was reviewed and lists ${tenant} as a recorded tenant.`,
+        confirmedRelationship && identityConfirmed && `The recorded tenant is the applicant's ${confirmedRelationship.toLowerCase()}.`,
+        nameFinding && `Name finding: ${findings.find(([key]) => key === nameFinding)?.[1]}.`,
+        nameFinding === 'variation' && nameExplanation.trim(),
+        evidence.length > 0 && `Evidence reviewed: ${evidenceOptions.filter(([key]) => evidence.includes(key)).map(([, label]) => label).join(', ')}.`,
+        evidence.length > 0 && evidenceDetails.trim(),
+        selectedCommunity && `The verified community corresponds to ${category === 'OBC' ? 'Central OBC (Odisha)' : `Odisha ${category}`} entry ${selectedCommunity.number} (${selectedCommunity.label}).`,
+        community === 'unverified' && 'The community could not be verified.',
         backward && income.trim() && `Verified annual parental income from all sources: Rs. ${income.trim()}.`,
       ].filter(Boolean).join(' '),
       outcome === 'recommend' ? `Issuance of the ${certificate} is recommended.`
@@ -71,7 +123,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
     <h1 className="text-2xl font-bold">{t('eDistrict Certificate Forwarding', 'ଇ-ଜିଲ୍ଲା ପ୍ରମାଣପତ୍ର ଅଗ୍ରେଷଣ')}</h1>
     <div className="space-y-3 rounded-xl border bg-white p-4">
       <label>{t('Certificate category', 'ପ୍ରମାଣପତ୍ର ବର୍ଗ')}
-        <select className={input} value={category} onChange={event => { setCategory(event.target.value as typeof category); setDraft(''); }}>
+        <select className={input} value={category} onChange={event => { setCategory(event.target.value as typeof category); setCommunity(''); setCommunitySearch(application?.community ?? ''); setDraft(''); }}>
           {Object.keys(certificates).map(key => <option key={key}>{key}</option>)}
         </select>
       </label>
@@ -81,7 +133,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       <button type="button" className={button} disabled={!source.trim()} onClick={() => {
         const parsed = parseCertificateApplication(source);
         setApplication({ ...parsed, circle: parsed.circle || profile.riCircle, tahasil: parsed.tahasil || profile.tahasil });
-        setSource(''); setLookupError(''); setRor(undefined); setTenant(''); setCommunity(''); setEvidence(''); setRelationship('');
+        setSource(''); setLookupError(''); setRor(undefined); setTenant(''); setCommunity(''); setCommunitySearch(parsed.community); setEvidence([]); setEvidenceDetails(''); resetTenantFindings();
         setOutcome(''); setReason(''); setIncome(''); setDraft('');
       }}>{t('Extract application details', 'ଆବେଦନ ବିବରଣୀ ବାହାର କରନ୍ତୁ')}</button>
     </div>
@@ -91,9 +143,10 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
           <input className={input} value={application[key]} onChange={event => {
             setApplication({ ...application, [key]: event.target.value });
             setLookupError('');
+            if (key === 'community') { setCommunity(''); setCommunitySearch(event.target.value); }
             setDraft('');
             if (['landVillage', 'landTahasil', 'landDistrict', 'khata', 'tenant', 'parent', 'applicant', 'relation'].includes(key)) {
-              setRor(undefined); setTenant(''); setRelationship('');
+              setRor(undefined); setTenant(''); resetTenantFindings();
             }
           }} />
         </label>)}
@@ -105,7 +158,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         uid={uid} profile={profile} language={language} initialKhata={application.khata}
         initialVillage={matchingVillages.length === 1 ? matchingVillages[0].code : ''}
         onKhata={result => {
-          setRor(undefined); setTenant(''); setRelationship(''); setDraft(''); setLookupError('');
+          setRor(undefined); setTenant(''); resetTenantFindings(); setDraft(''); setLookupError('');
           if (!jurisdictionMatches || (application.khata && normalizeNumber(application.khata) !== result.khata)
             || (matchingVillages.length === 1 && nameKey(result.village) !== nameKey(matchingVillages[0].name))) {
             setLookupError(t('The selected RoR differs from the reviewed village or khata. Review the application fields first.', 'ବଛା ଖତିୟାନର ମୌଜା ବା ଖାତା ମେଳ ଖାଉନାହିଁ। ଆବେଦନ ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।'));
@@ -123,25 +176,66 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         <p>{t('Application tenant', 'ଆବେଦନରେ ରୟତ')} · {application.tenant || '—'}</p>
         <p>{t('Applicant’s father', 'ଆବେଦନକାରୀଙ୍କ ପିତା')} · {application.parent || '—'}</p>
         <label>{t('Select the relevant Bhulekh tenant', 'ସମ୍ପୃକ୍ତ ଭୂଲେଖ ରୟତ ବାଛନ୍ତୁ')}
-          <select className={input} value={tenant} onChange={event => { setTenant(event.target.value); setRelationship(''); setDraft(''); }}>
+          <select className={input} value={tenant} onChange={event => { setTenant(event.target.value); resetTenantFindings(); setDraft(''); }}>
             <option value="">—</option>
             {[...new Set(tenants.map(person => person.name))].map(name => <option key={name}>{name}</option>)}
           </select>
         </label>
-        {tenant && <p>{[application.tenant, application.parent].filter(Boolean).every(name => nameKey(name) === nameKey(tenant))
+        {tenant && <p>{application.tenant && nameKey(application.tenant) === nameKey(tenant) && (nameKey(application.relation) !== 'father' || !application.parent || nameKey(application.parent) === nameKey(tenant))
           ? t('Entered names match the selected spelling. Confirm the relationship separately.', 'ନାମର ବନାନ ମେଳ ଖାଉଛି। ସମ୍ପର୍କ ପୃଥକ ଭାବେ ଯାଞ୍ଚ କରନ୍ତୁ।')
           : t('Name variation found. Review both names and record how the identity and relationship were confirmed.', 'ନାମରେ ଭିନ୍ନତା ଅଛି। ପରିଚୟ ଓ ସମ୍ପର୍କ କିପରି ଯାଞ୍ଚ ହେଲା ଲେଖନ୍ତୁ।')}</p>}
       </div>}
       <div className="space-y-3 rounded-xl border bg-white p-4">
-        <label>{t('Confirmed relationship and name findings', 'ଯାଞ୍ଚ ହୋଇଥିବା ସମ୍ପର୍କ ଓ ନାମ ବିବରଣୀ')}
-          <textarea className={input} value={relationship} onChange={event => { setRelationship(event.target.value); setDraft(''); }} />
+        <label>{t('Recorded tenant’s relationship to the applicant', 'ଆବେଦନକାରୀଙ୍କ ସହ ରୟତଙ୍କ ସମ୍ପର୍କ')}
+          <select className={input} value={relationship} onChange={event => { setRelationship(event.target.value); setDraft(''); }}>
+            <option value="">—</option>
+            {relationships.map(([key, en, or]) => <option key={key} value={key}>{t(en, or)}</option>)}
+          </select>
         </label>
-        <label>{t('Evidence reviewed, including any manual RoR check', 'ଯାଞ୍ଚ ହୋଇଥିବା ପ୍ରମାଣ ଓ ଖତିୟାନ ବିବରଣୀ')}
-          <textarea className={input} value={evidence} onChange={event => { setEvidence(event.target.value); setDraft(''); }} />
+        {application.relation && <p className="text-sm">{t('Relationship entered in the application', 'ଆବେଦନରେ ଉଲ୍ଲେଖିତ ସମ୍ପର୍କ')} · {application.relation}</p>}
+        {relationship === 'other' && <label>{t('Enter the relationship', 'ସମ୍ପର୍କ ଲେଖନ୍ତୁ')} *
+          <input className={input} value={otherRelationship} onChange={event => { setOtherRelationship(event.target.value); setDraft(''); }} />
+        </label>}
+        <label>{t('Name finding', 'ନାମ ଯାଞ୍ଚ ଫଳ')}
+          <select className={input} value={nameFinding} onChange={event => { setNameFinding(event.target.value); setDraft(''); }}>
+            <option value="">—</option>
+            {findings.map(([key, en, or]) => <option key={key} value={key}>{t(en, or)}</option>)}
+          </select>
         </label>
-        <label>{t('Verified community', 'ଯାଞ୍ଚ ହୋଇଥିବା ଜାତି')}
-          <input className={input} value={community} onChange={event => { setCommunity(event.target.value); setDraft(''); }} />
-        </label>
+        {nameFinding === 'variation' && <label>{t('How was the name variation verified?', 'ନାମର ଭିନ୍ନତା କିପରି ଯାଞ୍ଚ ହେଲା?')} *
+          <textarea className={input} value={nameExplanation} onChange={event => { setNameExplanation(event.target.value); setDraft(''); }} />
+        </label>}
+        <details className="rounded-lg border p-2">
+          <summary className="cursor-pointer">{t('Evidence reviewed', 'ଯାଞ୍ଚ ହୋଇଥିବା ପ୍ରମାଣ')} ({evidence.length})</summary>
+          {evidenceOptions.map(([key, en, or]) => <label key={key} className="mt-2 flex items-center gap-2">
+            <input type="checkbox" checked={evidence.includes(key)} disabled={key === 'bhulekh' && (!ror || !tenant)} onChange={event => {
+              const checked = event.target.checked;
+              setEvidence(values => checked ? [...values, key] : values.filter(value => value !== key));
+              setDraft('');
+            }} />
+            {t(en, or)}
+          </label>)}
+          {ror && tenant && <p className="mt-2 text-sm">{ror.village} · {ror.khata} · {tenant}</p>}
+        </details>
+        {evidence.length > 0 && <label>{t('Evidence details', 'ପ୍ରମାଣ ବିବରଣୀ')}{needsEvidenceDetails && ' *'}
+          <textarea className={input} value={evidenceDetails} onChange={event => { setEvidenceDetails(event.target.value); setDraft(''); }} />
+        </label>}
+        <div className="space-y-2">
+          <label>{t('Search official community list', 'ସରକାରୀ ଜାତି ତାଲିକାରେ ଖୋଜନ୍ତୁ')}
+            <input type="search" className={input} value={communitySearch} onChange={event => setCommunitySearch(event.target.value)} />
+          </label>
+          <label>{t('Verified community', 'ଯାଞ୍ଚ ହୋଇଥିବା ଜାତି')}
+            <select className={input} value={community} onChange={event => { setCommunity(event.target.value); setDraft(''); }}>
+              <option value="">—</option>
+              {visibleCommunities.map(entry => <option key={entry.number} value={entry.number}>{entry.number}. {entry.label}</option>)}
+              <option value="unverified">{t('Unable to verify', 'ଯାଞ୍ଚ କରିହେଲା ନାହିଁ')}</option>
+            </select>
+          </label>
+          {selectedCommunity?.note && <p className="text-sm">{selectedCommunity.note}</p>}
+          <a className="text-sm underline" target="_blank" rel="noreferrer" href={`https://stsc.odisha.gov.in/sites/default/files${communitySources[category]}`}>
+            {t('Open official list', 'ସରକାରୀ ତାଲିକା ଖୋଲନ୍ତୁ')}
+          </a>
+        </div>
         {backward && <label>{t('Verified annual parental income (₹), if applicable', 'ଯାଞ୍ଚ ହୋଇଥିବା ପିତାମାତାଙ୍କ ବାର୍ଷିକ ଆୟ (₹), ପ୍ରଯୁଜ୍ୟ ହେଲେ')}
           <input className={input} type="number" min="0" value={income} onChange={event => { setIncome(event.target.value); setDraft(''); }} />
         </label>}
