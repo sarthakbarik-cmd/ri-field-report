@@ -15,10 +15,14 @@ const fields = [
   ['landVillage', 'RoR village', 'ଖତିୟାନ ମୌଜା'], ['khata', 'Khata number', 'ଖାତା ସଂଖ୍ୟା'],
   ['tenant', 'Tenant in application', 'ଆବେଦନରେ ଉଲ୍ଲେଖିତ ରୟତ'], ['relation', 'Relationship as entered', 'ଆବେଦନରେ ଉଲ୍ଲେଖିତ ସମ୍ପର୍କ'],
 ] as const;
+function locationKey(value: string) {
+  return nameKey(value).replace(/^(keonjhar|kendujhar|କେନ୍ଦୁଝର)$/, 'kendujhar').replace(/^ଚମ୍ପୁଆ$/, 'champua');
+}
+
 const input = 'block w-full rounded-lg border border-slate-300 bg-white p-2';
 const button = 'rounded-lg bg-emerald-800 px-3 py-2 text-white disabled:opacity-50';
 
-export function CertificateForwarding({ uid, profile, language }: { uid?: string; profile: RIProfile; language: 'or' | 'en' }) {
+export function CertificateForwarding({ uid, profile, language, onProfile }: { uid?: string; profile: RIProfile; language: 'or' | 'en'; onProfile: () => void }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const [category, setCategory] = useState<keyof typeof certificates>('ST');
   const [source, setSource] = useState('');
@@ -36,8 +40,8 @@ export function CertificateForwarding({ uid, profile, language }: { uid?: string
   const [copyStatus, setCopyStatus] = useState('');
   const backward = category === 'SEBC' || category === 'OBC';
   const matchingVillages = profile.jurisdiction?.villages.filter(village => nameKey(village.name) === nameKey(application?.landVillage ?? '')) ?? [];
-  const jurisdictionMatches = (!application?.landTahasil || nameKey(application.landTahasil) === nameKey(profile.tahasil))
-    && (!application?.landDistrict || nameKey(application.landDistrict) === nameKey(profile.district));
+  const jurisdictionMatches = (!application?.landTahasil || locationKey(application.landTahasil) === locationKey(profile.tahasil))
+    && (!application?.landDistrict || locationKey(application.landDistrict) === locationKey(profile.district));
   const tenants = ror ? readBhulekhTenants(ror.recordedTenantsText, ror.village) : [];
   const canDraft = Boolean(application?.reference.trim() && application.applicant.trim() && outcome
     && (outcome === 'recommend' ? community.trim() && evidence.trim() && (!tenant || relationship.trim()) : reason.trim()));
@@ -94,19 +98,25 @@ export function CertificateForwarding({ uid, profile, language }: { uid?: string
           }} />
         </label>)}
       </div>
-      {uid && profile.jurisdiction && jurisdictionMatches ? <div key={JSON.stringify([application.reference, application.landVillage, application.khata, matchingVillages.map(village => village.code)])}><BhulekhKhataLookup
+      <section className="space-y-2 rounded-xl border bg-white p-4">
+      <h2 className="font-semibold">{t('Bhulekh RoR verification', 'ଭୂଲେଖ ଖତିୟାନ ଯାଞ୍ଚ')}</h2>
+      {!jurisdictionMatches && <p role="status">{t('The pasted RoR district or Tahasil differs from your profile. Check the extracted location before applying a RoR.', 'ଆବେଦନର ଜିଲ୍ଲା ବା ତହସିଲ ପ୍ରୋଫାଇଲ୍ ସହ ମେଳ ଖାଉନାହିଁ। ଖତିୟାନ ନେବା ପୂର୍ବରୁ ସ୍ଥାନ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
+      {uid && profile.jurisdiction?.villages.length ? <div key={JSON.stringify([application.reference, application.landVillage, application.khata, matchingVillages.map(village => village.code)])}><BhulekhKhataLookup
         uid={uid} profile={profile} language={language} initialKhata={application.khata}
         initialVillage={matchingVillages.length === 1 ? matchingVillages[0].code : ''}
         onKhata={result => {
           setRor(undefined); setTenant(''); setRelationship(''); setDraft(''); setLookupError('');
-          if ((application.khata && normalizeNumber(application.khata) !== result.khata)
+          if (!jurisdictionMatches || (application.khata && normalizeNumber(application.khata) !== result.khata)
             || (matchingVillages.length === 1 && nameKey(result.village) !== nameKey(matchingVillages[0].name))) {
             setLookupError(t('The selected RoR differs from the reviewed village or khata. Review the application fields first.', 'ବଛା ଖତିୟାନର ମୌଜା ବା ଖାତା ମେଳ ଖାଉନାହିଁ। ଆବେଦନ ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।'));
             return;
           }
           setRor(result);
         }}
-      /></div> : <p>{t('Record a manual RoR check if the lookup is unavailable for this jurisdiction.', 'ଏହି କ୍ଷେତ୍ର ପାଇଁ ଭୂଲେଖ ଉପଲବ୍ଧ ନଥିଲେ ନିଜେ କରିଥିବା ଯାଞ୍ଚ ଲେଖନ୍ତୁ।')}</p>}
+      /></div> : uid ? <p>{t('Set up your Bhulekh villages in ', 'ଭୂଲେଖ ମୌଜା ସେଟ୍ କରନ୍ତୁ ')}
+        <button type="button" className="underline" onClick={onProfile}>{t('RI Profile', 'ଅଧିକାରୀ ପ୍ରୋଫାଇଲ୍')}</button>.
+      </p> : <p>{t('Sign in to use your Bhulekh village list.', 'ଭୂଲେଖ ମୌଜା ତାଲିକା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
+      </section>
       {lookupError && <p role="alert">{lookupError}</p>}
       {ror && <div className="space-y-2 rounded-xl border bg-white p-4">
         <p>{ror.village} · {ror.khata}</p>

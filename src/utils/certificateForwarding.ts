@@ -1,11 +1,21 @@
 export function parseCertificateApplication(source: string) {
   const sections: Record<string, Record<string, string>> = {};
+  const referenceLabel = /^(?:application\s*(?:reference\s*)?(?:number|no\.?|id)|application\s*ref\.?\s*(?:number|no\.?)?)\s*(?:[:：#-]\s*)?(.*)$/i;
+  const referenceValue = /\bE\s*[-–]\s*[A-Z0-9]+\s*\/\s*\d{4}\s*\/\s*\d+\b/i;
+  let reference = '';
+  let expectingReference = false;
   let section = 'personal details';
   let field = '';
   const normalizeLabel = (value: string) => value.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim();
   for (const raw of source.normalize('NFC').split(/\r?\n/)) {
-    const line = raw.trim().replace(/^\*\*|\*\*$/g, '').trim();
+    const line = raw.replace(/\*\*/g, '').replace(/\u00a0/g, ' ').trim();
     if (!line) continue;
+    const referenceMatch = line.match(referenceLabel);
+    if (referenceMatch || expectingReference) {
+      const candidate = (referenceMatch ? referenceMatch[1] : line).match(referenceValue);
+      reference = reference || candidate?.[0] || '';
+      expectingReference = Boolean(referenceMatch && !referenceMatch[1].trim());
+    }
     if (/^(personal details|parent's details|contact details|present address|submitter's details|other details|permanent address|land record details|caste details|declaration|annexure list|additional details)$/i.test(normalizeLabel(line))) {
       section = normalizeLabel(line);
       field = '';
@@ -27,7 +37,8 @@ export function parseCertificateApplication(source: string) {
   const get = (section: string, field: string) => sections[section]?.[field] ?? '';
   const permanent = /^yes$/i.test(get('permanent address', 'same as present address')) ? 'present address' : 'permanent address';
   return {
-    reference: get('additional details', 'application reference number'),
+    reference: (reference || source.match(referenceValue)?.[0] || get('additional details', 'application reference number'))
+      .replace(/\s/g, '').replace('–', '-').toUpperCase(),
     applicant: get('personal details', "applicant's name"),
     parent: get("parent's details", "father's name"),
     village: get(permanent, 'village'),
