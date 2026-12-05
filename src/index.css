@@ -458,3 +458,49 @@
     font-size: 8pt;
   }
 }
+
+@font-face {
+  font-family: "Anek Odia";
+  src: url("/fonts/AnekOdia.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+#lrms-enquiry-report:lang(or) {
+  font-family: "Anek Odia", "Noto Sans Oriya", sans-serif;
+}
+
+#lrms-enquiry-report .lrms-report-schedule {
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+#lrms-enquiry-report .lrms-report-schedule :is(th, td):nth-child(1) {
+  width: 20%;
+}
+
+#lrms-enquiry-report .lrms-report-schedule :is(th, td):nth-child(7) {
+  width: 14%;
+}
+
+#lrms-enquiry-report .lrms-report-schedule th[colspan] {
+  width: auto;
+}
+
+#lrms-enquiry-report .lrms-report-result {
+  border-inline-start: 3px solid #244b40;
+  background: #f2f5f3;
+  padding: 0.25rem 0.5rem;
+}
+
+#lrms-enquiry-report .lrms-report-signatures > .lrms-report-witnesses {
+  border-top: 0;
+}
+
+@media print {
+  #lrms-enquiry-report[data-print-target] > header {
+    border-bottom: 2px solid #244b40;
+    padding-bottom: 4pt;
+  }
+}

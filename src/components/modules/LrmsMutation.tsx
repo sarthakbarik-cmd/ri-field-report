@@ -357,7 +357,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
                 <p><strong>{reportText('Buyer', 'କ୍ରେତା')}</strong> · {review.buyer || '—'}</p>
                 {reportPartyFields.slice(3).map(([key,en,or]) => <p key={key}>{reportText(en,or)} · {answers[key] || '—'}</p>)}</div>
             </div>
-            {review.plots.length > 0 && <div className="overflow-x-auto"><table className="w-full border-collapse text-xs [&_th]:border [&_th]:p-1 [&_td]:border [&_td]:p-1">
+            {review.plots.length > 0 && <div className="overflow-x-auto"><table className="lrms-report-schedule w-full border-collapse text-xs [&_th]:border [&_th]:p-1 [&_td]:border [&_td]:p-1">
               <thead><tr className="bg-slate-100"><th colSpan={6}>{reportText('Existing RoR', 'ହାଲ ବନ୍ଦୋବସ୍ତ ମୁତାବକ')}</th><th colSpan={6}>{reportText('Enquiry findings', 'ତଦନ୍ତ ମୁତାବକ')}</th></tr>
                 <tr>{[
                   ['Recorded tenants','ରୟତଙ୍କ ନାମ'], ['Khata','ଖାତା'], ['Plot','ପ୍ଲଟ୍'], ['Recorded acres','ରେକର୍ଡ ରକବା (ଏକର)'], ['Deed acres','ଦଲିଲ ରକବା (ଏକର)'], ['Kisam','କିସମ'],
@@ -384,32 +384,31 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
             <h3 className="font-bold">{reportText('Enquiry remarks', 'ତଦନ୍ତ ମନ୍ତବ୍ୟ')}</h3>
             <ol className="list-decimal space-y-1 pl-5 text-sm">
               <li>{reportText('Possession', 'ଦଖଲ ସ୍ଥିତି')} · {answers.possession || reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
-              <li>{reportText('Seller and RoR name discrepancy and genealogy', 'ବିକ୍ରେତା ଓ ଖତିୟାନ ରୟତଙ୍କ ନାମରେ ଅମେଳ ଏବଂ କୁର୍ସିନାମା')} · {answers.rorNotes || reportText('See RoR and succession checks below.', 'ତଳେ ଖତିୟାନ ଓ ବଂଶାବଳୀ ଯାଞ୍ଚ ଦେଖନ୍ତୁ।')}</li>
-              <li>{reportText('Permission for restricted transfer', 'ହସ୍ତାନ୍ତର କଟକଣା ଓ ଦକ୍ଷ ଅଧିକାରୀଙ୍କ ଅନୁମତି')} · {answers.transfer === 'no' ? reportText('Restriction does not apply.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ ନୁହେଁ।') : answers.transfer === 'yes' ? reportText('Restriction applies.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ।') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
+              <li>{reportText('Seller and RoR name discrepancy and genealogy', 'ବିକ୍ରେତା ଓ ଖତିୟାନ ରୟତଙ୍କ ନାମରେ ଅମେଳ ଏବଂ କୃଷିନାମା')} · {answers.rorNotes || reportText('See RoR and succession checks below.', 'ତଳେ ଖତିୟାନ ଓ ବଂଶାବଳୀ ଯାଞ୍ଚ ଦେଖନ୍ତୁ।')}</li>
+              <li>{reportText('Permission for restricted transfer', 'ହସ୍ତାନ୍ତର କଟକଣା ଓ ଦକ୍ଷ ଅଧିକାରୀଙ୍କ ଅନୁମତି')} · {answers.transfer === 'no' ? reportText('Restriction does not apply.', 'କଟକଣା ଲାଗୁ ହୁଏ ନାହିଁ।') : answers.transfer === 'yes' ? reportText('Restriction applies.', 'କଟକଣା ପ୍ରଯୁଜ୍ୟ।') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
             </ol>
-            <dl className="grid grid-cols-2 gap-1 text-xs">
-              {[...visibleChecks, ...mutationLandChecks].map(([key,en,or]) => <div key={key}><dt className="font-semibold">{reportText(en,or)}</dt>
-                <dd>{answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : answers[key] === 'no' ? reportText('No', 'ନା') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</dd></div>)}
-            </dl>
+            <p className="lrms-report-checks">
+              <strong>{reportText('Other checks', 'ଅନ୍ୟାନ୍ୟ ଯାଞ୍ଚ')}</strong>{' — '}
+              {[...visibleChecks, ...mutationLandChecks, ...enquiryQuestions]
+                .filter(([key]) => key !== 'transfer' && answers[key])
+                .map(([key, en, or]) => `${reportText(en, or).replace(/[?？]$/, '')} — ${answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : reportText('No', 'ନା')}`)
+                .join(' · ')}
+            </p>
+            {approvalChoices.filter(([key]) => ['fee', 'deedResult', 'enquiryOfficer', 'enquiryReport'].includes(key) && answers[key]).map(([key, en, or, options]) => {
+              const choice = options.find(([value]) => value === answers[key]);
+              return choice && <p key={key}><strong>{reportText(en, or)}</strong> · {reportText(choice[1], choice[2])}</p>;
+            })}
             {answers.shareSale === 'yes' && answers.consent === 'no' && <p>{reportText('Consent pending', 'ସମ୍ମତି ବାକି')} · {answers.pendingConsent}</p>}
-            {outcome === 'mutation' && beneficiaries && <p><strong>{reportText('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}</strong> · {beneficiaries}</p>}
-            {outcome === 'mutation' && review.proposedArea.trim() && <p>{reportText('Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ମ୍ୟୁଟେସନ୍ ରକବା (ଏକର)')} · {review.proposedArea}</p>}
-            {enquiryQuestions.some(([key]) => answers[key]) && <dl className="grid grid-cols-2 gap-1 text-sm">
-              {enquiryQuestions.filter(([key]) => answers[key]).map(([key, en, or]) => <div key={key}>
-                <dt className="font-semibold">{reportText(en, or)}</dt>
-                <dd>{answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : reportText('No', 'ନା')}</dd>
-              </div>)}
-            </dl>}
             {remarks.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Additional remarks', 'ଅତିରିକ୍ତ ମନ୍ତବ୍ୟ')}</strong>{'\n'}{remarks}</p>}
-            {outcome === 'mutation' && <p><strong>{reportText('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସୁପାରିସ')}</strong>
+            {outcome === 'mutation' && <p className="lrms-report-result"><strong>{reportText('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସୁପାରିସ')}</strong>
               {' · '}{reportText('Mutation is recommended for the proposed schedule, subject to approval.', 'ପ୍ରସ୍ତାବିତ ଜମି ବିବରଣୀ ଅନୁଯାୟୀ ଅନୁମୋଦନ ସାପେକ୍ଷରେ ଦାଖଲ ଖାରଜ ପାଇଁ ସୁପାରିସ କରାଯାଉଛି।')}
             </p>}
-            {outcome === 'rejection' && rejectionReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for recommending rejection', 'ନାମଞ୍ଜୁର ସୁପାରିଶର କାରଣ')}</strong>{'\n'}{rejectionReason}</p>}
+            {outcome === 'rejection' && rejectionReason.trim() && <p className="lrms-report-result whitespace-pre-wrap"><strong>{reportText('Reason for recommending rejection', 'ନାମଞ୍ଜୁର ସୁପାରିଶର କାରଣ')}</strong>{'\n'}{rejectionReason}</p>}
             {outcome === 'further-hearing' && hearingReason.trim() && <p className="whitespace-pre-wrap"><strong>{reportText('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}</strong>{'\n'}{hearingReason}</p>}
             <footer className="lrms-report-signatures break-inside-avoid pt-5 text-xs" data-ri-signoff>
               <div>{reportText('Applicant signature', 'ଦରଖାସ୍ତକାରୀଙ୍କ ସ୍ୱାକ୍ଷର')}</div>
               <div>{reportText('Seller signature (if applicable)', 'ବିକ୍ରେତାଙ୍କ ସ୍ୱାକ୍ଷର (ପ୍ରଯୁଜ୍ୟ ହେଲେ)')}</div>
-              <div>{reportText('Witness signatures', 'ସାକ୍ଷୀଙ୍କ ସ୍ୱାକ୍ଷର')}<br />୧. ______________<br />୨. ______________<br />୩. ______________</div>
+              <div className="lrms-report-witnesses">{reportText('Witness signatures', 'ସାକ୍ଷୀଙ୍କ ସ୍ୱାକ୍ଷର')}<br />୧. ______________<br />୨. ______________<br />୩. ______________</div>
               <div><div className="min-h-8 w-28" data-ri-signature-slot />{reportText('RI signature and date', 'ତଦନ୍ତକାରୀଙ୍କ ସ୍ୱାକ୍ଷର ଓ ତାରିଖ')} __________</div>
             </footer>
             {needsTree && familyComplete && answers.annexure === 'no' && <p className="text-sm">
