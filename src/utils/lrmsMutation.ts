@@ -111,6 +111,7 @@ export function buildLrmsForwarding(
   recommendation: string,
   office: { circle?: string; tahasil?: string } = {},
   outcome: LrmsOutcome = { kind: 'mutation' },
+  evidenceSummary = '',
 ) {
   const introduction = [
     review.instituted && `was instituted on ${review.instituted}`,
@@ -148,6 +149,7 @@ export function buildLrmsForwarding(
       review.hearingDate && (expiry ? `The case was taken up for hearing on ${review.hearingDate}${expiry}.` : `The recorded hearing date is ${review.hearingDate}.`),
       confirmed(['notice', 'general', 'return', 'objection']),
     ].filter(Boolean).join(' '),
+    evidenceSummary.trim(),
   ];
   const schedule = ['LAND SCHEDULE', review.mouza && `Mouza — ${review.mouza}`, review.policeStation && `P.S. — ${review.policeStation}`,
     ...rows.map(row => [[row.khata && `Khata No. ${row.khata}`, row.plot && `Plot No. ${row.plot}`].filter(Boolean).join(', '),
