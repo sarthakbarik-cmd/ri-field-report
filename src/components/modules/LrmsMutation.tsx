@@ -4,9 +4,9 @@ import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import type { LrmsOutcome } from '../../utils/lrmsMutation';
 import { getRIProfile } from '../../utils/storage';
 import { useState } from 'react';
-import { buildLrmsForwarding, mutationApprovalReady, mutationLandChecks, parseLrmsMutation } from '../../utils/lrmsMutation';
+import { buildLrmsForwarding, mutationApprovalMissing, mutationLandChecks, parseLrmsMutation } from '../../utils/lrmsMutation';
 
-const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
+const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2 aria-invalid:border-rose-600';
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-5';
 const fields = [
   ['caseNumber', 'Mutation case number', 'ମ୍ୟୁଟେସନ୍ ମାମଲା ସଂଖ୍ୟା'], ['instituted', 'Institution date', 'ମାମଲା ରୁଜୁ ତାରିଖ'],
@@ -98,13 +98,29 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
     ...(answers.shareSale === 'yes' ? [['consent', 'Has consent been obtained from all co-tenants?', 'ସମସ୍ତ ସହ-ରୟତଙ୍କ ସମ୍ମତି ନିଆଯାଇଛି କି?']] as const : []),
   ];
   const hasRorMismatch = ['khataMatch', 'areaMatch', 'tenantMatch'].some(key => answers[key] === 'no');
-  const evidenceReady = visibleChecks.every(([key]) => answers[key]) &&
-    (!hasRorMismatch || Boolean(answers.rorNotes?.trim())) &&
-    (answers.shareSale !== 'yes' || answers.consent !== 'no' || Boolean(answers.pendingConsent?.trim())) &&
-    (!needsTree || familyComplete) && !(bothAlive && outcome === 'mutation' && succession) && (outcome !== 'mutation' || !succession || successionReady);
-  const reportReady = evidenceReady && Boolean(review?.caseNumber.trim()) &&
-    (outcome === 'mutation' ? Boolean(approvalReview && mutationApprovalReady(approvalReview, answers, findings))
-      : outcome === 'rejection' ? Boolean(rejectionReason.trim()) : Boolean(hearingReason.trim()));
+  const missing = new Set(visibleChecks.filter(([key]) => !answers[key]).map(([key]) => String(key)));
+  if (!review?.caseNumber.trim()) missing.add('caseNumber');
+  if (hasRorMismatch && !answers.rorNotes?.trim()) missing.add('rorNotes');
+  if (answers.shareSale === 'yes' && answers.consent === 'no' && !answers.pendingConsent?.trim()) missing.add('pendingConsent');
+  if (needsTree && !familyComplete) missing.add('genealogy');
+  if (outcome === 'mutation' && succession && (!successionReady || bothAlive)) missing.add('beneficiaries');
+  if (outcome === 'mutation' && approvalReview) {
+    for (const key of mutationApprovalMissing(approvalReview, answers, findings)) missing.add(key);
+    if (!succession && !approvalReview.applicant.trim()) missing.add('applicant');
+  }
+  if (outcome === 'rejection' && !rejectionReason.trim()) missing.add('rejectionReason');
+  if (outcome === 'further-hearing' && !hearingReason.trim()) missing.add('hearingReason');
+  const reportReady = missing.size === 0;
+
+  function star(key: string) {
+    return missing.has(key) && <span className="ml-1 font-bold text-rose-700" aria-label={t('Required', 'ଆବଶ୍ୟକ')}>*</span>;
+  }
+  function reason(key: string, en = 'Select an answer to confirm the report.', or = 'ରିପୋର୍ଟ ନିଶ୍ଚିତ କରିବା ପାଇଁ ଉତ୍ତର ବାଛନ୍ତୁ।') {
+    return missing.has(key) && <span className="block text-sm text-rose-800" id={`lrms-required-${key}`}>{t(en, or)}</span>;
+  }
+  function invalid(key: string) {
+    return missing.has(key) ? { 'aria-invalid': true, 'aria-describedby': `lrms-required-${key}` } : {};
+  }
   const version = JSON.stringify([review, answers, outcome, findings, recommendation, rejectionReason, hearingReason, nextDate, family, beneficiaries, seller]);
   const draftMatches = draftVersion === version;
   const evidenceSummary = [
@@ -161,19 +177,23 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       <h2 className="text-lg font-bold">{t('Review extracted details', 'ମାମଲା ବିବରଣୀ ଯାଞ୍ଚ')}</h2>
       {!extracted.caseNumber && <p role="alert">{t('Case number was missing or unreadable. Enter it below.', 'ମାମଲା ସଂଖ୍ୟା ମିଳିଲା ନାହିଁ। ତଳେ ଲେଖନ୍ତୁ।')}</p>}
       <p className="text-sm">{t('Check the deed details against the original and correct the fields below as needed.', 'ମୂଳ ଦଲିଲ ସହ ବିବରଣୀ ଯାଞ୍ଚ କରି ଆବଶ୍ୟକ ହେଲେ ତଳେ ସଂଶୋଧନ କରନ୍ତୁ।')}</p>
-      <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}
-        <input className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
+      <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}{star(key)}
+        <input {...invalid(key)} className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
+        {key === 'proposedArea' ? reason(key, 'Enter a positive area no greater than the recorded area.', 'ରେକର୍ଡ ରକବାଠାରୁ ଅଧିକ ନ ହୋଇ ଶୂନ୍ୟଠାରୁ ଅଧିକ ରକବା ଲେଖନ୍ତୁ।')
+          : key === 'measurementFee' ? reason(key, 'Enter the amount paid when the fee status is Paid.', 'ଶୁଳ୍କ ଦାଖଲ ହୋଇଥିଲେ ଦାଖଲ ରାଶି ଲେଖନ୍ତୁ।')
+          : reason(key, 'Enter this case detail to confirm the report.', 'ରିପୋର୍ଟ ନିଶ୍ଚିତ କରିବା ପାଇଁ ଏହି ବିବରଣୀ ଲେଖନ୍ତୁ।')}
       </label>)}</div>
       <label className="block">{t('Recorded tenants from LRMS', 'LRMS ଅନୁଯାୟୀ ରେକର୍ଡଭୁକ୍ତ ରୟତ')}
         <textarea className={field} rows={4} value={review.recordedTenants} onChange={event => setReview({ ...review, recordedTenants: event.target.value })} />
       </label>
       <h3 className="font-bold">{t('Land schedule', 'ଜମିର ବିବରଣୀ')}</h3>
+      {star('plots')}{reason('plots', 'Add a plot with its khata number and plot number.', 'ଖାତା ଓ ପ୍ଲଟ୍ ନମ୍ବର ସହ ଏକ ପ୍ଲଟ୍ ଯୋଡ଼ନ୍ତୁ।')}
       {!review.plots.length && <p>{t('No plot rows were extracted. Check the pasted schedule or add a row.', 'ପ୍ଲଟ୍ ବିବରଣୀ ମିଳିଲା ନାହିଁ। ପେଷ୍ଟ ଯାଞ୍ଚ କରନ୍ତୁ ବା ଧାଡ଼ି ଯୋଡ଼ନ୍ତୁ।')}</p>}
       {review.plots.map((plot, index) => <div key={index} className="grid gap-2 sm:grid-cols-4">
         {([['khata', 'Khata', 'ଖାତା'], ['plot', 'Plot', 'ପ୍ଲଟ୍'], ['acres', 'Recorded acres', 'ରେକର୍ଡ ରକବା (ଏକର)'], ['hectares', 'Recorded hectares', 'ରେକର୍ଡ ରକବା (ହେକ୍ଟର)'], ['kisam', 'Kisam', 'କିସମ'], ['satwa', 'Satwa', 'ସତ୍ତ୍ୱ'], ['portalTransaction', 'LRMS transaction acres', 'LRMS କାରବାର ରକବା (ଏକର)'], ['mutationAcres', 'Area for mutation (acres)', 'ମ୍ୟୁଟେସନ୍ ରକବା (ଏକର)']] as const).filter(([key]) => key !== 'mutationAcres' || review.plots.length > 1).map(([key, en, or]) =>
-          <label key={key}>{t(en, or)}<input className={field} value={plot[key]} onChange={event => setReview({
+          <label key={key}>{t(en, or)}{star(`${key}-${index}`)}<input {...invalid(`${key}-${index}`)} className={field} value={plot[key]} onChange={event => setReview({
             ...review, plots: review.plots.map((row, rowIndex) => rowIndex === index ? { ...row, [key]: event.target.value } : row),
-          })} /></label>)}
+          })} />{reason(`${key}-${index}`, key === 'mutationAcres' ? 'Enter a positive area no greater than the recorded area.' : key === 'acres' ? 'Enter a positive recorded area.' : 'Enter this plot detail.', 'ଏହି ପ୍ଲଟ୍‌ର ସଠିକ ବିବରଣୀ ଲେଖନ୍ତୁ।')}</label>)}
       </div>)}
       <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setReview({
         ...review, plots: [...review.plots, { khata: '', plot: '', acres: '', hectares: '', kisam: '', satwa: '', portalTransaction: '', mutationAcres: '' }],
@@ -191,18 +211,18 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <p className="text-amber-900">{t('Review applicant and deed buyer names against the original deed. Record the relationship or explanation during enquiry.', 'ଆବେଦନକାରୀ ଓ କ୍ରେତାଙ୍କ ନାମ ମୂଳ ଦଲିଲ ସହ ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
       <section className={panel}>
         <h3 className="font-bold">{t('Manual RoR and succession checks', 'ଖତିୟାନ ଓ ଉତ୍ତରାଧିକାର ଯାଞ୍ଚ')}</h3>
-        <div className="grid gap-3 sm:grid-cols-2">{visibleChecks.map(([key, en, or]) => <label key={key}>{t(en, or)}
-          <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+        <div className="grid gap-3 sm:grid-cols-2">{visibleChecks.map(([key, en, or]) => <label key={key}>{t(en, or)}{star(key)}
+          <select {...invalid(key)} className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
             <option value="">{t('Select', 'ବାଛନ୍ତୁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
             {!['annexure', 'affectsSuccession'].includes(key) && <option value="unverified">{t('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</option>}
           </select>
-        </label>)}</div>
-        {hasRorMismatch && <label>{t('Explain the RoR discrepancy', 'ଖତିୟାନର ଅମେଳ ବିବରଣୀ')}
-          <textarea className={field} value={answers.rorNotes ?? ''} onChange={event => setAnswers({ ...answers, rorNotes: event.target.value })} />
-        </label>}
-        {answers.shareSale === 'yes' && answers.consent === 'no' && <label>{t('Co-tenants whose consent is pending', 'ସମ୍ମତି ଦେବାକୁ ବାକି ଥିବା ସହ-ରୟତ')}
-          <input className={field} value={answers.pendingConsent ?? ''} onChange={event => setAnswers({ ...answers, pendingConsent: event.target.value })} />
-        </label>}
+        {reason(key)}</label>)}</div>
+        {hasRorMismatch && <label>{t('Explain the RoR discrepancy', 'ଖତିୟାନର ଅମେଳ ବିବରଣୀ')}{star('rorNotes')}
+          <textarea {...invalid('rorNotes')} className={field} value={answers.rorNotes ?? ''} onChange={event => setAnswers({ ...answers, rorNotes: event.target.value })} />
+        {reason('rorNotes', 'Explain which RoR details differ.', 'ଖତିୟାନର କେଉଁ ବିବରଣୀ ଭିନ୍ନ ତାହା ଲେଖନ୍ତୁ।')}</label>}
+        {answers.shareSale === 'yes' && answers.consent === 'no' && <label>{t('Co-tenants whose consent is pending', 'ସମ୍ମତି ଦେବାକୁ ବାକି ଥିବା ସହ-ରୟତ')}{star('pendingConsent')}
+          <input {...invalid('pendingConsent')} className={field} value={answers.pendingConsent ?? ''} onChange={event => setAnswers({ ...answers, pendingConsent: event.target.value })} />
+        {reason('pendingConsent', 'List the co-tenants whose consent is pending.', 'ସମ୍ମତି ବାକି ଥିବା ସହ-ରୟତଙ୍କ ନାମ ଲେଖନ୍ତୁ।')}</label>}
         <label className="block">{t('Deed executant details', 'ଦଲିଲ ସମ୍ପାଦନକାରୀଙ୍କ ବିବରଣୀ')}
           <textarea className={field} rows={prefilledSellers ? Math.min(tenantSuggestions.length + 1, 10) : 3}
             value={seller} onChange={event => {
@@ -221,11 +241,11 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         </label>)}</div>
       </section>
       <h3 className="font-bold">{t('Enquiry confirmation', 'ତଦନ୍ତ ନିଶ୍ଚିତକରଣ')}</h3>
-      <div className="grid gap-3 sm:grid-cols-2">{enquiryQuestions.map(([key, en, or]) => <label key={key}>{t(en, or)}
-        <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+      <div className="grid gap-3 sm:grid-cols-2">{enquiryQuestions.map(([key, en, or]) => <label key={key}>{t(en, or)}{star(key)}
+        <select {...invalid(key)} className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
           <option value="">{t('Unconfirmed', 'ନିଶ୍ଚିତ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
         </select>
-      </label>)}</div>
+      {reason(key)}</label>)}</div>
       <section className={panel}>
         <h3 className="font-bold">{t('Enquiry findings and outcome', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସୁପାରିସ')}</h3>
         <label className="block">{t('RI outcome', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତ')}
@@ -235,13 +255,13 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
             <option value="further-hearing">{t('Further hearing required', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି ଆବଶ୍ୟକ')}</option>
           </select>
         </label>
-        {outcome === 'rejection' && <label className="block">{t('Main reason for rejection', 'ନାମଞ୍ଜୁରର ମୁଖ୍ୟ କାରଣ')}
-          <textarea className={field} rows={3} value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} />
-        </label>}
+        {outcome === 'rejection' && <label className="block">{t('Main reason for rejection', 'ନାମଞ୍ଜୁରର ମୁଖ୍ୟ କାରଣ')}{star('rejectionReason')}
+          <textarea {...invalid('rejectionReason')} className={field} rows={3} value={rejectionReason} onChange={event => setRejectionReason(event.target.value)} />
+        {reason('rejectionReason', 'Enter the main ground for recommending rejection.', 'ନାମଞ୍ଜୁର ସୁପାରିସର କାରଣ ଲେଖନ୍ତୁ।')}</label>}
         {outcome === 'further-hearing' && <>
-          <label className="block">{t('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}
-            <textarea className={field} rows={3} value={hearingReason} onChange={event => setHearingReason(event.target.value)} />
-          </label>
+          <label className="block">{t('Reason for further hearing', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ')}{star('hearingReason')}
+            <textarea {...invalid('hearingReason')} className={field} rows={3} value={hearingReason} onChange={event => setHearingReason(event.target.value)} />
+          {reason('hearingReason', 'Enter why another hearing is required.', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣିର କାରଣ ଲେଖନ୍ତୁ।')}</label>
           <label className="block">{t('Next hearing date (optional)', 'ପରବର୍ତ୍ତୀ ଶୁଣାଣି ତାରିଖ (ଇଚ୍ଛାଧୀନ)')}
             <input className={field} type="date" value={nextDate} onChange={event => setNextDate(event.target.value)} />
           </label>
@@ -250,36 +270,36 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           <div className="grid gap-3 sm:grid-cols-2">
             {approvalChoices.filter(([key]) => (key !== 'deedResult' || answers.deed === 'yes') &&
               ((key !== 'enquiryOfficer' && key !== 'enquiryReport') || answers.field === 'yes')).map(([key, en, or, options]) =>
-              <label key={key}>{t(en, or)}
-                <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+              <label key={key}>{t(en, or)}{star(key)}
+                <select {...invalid(key)} className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
                   <option value="">{t('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</option>
                   {options.map(([value, english, odia]) => <option key={value} value={value}>{t(english, odia)}</option>)}
                 </select>
-              </label>)}
-            {mutationLandChecks.map(([key, en, or]) => <label key={key}>{t(en, or)}
-              <select className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
+              {reason(key)}</label>)}
+            {mutationLandChecks.map(([key, en, or]) => <label key={key}>{t(en, or)}{star(key)}
+              <select {...invalid(key)} className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })}>
                 <option value="">{t('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</option><option value="yes">{t('Yes', 'ହଁ')}</option><option value="no">{t('No', 'ନା')}</option>
               </select>
-            </label>)}
-            {answers.attendance === 'representative' && <label>{t('Representative name and capacity', 'ପ୍ରତିନିଧିଙ୍କ ନାମ ଓ ପରିଚୟ')}
-              <input className={field} value={answers.representative ?? ''} onChange={event => setAnswers({ ...answers, representative: event.target.value })} />
-            </label>}
+            {reason(key)}</label>)}
+            {answers.attendance === 'representative' && <label>{t('Representative name and capacity', 'ପ୍ରତିନିଧିଙ୍କ ନାମ ଓ ପରିଚୟ')}{star('representative')}
+              <input {...invalid('representative')} className={field} value={answers.representative ?? ''} onChange={event => setAnswers({ ...answers, representative: event.target.value })} />
+            {reason('representative', 'Enter the representative’s name and capacity.', 'ପ୍ରତିନିଧିଙ୍କ ନାମ ଓ ପରିଚୟ ଲେଖନ୍ତୁ।')}</label>}
             {answers.fee === 'paid' && <>
-              <label>{t('Receipt number', 'ରସିଦ ସଂଖ୍ୟା')}<input className={field} value={answers.receiptNo ?? ''} onChange={event => setAnswers({ ...answers, receiptNo: event.target.value })} /></label>
-              <label>{t('Receipt date', 'ରସିଦ ତାରିଖ')}<input className={field} type="date" value={answers.receiptDate ?? ''} onChange={event => setAnswers({ ...answers, receiptDate: event.target.value })} /></label>
+              <label>{t('Receipt number', 'ରସିଦ ସଂଖ୍ୟା')}{star('receiptNo')}<input {...invalid('receiptNo')} className={field} value={answers.receiptNo ?? ''} onChange={event => setAnswers({ ...answers, receiptNo: event.target.value })} />{reason('receiptNo', 'Enter the receipt number for the fee paid.', 'ଦାଖଲ ଶୁଳ୍କର ରସିଦ ନମ୍ବର ଲେଖନ୍ତୁ।')}</label>
+              <label>{t('Receipt date', 'ରସିଦ ତାରିଖ')}{star('receiptDate')}<input {...invalid('receiptDate')} className={field} type="date" value={answers.receiptDate ?? ''} onChange={event => setAnswers({ ...answers, receiptDate: event.target.value })} />{reason('receiptDate', 'Enter the date on the receipt.', 'ରସିଦ ତାରିଖ ଲେଖନ୍ତୁ।')}</label>
             </>}
           </div>
-          <label className="block">{t('Verified possession finding (complete sentence)', 'ଯାଞ୍ଚ ହୋଇଥିବା ଦଖଲ ବିବରଣୀ')}
-            <textarea className={field} rows={2} value={answers.possession ?? ''} onChange={event => setAnswers({ ...answers, possession: event.target.value })} />
-          </label>
+          <label className="block">{t('Verified possession finding (complete sentence)', 'ଯାଞ୍ଚ ହୋଇଥିବା ଦଖଲ ବିବରଣୀ')}{star('possession')}
+            <textarea {...invalid('possession')} className={field} rows={2} value={answers.possession ?? ''} onChange={event => setAnswers({ ...answers, possession: event.target.value })} />
+          {reason('possession', 'Record the verified possession finding.', 'ଯାଞ୍ଚ ହୋଇଥିବା ଦଖଲ ବିବରଣୀ ଲେଖନ୍ତୁ।')}</label>
 
-        <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}
-          <input className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
-        </label>
+        <label className="block">{t('Confirmed objection period (days)', 'ନିଶ୍ଚିତ ଆପତ୍ତି ଅବଧି (ଦିନ)')}{star('confirmedObjectionDays')}
+          <input {...invalid('confirmedObjectionDays')} className={field} inputMode="numeric" value={review.confirmedObjectionDays} onChange={event => setReview({ ...review, confirmedObjectionDays: event.target.value })} />
+        {reason('confirmedObjectionDays', 'Enter a positive whole number when expiry is confirmed.', 'ଅବଧି ଶେଷ ନିଶ୍ଚିତ ହେଲେ ଶୂନ୍ୟଠାରୁ ଅଧିକ ପୂର୍ଣ୍ଣ ସଂଖ୍ୟା ଲେଖନ୍ତୁ।')}</label>
         <fieldset className="space-y-2">
-          <legend className="font-semibold">{t('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}</legend>
+          <legend className="font-semibold">{t('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}{star('beneficiaries')}</legend>
           <label className="block">
-            <select className={field} aria-label={t('Beneficiary basis', 'ହିତାଧିକାରୀଙ୍କ ଆଧାର')} value={succession ? 'heirs' : 'applicant'} onChange={event => {
+            <select {...invalid('beneficiaries')} className={field} aria-label={t('Beneficiary basis', 'ହିତାଧିକାରୀଙ୍କ ଆଧାର')} value={succession ? 'heirs' : 'applicant'} onChange={event => {
               const isSuccession = event.target.value === 'heirs';
               setSuccession(isSuccession);
               setCopyStatus('');
@@ -299,19 +319,18 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
               }} />{member.name}
             </label>)}
           </>}
+          {reason('beneficiaries', bothAlive && succession ? 'Both parties are alive. Select Same as applicant or correct their status.' : succession ? 'Complete the genealogy and select the proposed living heirs.' : 'Enter the applicant’s name above.', 'ଆବେଦନକାରୀଙ୍କ ନାମ ଲେଖନ୍ତୁ କିମ୍ବା ବଂଶାବଳୀ ପୂରଣ କରି ଉତ୍ତରାଧିକାରୀ ବାଛନ୍ତୁ।')}
         </fieldset>
-        <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}
-          <textarea className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
-        </label>
+        <label className="block">{t('Enquiry findings and explanations', 'ତଦନ୍ତ ଫଳାଫଳ ଓ ସ୍ପଷ୍ଟୀକରଣ')}{star('findings')}
+          <textarea {...invalid('findings')} className={field} rows={3} value={findings} onChange={event => setFindings(event.target.value)} />
+        {reason('findings', 'Explain the objection, deed discrepancy, or restriction recorded above.', 'ଉପରେ ଥିବା ଆପତ୍ତି, ଦଲିଲର ଅମେଳ ବା କଟକଣା ବୁଝାନ୍ତୁ।')}</label>
         <label className="block">{t('RI recommendation', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ')}
           <textarea className={field} rows={2} value={recommendation} onChange={event => setRecommendation(event.target.value)} />
         </label>
         </>}
-        {outcome === 'mutation' && !mutationApprovalReady(approvalReview!, answers, findings) && <p className="text-sm text-amber-900">
-          {t('Confirm the hearing, deed, enquiry, possession, fee and land checks. Enter the beneficiary and a valid proposed area for each plot. Explain objections, deed discrepancies or restrictions in Enquiry findings.', 'ଶୁଣାଣି, ଦଲିଲ, ତଦନ୍ତ, ଦଖଲ, ଶୁଳ୍କ ଓ ଜମି ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ। ହିତାଧିକାରୀ ଓ ପ୍ରତ୍ୟେକ ପ୍ଲଟର ପ୍ରସ୍ତାବିତ ରକବା ଲେଖନ୍ତୁ। ଆପତ୍ତି ବା କଟକଣା ତଦନ୍ତ ବିବରଣୀରେ ଲେଖନ୍ତୁ।')}
-        </p>}
         <p className="text-sm">{t('Unconfirmed answers are omitted. Review the mutation area, objection period and name differences before pasting into LRMS.', 'ଅନିଶ୍ଚିତ ଉତ୍ତର ବାଦ ଦିଆଯାଏ। LRMS ରେ ପେଷ୍ଟ ପୂର୍ବରୁ ମ୍ୟୁଟେସନ୍ ରକବା, ଆପତ୍ତି ଅବଧି ଓ ନାମ ଭିନ୍ନତା ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>
       </section>
+      {missing.has('genealogy') && <p>{star('genealogy')}{reason('genealogy', 'Enter the deceased person and each heir’s name and relationship in the genealogy below.', 'ତଳେ ବଂଶାବଳୀରେ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଓ ପ୍ରତ୍ୟେକ ଉତ୍ତରାଧିକାରୀଙ୍କ ନାମ ଏବଂ ସମ୍ପର୍କ ଲେଖନ୍ତୁ।')}</p>}
       {needsTree && <LrmsGenealogy language={language} family={family ?? { root: '', members: [] }} required onChange={value => {
         setFamily(value);
         setHeirIds(previous => previous.filter(id => value?.members.some(member => member.id === id && !member.isDeceased)));
@@ -410,8 +429,8 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         <h3 className="font-bold">{t('English LRMS forwarding draft', 'ଇଂରାଜୀ LRMS ପ୍ରେରଣ ଖସଡ଼ା')}</h3>
         <button type="button" disabled={!showReport || !reportReady} className="rounded-lg border px-3 py-2 disabled:opacity-50"
           onClick={() => setReviewedVersion(version)}>{t('Confirm enquiry report reviewed', 'ତଦନ୍ତ ରିପୋର୍ଟ ଯାଞ୍ଚ ନିଶ୍ଚିତ କରନ୍ତୁ')}</button>
-        {reviewedVersion !== version && <p className="text-sm">{t('Preview and confirm the current enquiry report before generating forwarding text.', 'ପ୍ରେରଣ ଖସଡ଼ା ପୂର୍ବରୁ ତଦନ୍ତ ରିପୋର୍ଟ ଦେଖି ଯାଞ୍ଚ ନିଶ୍ଚିତ କରନ୍ତୁ।')}</p>}
-        <button type="button" disabled={reviewedVersion !== version || !review.caseNumber.trim() || (outcome === 'mutation' && !mutationApprovalReady(approvalReview!, answers, findings)) || (outcome === 'rejection' && !rejectionReason.trim()) || (outcome === 'further-hearing' && !hearingReason.trim())} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
+        {reviewedVersion !== version && <p className="text-sm">{(!reportReady ? t('Resolve the starred fields above to enable confirmation.', 'ନିଶ୍ଚିତ କରିବା ପାଇଁ ଉପରେ ତାରକା ଚିହ୍ନିତ ତଥ୍ୟ ପୂରଣ କରନ୍ତୁ।') : t('Preview and confirm the current enquiry report before generating forwarding text.', 'ପ୍ରେରଣ ଖସଡ଼ା ପୂର୍ବରୁ ତଦନ୍ତ ରିପୋର୍ଟ ଦେଖି ଯାଞ୍ଚ ନିଶ୍ଚିତ କରନ୍ତୁ।'))}</p>}
+        <button type="button" disabled={!reportReady || reviewedVersion !== version} className="rounded-lg bg-emerald-900 px-4 py-2 text-white disabled:opacity-50"
           onClick={() => {
             if (forwarding && !window.confirm(t('Replace the current draft with a new draft from the review fields?', 'ବର୍ତ୍ତମାନର ଖସଡ଼ା ବଦଳାଇ ନୂଆ ଖସଡ଼ା କରିବେ କି?'))) return;
             const profile = getRIProfile();

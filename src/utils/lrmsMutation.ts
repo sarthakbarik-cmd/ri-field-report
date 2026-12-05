@@ -82,21 +82,37 @@ export const mutationLandChecks = [
 
 const acreage = (value: string) => /^\d+(?:\.\d{1,4})?$/.test(value.trim()) ? Math.round(Number(value) * 10000) : NaN;
 
-export function mutationApprovalReady(review: ReturnType<typeof parseLrmsMutation>, answers: Record<string, string>, findings: string) {
-  const rows = review.plots.filter(row => row.khata || row.plot);
-  return Boolean(review.hearingDate.trim() && review.deedNumber.trim() && review.deedDate.trim() &&
-    review.beneficiaries.trim() && review.mouza.trim() && rows.length && rows.every(row => {
-      const proposed = acreage(rows.length === 1 ? review.proposedArea : row.mutationAcres);
-      return row.khata.trim() && row.plot.trim() && Number.isSafeInteger(proposed) && proposed > 0 && proposed <= acreage(row.acres);
-    }) && ['notice', 'general', 'return', 'objection', 'expired', 'deed', 'field', 'sketch'].every(key => answers[key]) &&
-    answers.authority && answers.attendance && (answers.attendance !== 'representative' || answers.representative?.trim()) &&
-    answers.deedType && (answers.deed !== 'yes' || answers.deedResult) &&
-    (answers.field !== 'yes' || (answers.enquiryOfficer && answers.enquiryReport)) &&
-    answers.possession?.trim() && answers.fee &&
-    (answers.fee !== 'paid' || (Number(review.measurementFee) > 0 && answers.receiptNo?.trim() && answers.receiptDate)) &&
-    (answers.expired !== 'yes' || (/^\d+$/.test(review.confirmedObjectionDays.trim()) && Number(review.confirmedObjectionDays) > 0)) &&
-    mutationLandChecks.every(([key]) => answers[key]) &&
-    (!(answers.objection === 'yes' || answers.deedResult === 'differs' || mutationLandChecks.some(([key]) => answers[key] === 'yes')) || findings.trim()));
+export function mutationApprovalMissing(review: ReturnType<typeof parseLrmsMutation>, answers: Record<string, string>, findings: string) {
+  const missing: string[] = [];
+  const require = (key: string, value: unknown) => { if (!value) missing.push(key); };
+  for (const key of ['hearingDate', 'deedNumber', 'deedDate', 'beneficiaries', 'mouza'] as const) require(key, review[key].trim());
+  const count = review.plots.filter(row => row.khata || row.plot).length;
+  require('plots', count);
+  review.plots.forEach((row, index) => {
+    if (!row.khata && !row.plot) return;
+    require(`khata-${index}`, row.khata.trim());
+    require(`plot-${index}`, row.plot.trim());
+    const recorded = acreage(row.acres);
+    require(`acres-${index}`, Number.isSafeInteger(recorded) && recorded > 0);
+    const proposed = acreage(count === 1 ? review.proposedArea : row.mutationAcres);
+    require(count === 1 ? 'proposedArea' : `mutationAcres-${index}`, Number.isSafeInteger(proposed) && proposed > 0 && proposed <= recorded);
+  });
+  for (const key of ['notice', 'general', 'return', 'objection', 'expired', 'deed', 'field', 'sketch',
+    'authority', 'attendance', 'deedType', 'possession', 'fee', ...mutationLandChecks.map(([key]) => key)]) require(key, answers[key]?.trim());
+  if (answers.attendance === 'representative') require('representative', answers.representative?.trim());
+  if (answers.deed === 'yes') require('deedResult', answers.deedResult);
+  if (answers.field === 'yes') {
+    require('enquiryOfficer', answers.enquiryOfficer);
+    require('enquiryReport', answers.enquiryReport);
+  }
+  if (answers.fee === 'paid') {
+    require('measurementFee', Number(review.measurementFee) > 0);
+    require('receiptNo', answers.receiptNo?.trim());
+    require('receiptDate', answers.receiptDate);
+  }
+  if (answers.expired === 'yes') require('confirmedObjectionDays', /^\d+$/.test(review.confirmedObjectionDays.trim()) && Number(review.confirmedObjectionDays) > 0);
+  if (answers.objection === 'yes' || answers.deedResult === 'differs' || mutationLandChecks.some(([key]) => answers[key] === 'yes')) require('findings', findings.trim());
+  return missing;
 }
 
 export type LrmsOutcome =
