@@ -1,0 +1,49 @@
+export function parseCertificateApplication(source: string) {
+  const sections: Record<string, Record<string, string>> = {};
+  let section = 'personal details';
+  let field = '';
+  const normalizeLabel = (value: string) => value.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim();
+  for (const raw of source.normalize('NFC').split(/\r?\n/)) {
+    const line = raw.trim().replace(/^\*\*|\*\*$/g, '').trim();
+    if (!line) continue;
+    if (/^(personal details|parent's details|contact details|present address|submitter's details|other details|permanent address|land record details|caste details|declaration|annexure list|additional details)$/i.test(normalizeLabel(line))) {
+      section = normalizeLabel(line);
+      field = '';
+      continue;
+    }
+    if (section === 'additional details' && normalizeLabel(line) === 'application reference number') {
+      field = 'application reference number';
+      continue;
+    }
+    const match = line.match(/^([^:]+?)\s*:\s*(.*)$/);
+    if (match) {
+      field = normalizeLabel(match[1]);
+      (sections[section] ??= {})[field] = match[2].trim();
+    } else if (field && !sections[section]?.[field]) {
+      (sections[section] ??= {})[field] = line;
+      field = '';
+    }
+  }
+  const get = (section: string, field: string) => sections[section]?.[field] ?? '';
+  const permanent = /^yes$/i.test(get('permanent address', 'same as present address')) ? 'present address' : 'permanent address';
+  return {
+    reference: get('additional details', 'application reference number'),
+    applicant: get('personal details', "applicant's name"),
+    parent: get("parent's details", "father's name"),
+    village: get(permanent, 'village'),
+    circle: get(permanent, 'ri circle'),
+    tahasil: get(permanent, 'tehsil'),
+    purpose: get('other details', 'purpose'),
+    landVillage: get('land record details', 'village'),
+    landTahasil: get('land record details', 'tehsil'),
+    landDistrict: get('land record details', 'district'),
+    khata: get('land record details', 'khata no.'),
+    tenant: get('land record details', 'recordedtenant (land owner)'),
+    relation: get('land record details', 'relation of the applicant with the recordedtenant'),
+    community: Object.values(sections['caste details'] ?? {}).find(Boolean) ?? '',
+  };
+}
+
+export function normalizeCertificateName(value: string) {
+  return value.normalize('NFC').toLowerCase().trim().replace(/\s+/g, ' ');
+}

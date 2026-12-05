@@ -1,3 +1,4 @@
+import { CertificateForwarding } from './components/modules/CertificateForwarding';
 import { LrmsMutation } from './components/modules/LrmsMutation';
 import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
@@ -36,7 +37,7 @@ import { ArrowLeft } from 'lucide-react';
 
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
-  const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
+  const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
   const [workSource, setWorkSource] = useState<WorkSource>();
   const [cases, setCases] = useState<CaseData[]>([]);
   const [activeCase, setActiveCase] = useState<CaseData | null>(null);
@@ -186,9 +187,9 @@ export default function App() {
   const handleSelectModule = (mod: ModuleType) => {
     setWorkDispatch(undefined);
     setWorkSource(undefined);
-    if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || mod === 'LRMS_MUTATION' || ['#lrms-mutation', '#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
+    if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || mod === 'LRMS_MUTATION' || mod === 'CERTIFICATE_FORWARDING' || ['#certificate-forwarding', '#lrms-mutation', '#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
       const url = new URL(window.location.href);
-      url.hash = mod === 'LRMS_MUTATION' ? 'lrms-mutation' : mod === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
+      url.hash = mod === 'CERTIFICATE_FORWARDING' ? 'certificate-forwarding' : mod === 'LRMS_MUTATION' ? 'lrms-mutation' : mod === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
       window.history.replaceState(null, '', url);
     }
     setActiveModule(mod);
@@ -353,6 +354,7 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
+        {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} /></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsMutation language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
           handleSelectModule('DISPATCH');

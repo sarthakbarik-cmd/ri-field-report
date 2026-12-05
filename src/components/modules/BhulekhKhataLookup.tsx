@@ -11,8 +11,9 @@ export type KhataSelection = { village: string; khata: string; recordedTenantsTe
 export type CorrectionKhata = KhataSelection & { plots: Plot[]; source: string; thana: string; tenants: RecordedTenant[] };
 const input = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2';
 
-export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection, referenceOnly = false, language = 'en' }: {
+export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection, referenceOnly = false, initialVillage = '', initialKhata = '', language = 'en' }: {
   uid: string; profile: RIProfile; referenceOnly?: boolean; language?: 'en' | 'or';
+  initialVillage?: string; initialKhata?: string;
   onPlot?: (record: KhataSelection & Plot) => void;
   onKhata?: (record: KhataSelection) => void;
   onCorrection?: (record: CorrectionKhata) => void;
@@ -20,8 +21,8 @@ export function BhulekhKhataLookup({ uid, profile, onPlot, onKhata, onCorrection
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const labels = language === 'or' ? odiaProfileLabels(profile) : { district: profile.district, tahasil: profile.tahasil, circle: profile.riCircle };
   const jurisdiction = profile.jurisdiction;
-  const [village, setVillage] = useState('');
-  const [khata, setKhata] = useState('');
+  const [village, setVillage] = useState(initialVillage);
+  const [khata, setKhata] = useState(initialKhata);
   const [status, setStatus] = useState('');
   const [source, setSource] = useState('');
   const [editedTenants, setEditedTenants] = useState<RecordedTenant[]>();

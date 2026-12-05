@@ -6,6 +6,7 @@
 export type ModuleType =
   | 'HOME'
   | 'WORK_DESK'
+  | 'CERTIFICATE_FORWARDING'
   | 'LRMS_MUTATION'
   | 'KHANA_2'
   | 'FARMER_VERIFICATION'
