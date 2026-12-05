@@ -381,6 +381,10 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
                 </tr>;
               })}</tbody>
             </table></div>}
+            {outcome === 'mutation' && review.plots.length === 0 && <>
+              {beneficiaries && <p><strong>{reportText('Proposed beneficiaries', 'ପ୍ରସ୍ତାବିତ ହିତାଧିକାରୀ')}</strong> · {beneficiaries}</p>}
+              {review.proposedArea.trim() && <p>{reportText('Proposed mutation area (acres)', 'ପ୍ରସ୍ତାବିତ ଦାଖଲ ଖାରଜ ରକବା (ଏକର)')} · {review.proposedArea}</p>}
+            </>}
             <h3 className="font-bold">{reportText('Enquiry remarks', 'ତଦନ୍ତ ମନ୍ତବ୍ୟ')}</h3>
             <ol className="list-decimal space-y-1 pl-5 text-sm">
               <li>{reportText('Possession', 'ଦଖଲ ସ୍ଥିତି')} · {answers.possession || reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}</li>
@@ -391,7 +395,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
               <strong>{reportText('Other checks', 'ଅନ୍ୟାନ୍ୟ ଯାଞ୍ଚ')}</strong>{' — '}
               {[...visibleChecks, ...mutationLandChecks, ...enquiryQuestions]
                 .filter(([key]) => key !== 'transfer' && answers[key])
-                .map(([key, en, or]) => `${reportText(en, or).replace(/[?？]$/, '')} — ${answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : reportText('No', 'ନା')}`)
+                .map(([key, en, or]) => `${reportText(en, or).replace(/[?？]$/, '')} — ${answers[key] === 'yes' ? reportText('Yes', 'ହଁ') : answers[key] === 'no' ? reportText('No', 'ନା') : reportText('Unverified', 'ଯାଞ୍ଚ ହୋଇନାହିଁ')}`)
                 .join(' · ')}
             </p>
             {approvalChoices.filter(([key]) => ['fee', 'deedResult', 'enquiryOfficer', 'enquiryReport'].includes(key) && answers[key]).map(([key, en, or, options]) => {
