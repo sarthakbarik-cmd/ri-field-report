@@ -36,6 +36,9 @@ export function parseCertificateApplication(source: string) {
   }
   const get = (section: string, field: string) => sections[section]?.[field] ?? '';
   const permanent = /^yes$/i.test(get('permanent address', 'same as present address')) ? 'present address' : 'permanent address';
+  const office = source.replace(/\*\*/g, '').match(/(?:applied to the office|applying office)\s*[:：]?\s*([^\r\n]+(?:\r?\n[^\r\n]+)?)/i)?.[1] ?? '';
+  const officeTahasil = office.match(/(?:tehsil|tahasil)\s*[-:–]\s*([^()\r\n*]+)/i)?.[1]?.trim()
+    || office.match(/tehsildar|tahasildar/i) && office.match(/(?:tehsildar|tahasildar)\s*[,–:-]\s*([^()\r\n*]+)/i)?.[1]?.trim() || '';
   return {
     reference: (reference || source.match(referenceValue)?.[0] || get('additional details', 'application reference number'))
       .replace(/\s/g, '').replace('–', '-').toUpperCase(),
@@ -43,6 +46,7 @@ export function parseCertificateApplication(source: string) {
     gender: get('personal details', 'gender'),
     applicant: get('personal details', "applicant's name"),
     parent: get("parent's details", "father's name") || get('personal details', "father's name"),
+    officeTahasil,
     permanentTahasil: get(permanent, 'tehsil'),
     permanentDistrict: get(permanent, 'district'),
     spouse: get('personal details', "husband's name"),
