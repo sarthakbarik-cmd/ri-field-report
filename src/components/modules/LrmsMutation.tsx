@@ -1,3 +1,4 @@
+import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
 import { LrmsGenealogy, MutationGenealogyPage, type MutationFamily } from './LrmsGenealogy';
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import type { LrmsOutcome } from '../../utils/lrmsMutation';
@@ -45,7 +46,7 @@ const reportChecks = [
   ['tenantMatch', 'Do the recorded tenant names match the RoR?', 'ଖତିୟାନ ସହ ରୟତଙ୍କ ନାମ ମେଳ ଖାଉଛି କି?'],
   ['tenantDeceased', 'Is a relevant recorded tenant deceased?', 'ସମ୍ପୃକ୍ତ ରେକର୍ଡଭୁକ୍ତ ରୟତଙ୍କ ମୃତ୍ୟୁ ହୋଇଛି କି?'],
   ['buyerDeceased', 'Is the deed buyer deceased?', 'ଦଲିଲର କ୍ରେତାଙ୍କ ମୃତ୍ୟୁ ହୋଇଛି କି?'],
-  ['shareSale', 'Did one recorded tenant sell their share while other tenants remain?', 'ଅନ୍ୟ ରୟତ ଥିବାବେଳେ ଜଣେ ରୟତ ନିଜ ଅଂଶ ବିକ୍ରି କରିଛନ୍ତି କି?'],
+  ['shareSale', 'Was the deed executed by only one co-sharer of the recorded holding?', 'ଯୌଥ ଖାତାର କେବଳ ଜଣେ ସହ-ଅଂଶୀଦାର ଦଲିଲ ସମ୍ପାଦନ କରିଛନ୍ତି କି?'],
 ] as const;
 
 const reportPartyFields = [
@@ -71,7 +72,12 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const selectedHeirs = eligibleHeirs.filter(member => heirIds.includes(member.id));
   const successionReady = Boolean(family?.root.trim() && selectedHeirs.length && family.members.every(member => member.name.trim() && member.relationship.trim()));
   const beneficiaries = succession ? (successionReady ? selectedHeirs.map(member => member.name.trim()).join(', ') : '') : review?.applicant.trim() ?? '';
-  const approvalReview = review && { ...review, beneficiaries };
+  const [sellerOverride, setSellerOverride] = useState<string>();
+  const tenantSuggestions = parseRecordedTenants(review?.recordedTenants ?? '', review?.mouza);
+  const prefilledSellers = answers.shareSale === 'no' && tenantSuggestions.length > 0;
+  const suggestedSellers = tenantSuggestions.map(person => formatRecordedTenant(person, 'or')).join('\n');
+  const seller = prefilledSellers ? sellerOverride ?? suggestedSellers : review?.seller ?? '';
+  const approvalReview = review && { ...review, beneficiaries, seller };
   const [reviewedVersion, setReviewedVersion] = useState('');
   const [showReport, setShowReport] = useState(false);
   const [reportLanguage, setReportLanguage] = useState<'or' | 'en'>('or');
@@ -99,7 +105,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
   const reportReady = evidenceReady && Boolean(review?.caseNumber.trim()) &&
     (outcome === 'mutation' ? Boolean(approvalReview && mutationApprovalReady(approvalReview, answers, findings))
       : outcome === 'rejection' ? Boolean(rejectionReason.trim()) : Boolean(hearingReason.trim()));
-  const version = JSON.stringify([review, answers, outcome, findings, recommendation, rejectionReason, hearingReason, nextDate, family, beneficiaries]);
+  const version = JSON.stringify([review, answers, outcome, findings, recommendation, rejectionReason, hearingReason, nextDate, family, beneficiaries, seller]);
   const draftMatches = draftVersion === version;
   const evidenceSummary = [
     ...([['khataMatch', 'Khata number'], ['areaMatch', 'Recorded area'], ['tenantMatch', 'Recorded tenant names']] as const).map(([key, label]) =>
@@ -128,6 +134,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       setExtracted(result);
       setReview(result);
       setAnswers({});
+      setSellerOverride(undefined);
       setOutcome('mutation');
       setRejectionReason('');
       setHearingReason('');
@@ -157,9 +164,6 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
       <div className="grid gap-3 sm:grid-cols-3">{fields.map(([key, en, or]) => <label key={key}>{t(en, or)}
         <input className={field} value={review[key]} onChange={event => setReview({ ...review, [key]: event.target.value })} />
       </label>)}</div>
-      <label className="block">{t('Seller(s) from LRMS remarks', 'LRMS ମନ୍ତବ୍ୟରୁ ବିକ୍ରେତା')}
-        <textarea className={field} rows={3} value={review.seller} onChange={event => setReview({ ...review, seller: event.target.value })} />
-      </label>
       <label className="block">{t('Recorded tenants from LRMS', 'LRMS ଅନୁଯାୟୀ ରେକର୍ଡଭୁକ୍ତ ରୟତ')}
         <textarea className={field} rows={4} value={review.recordedTenants} onChange={event => setReview({ ...review, recordedTenants: event.target.value })} />
       </label>
@@ -199,7 +203,20 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
         {answers.shareSale === 'yes' && answers.consent === 'no' && <label>{t('Co-tenants whose consent is pending', 'ସମ୍ମତି ଦେବାକୁ ବାକି ଥିବା ସହ-ରୟତ')}
           <input className={field} value={answers.pendingConsent ?? ''} onChange={event => setAnswers({ ...answers, pendingConsent: event.target.value })} />
         </label>}
-        <div className="grid gap-2 sm:grid-cols-3">{reportPartyFields.map(([key,en,or]) => <label key={key}>{t(en,or)}
+        <label className="block">{t('Deed executant details', 'ଦଲିଲ ସମ୍ପାଦନକାରୀଙ୍କ ବିବରଣୀ')}
+          <textarea className={field} rows={prefilledSellers ? Math.min(tenantSuggestions.length + 1, 10) : 3}
+            value={seller} onChange={event => {
+              if (prefilledSellers) setSellerOverride(event.target.value);
+              else setReview({ ...review, seller: event.target.value });
+            }} />
+        </label>
+        {prefilledSellers && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <p>{t('Prefilled from the recorded tenants. Check the deed and keep only its executants.', 'ରେକର୍ଡଭୁକ୍ତ ରୟତଙ୍କ ତଥ୍ୟରୁ ପୂରଣ ହୋଇଛି। ଦଲିଲ ଯାଞ୍ଚ କରି କେବଳ ସମ୍ପାଦନକାରୀଙ୍କ ତଥ୍ୟ ରଖନ୍ତୁ।')}</p>
+          {sellerOverride !== undefined && <button type="button" className="rounded border px-2 py-1" onClick={() => {
+            if (window.confirm(t('Replace the edited sellers with the RoR suggestions?', 'ସମ୍ପାଦିତ ତଥ୍ୟ ବଦଳାଇ ଖତିୟାନ ତଥ୍ୟ ନେବେ କି?'))) setSellerOverride(undefined);
+          }}>{t('Restore RoR suggestions', 'ଖତିୟାନ ତଥ୍ୟ ପୁନଃ ନିଅନ୍ତୁ')}</button>}
+        </div>}
+        <div className="grid gap-2 sm:grid-cols-3">{reportPartyFields.filter(([key]) => !key.startsWith('seller') || answers.shareSale === 'yes').map(([key,en,or]) => <label key={key}>{t(en,or)}
           <input className={field} value={answers[key] ?? ''} onChange={event => setAnswers({ ...answers, [key]: event.target.value })} />
         </label>)}</div>
       </section>
@@ -318,8 +335,8 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
               <p>{reportText('Mutation Case No.', 'ମ୍ୟୁଟେସନ୍ ମାମଲା ସଂଖ୍ୟା')} {review.caseNumber}</p>
             </header>
             <div className="grid grid-cols-3 divide-x rounded border text-sm">
-              <div className="p-2"><strong>{reportText('Seller', 'ବିକ୍ରେତା')}</strong><p>{review.seller || '—'}</p>
-                {reportPartyFields.slice(0, 3).map(([key,en,or]) => <p key={key}>{reportText(en,or)} · {answers[key] || '—'}</p>)}</div>
+              <div className="p-2"><strong>{reportText('Seller', 'ବିକ୍ରେତା')}</strong><p className="whitespace-pre-wrap">{seller || '—'}</p>
+                {answers.shareSale === 'yes' && reportPartyFields.slice(0, 3).map(([key,en,or]) => <p key={key}>{reportText(en,or)} · {answers[key] || '—'}</p>)}</div>
               <div className="p-2">{fields.filter(([key]) => ['mouza', 'hearingDate', 'deedNumber', 'deedDate', 'registrationOffice', 'policeStation'].includes(key) && review[key].trim()).map(([key,en,or]) =>
                 <p key={key}><strong>{reportText(en,or)}</strong> · {review[key]}</p>)}</div>
               <div className="p-2"><p><strong>{reportText('Applicant', 'ଆବେଦନକାରୀ')}</strong> · {review.applicant || '—'}</p>
