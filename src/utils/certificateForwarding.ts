@@ -39,6 +39,8 @@ export function parseCertificateApplication(source: string) {
   return {
     reference: (reference || source.match(referenceValue)?.[0] || get('additional details', 'application reference number'))
       .replace(/\s/g, '').replace('–', '-').toUpperCase(),
+    salutation: get('personal details', 'salutation'),
+    gender: get('personal details', 'gender'),
     applicant: get('personal details', "applicant's name"),
     parent: get("parent's details", "father's name"),
     village: get(permanent, 'village'),

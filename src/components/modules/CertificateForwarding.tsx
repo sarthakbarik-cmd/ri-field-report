@@ -92,6 +92,44 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
     if (!application || !canDraft) return;
     const certificate = `${certificates[category]} Certificate`;
     const location = [application.village, application.circle && `${application.circle} RI Circle`, application.tahasil && `${application.tahasil} Tahasil`].filter(Boolean).join(', ');
+    if (outcome === 'recommend' && selectedCommunity) {
+      const residence = application.village ? 'village ' + application.village : '';
+      const jurisdiction = [application.circle && `${application.circle} RI Circle`, application.tahasil && `${application.tahasil} Tahasil`].filter(Boolean).join(', ');
+      const address = [residence, jurisdiction].filter(Boolean).join(residence ? ' under ' : '');
+      const salutation = /^shri$/i.test(application.salutation) ? 'Sri' : application.salutation;
+      const applicantName = [salutation, application.applicant].filter(Boolean).join(' ');
+      const child = /^male$/i.test(application.gender) ? 'son' : /^female$/i.test(application.gender) ? 'daughter' : 'child';
+      const applicant = `The applicant, ${applicantName}${application.parent ? `, ${child} of ${application.parent}` : ''},`;
+      const purpose = /^for service$/i.test(application.purpose.trim()) ? ' for service purposes'
+        : application.purpose.trim() ? ` (${application.purpose.trim()})` : '';
+      const introduction = address
+        ? `${applicant} is a permanent resident of ${address}. The applicant has applied for a ${certificate}${purpose}.`
+        : `${applicant} has applied for a ${certificate}${purpose}.`;
+      const onlineRor = ror && tenant && evidence.includes('bhulekh') ? ror : undefined;
+      const manualRor = evidence.includes('manual') && application.khata && application.landVillage;
+      const record = onlineRor || (manualRor ? { khata: application.khata, village: application.landVillage } : undefined);
+      const recordedName = onlineRor ? tenant : manualRor ? application.tenant : '';
+      const relation = confirmedRelationship && identityConfirmed ? confirmedRelationship.toLowerCase() : '';
+      const rorText = record && [
+        `The Record of Rights (RoR) for Khata No. ${record.khata} of Mouza ${record.village} was reviewed in support of the claim.`,
+        recordedName && (relation ? `The RoR records the applicant's ${relation} as ${recordedName}.` : `The RoR records ${recordedName} as a tenant.`),
+      ].filter(Boolean).join(' ');
+      const listName = { ST: 'notified list of Scheduled Tribes for Odisha', SC: 'notified list of Scheduled Castes for Odisha',
+        SEBC: 'Odisha list of Socially and Educationally Backward Classes', OBC: 'Central List of OBCs for Odisha' }[category];
+      const listedName = selectedCommunity.label.split(/[,/]/).map(name => name.trim()).find(name => nameKey(name) === nameKey(application.community));
+      const communityText = listedName
+        ? `The applicant belongs to the ${listedName} community, which is listed at Sl. No. ${selectedCommunity.number} in the ${listName}.`
+        : `The applicant's verified community corresponds to Sl. No. ${selectedCommunity.number} in the ${listName} (${selectedCommunity.label}).`;
+      const otherEvidence = evidenceOptions.filter(([key]) => key !== 'bhulekh' && (!record || key !== 'manual') && evidence.includes(key)).map(([, label]) => label.toLowerCase());
+      setDraft([
+        introduction,
+        [rorText, otherEvidence.length > 0 && `Evidence reviewed: ${otherEvidence.join(', ')}.`, communityText,
+          backward && income.trim() && `The verified annual income of the applicant's parents from all sources is Rs. ${income.trim()}.`].filter(Boolean).join(' '),
+        `The application is accordingly forwarded with a recommendation to issue a ${certificate} in favour of the applicant.`,
+      ].join('\n\n'));
+      setCopyStatus('');
+      return;
+    }
     setDraft([
       `Application ${application.reference}\n${application.applicant}${application.parent ? `, whose father is ${application.parent},` : ''} has applied for a ${certificate}${application.purpose ? ` (purpose stated: ${application.purpose})` : ''}.${location ? ` The application lists the permanent address as ${location}.` : ''}`,
       [
@@ -104,8 +142,7 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         community === 'unverified' && 'The community could not be verified.',
         backward && income.trim() && `Verified annual parental income from all sources: Rs. ${income.trim()}.`,
       ].filter(Boolean).join(' '),
-      outcome === 'recommend' ? `Issuance of the ${certificate} is recommended.`
-        : outcome === 'pending' ? `The application is forwarded for further verification. Reason: ${reason.trim()}`
+      outcome === 'pending' ? `The application is forwarded for further verification. Reason: ${reason.trim()}`
           : `Issuance of the ${certificate} is not recommended. Reason: ${reason.trim()}`,
     ].filter(Boolean).join('\n\n'));
     setCopyStatus('');
