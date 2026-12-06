@@ -383,7 +383,7 @@ export default function App() {
         </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsMutation language={language} /></div>}
-        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
+        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
           handleSelectModule('DISPATCH');
           setWorkDispatch({ year, number });
         }} /></div>}

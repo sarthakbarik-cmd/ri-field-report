@@ -1,3 +1,5 @@
+import type { RIProfile } from '../../types';
+import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { IncomingLetters } from './IncomingLetters';
 import { watchWorkHistory } from '../../services/workDeskHistory';
 import type { WorkHistoryItem, WorkSource } from '../../services/workDeskHistory';
@@ -15,6 +17,8 @@ type Work = {
   title: string;
   citizen: string;
   village: string;
+  villageCode?: string;
+  mobile?: string;
   outcome: string;
   incomingFileUrl?: string;
   dispatchNumber?: number;
@@ -48,8 +52,10 @@ function relevantDates(row: Work) {
   return [row.scheduled, row.due, row.visit, row.completed].filter(Boolean);
 }
 
-export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
+export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDispatch }: {
   language: 'en' | 'or';
+  profile: RIProfile;
+  onProfile: () => void;
   onOpenSource: (source: WorkSource) => void;
   onOpenDispatch: (year: string, number: number) => void;
 }) {
@@ -69,6 +75,14 @@ export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+
+  const villages = profile.jurisdiction?.villages ?? [];
+  const selectedVillage = editor?.villageCode
+    ? villages.find(village => village.code === editor.villageCode && village.name === editor.village)
+    : villages.find(village => village.name === editor?.village);
+  const villageValue = selectedVillage?.code ?? (editor?.village ? 'saved-village' : '');
+  const mobile = normalizeNumber(editor?.mobile ?? '').replace(/[\s()-]/g, '').replace(/^\+91(?=\d{10}$)/, '');
+  const invalidMobile = Boolean(editor?.kind === 'grievance' && mobile && !/^\d{10}$/.test(mobile));
 
   useEffect(() => {
     if (!uid) return;
@@ -139,11 +153,14 @@ export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!uid || !editor || busy || !editor.title.trim()) return;
+    if (!uid || !editor || busy || !editor.title.trim() || invalidMobile) return;
     setBusy(true);
     setError('');
     try {
-      const payload = { ...editor, title: editor.title.trim(), updatedAt: new Date().toISOString() };
+      const payload = { ...editor, ...(editor.kind === 'grievance' ? {
+        mobile,
+        villageCode: selectedVillage?.code ?? editor.villageCode ?? '',
+      } : {}), title: editor.title.trim(), updatedAt: new Date().toISOString() };
       if (editingId) await updateDoc(doc(db, 'users', uid, 'workDesk', editingId), payload);
       else await addDoc(collection(db, 'users', uid, 'workDesk'), payload);
       setEditor(undefined);
@@ -203,7 +220,28 @@ export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
         </label>
         {editor.kind === 'grievance' && <>
           <label>{t('Citizen name', 'ନାଗରିକଙ୍କ ନାମ')}<input className={field} value={editor.citizen} onChange={event => setEditor({ ...editor, citizen: event.target.value })} /></label>
-          <label>{t('Village', 'ଗ୍ରାମ')}<input className={field} value={editor.village} onChange={event => setEditor({ ...editor, village: event.target.value })} /></label>
+          <label>{t('Mobile number (optional)', 'ମୋବାଇଲ୍ ନମ୍ବର (ଇଚ୍ଛାଧୀନ)')}
+            <input className={field} type="tel" autoComplete="tel" value={editor.mobile ?? ''}
+              aria-invalid={invalidMobile || undefined} aria-describedby={invalidMobile ? 'grievance-mobile-error' : undefined}
+              onChange={event => setEditor({ ...editor, mobile: event.target.value })} />
+            {invalidMobile && <span id="grievance-mobile-error" className="text-sm text-red-800">
+              {t('Enter a 10-digit mobile number.', '୧୦ ଅଙ୍କର ମୋବାଇଲ୍ ନମ୍ବର ଲେଖନ୍ତୁ।')}
+            </span>}
+          </label>
+          <label>{t('Village (optional)', 'ଗ୍ରାମ (ଇଚ୍ଛାଧୀନ)')}
+            <select className={field} value={villageValue} onChange={event => {
+              const village = villages.find(option => option.code === event.target.value);
+              setEditor({ ...editor, village: village?.name ?? '', villageCode: village?.code ?? '' });
+            }}>
+              <option value="">{t('Select village', 'ଗ୍ରାମ ବାଛନ୍ତୁ')}</option>
+              {villageValue === 'saved-village' && <option value="saved-village">{editor.village}</option>}
+              {villages.map(village => <option key={village.code} value={village.code}>{village.name}</option>)}
+            </select>
+          </label>
+          {!villages.length && <p className="text-sm sm:col-span-2">
+            {t('Set up your village list in', 'ଗ୍ରାମ ତାଲିକା ସେଟ୍ କରନ୍ତୁ')}{' '}
+            <button type="button" className="underline" onClick={onProfile}>{t('RI Profile', 'ଅଧିକାରୀ ପ୍ରୋଫାଇଲ୍')}</button>.
+          </p>}
           <label>{t('Visit date', 'ସାକ୍ଷାତ ତାରିଖ')}<input className={field} type="date" required max={today} value={editor.visit} onChange={event => setEditor({ ...editor, visit: event.target.value })} /></label>
         </>}
         <label>{t('Scheduled date', 'ନିର୍ଦ୍ଧାରିତ ତାରିଖ')}<input className={field} type="date" value={editor.scheduled} onChange={event => setEditor({ ...editor, scheduled: event.target.value })} /></label>
@@ -217,7 +255,7 @@ export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
             onClick={() => setEditor({ ...editor, completed: today })}>
             {editor.kind === 'grievance' ? t('Resolved today', 'ଆଜି ସମାଧାନ ହେଲା') : t('Completed today', 'ଆଜି ସମ୍ପୂର୍ଣ୍ଣ ହେଲା')}
           </button>}
-          <button type="submit" className={button} disabled={busy}>{t('Save', 'ସଂରକ୍ଷଣ')}</button>
+          <button type="submit" className={button} disabled={busy || invalidMobile}>{t('Save', 'ସଂରକ୍ଷଣ')}</button>
           <button type="button" className={outline} disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel', 'ବାତିଲ')}</button>
         </div>
       </form>}
@@ -290,6 +328,9 @@ export function WorkDesk({ language, onOpenSource, onOpenDispatch }: {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 break-words">
                   <strong>{row.title}</strong>
+                  {row.kind === 'grievance' && (row.citizen || row.mobile || row.village) && <p className="text-xs text-slate-600">
+                    {[row.citizen, row.mobile, row.village].filter(Boolean).join(' · ')}
+                  </p>}
                   {row.dispatchNumber && <p className="text-xs text-slate-600">
                     {t('Dispatch no.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} {row.dispatchNumber}/{row.dispatchYear}
                     {row.dispatchCancelled && ` · ${t('Cancelled', 'ବାତିଲ')}`}
