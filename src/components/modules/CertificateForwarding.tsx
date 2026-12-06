@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import communityLists from '../../data/certificateCommunities.json';
 import { useState } from 'react';
 import type { RIProfile } from '../../types';
@@ -46,16 +47,20 @@ function locationKey(value: string) {
 const input = 'block w-full rounded-lg border border-slate-300 bg-white p-2';
 const button = 'rounded-lg bg-emerald-800 px-3 py-2 text-white disabled:opacity-50';
 
-export function CertificateForwarding({ uid, profile, language, onProfile }: { uid?: string; profile: RIProfile; language: 'or' | 'en'; onProfile: () => void }) {
+export function CertificateForwarding({ uid, profile, language, onProfile, importedSource, renderBhulekh }: { uid?: string; profile: RIProfile; language: 'or' | 'en'; onProfile: () => void; importedSource?: string; renderBhulekh?: (application: ReturnType<typeof parseCertificateApplication>, apply: (record: KhataSelection, selectedTenant?: string) => void, birthVerification: boolean) => ReactNode }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
-  const [category, setCategory] = useState<keyof typeof certificates>('ST');
-  const [source, setSource] = useState('');
-  const [application, setApplication] = useState<ReturnType<typeof parseCertificateApplication>>();
+  const imported = importedSource ? parseCertificateApplication(importedSource) : undefined;
+  const [category, setCategory] = useState<keyof typeof certificates>(() => {
+    const code = imported?.reference.match(/^E-(ST|SC|SEB|OBC)/)?.[1];
+    return code === 'SEB' ? 'SEBC' : code === 'SC' || code === 'OBC' ? code : 'ST';
+  });
+  const [source, setSource] = useState(importedSource ?? '');
+  const [application, setApplication] = useState<ReturnType<typeof parseCertificateApplication>>(imported);
   const [lookupError, setLookupError] = useState('');
   const [ror, setRor] = useState<KhataSelection>();
   const [tenant, setTenant] = useState('');
   const [community, setCommunity] = useState('');
-  const [communitySearch, setCommunitySearch] = useState('');
+  const [communitySearch, setCommunitySearch] = useState(imported?.community ?? '');
   const [evidence, setEvidence] = useState<string[]>([]);
   const [nameFinding, setNameFinding] = useState('');
   const [otherRelationship, setOtherRelationship] = useState('');
@@ -112,9 +117,9 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       const address = [residence, jurisdiction].filter(Boolean).join(residence ? ' under ' : '');
       const salutation = /^shri$/i.test(application.salutation) ? 'Sri' : application.salutation;
       const applicantName = [salutation, application.applicant].filter(Boolean).join(' ');
-      const child = /^male$/i.test(application.gender) ? 'son' : /^female$/i.test(application.gender) ? 'daughter' : 'child';
+      const child = /^male$/i.test(application.gender) ? 'S/o' : /^female$/i.test(application.gender) ? 'D/o' : 'child of';
       const spouse = (birthVerification || externalVerification) && application.spouse.trim() ? `wife of ${application.spouse.trim()}` : '';
-      const family = [application.parent && `${child} of ${application.parent}`, spouse].filter(Boolean).join(' and ');
+      const family = [application.parent && `${child} ${application.parent}`, spouse].filter(Boolean).join(' and ');
       const applicant = `The applicant, ${applicantName}${family ? `, ${family}` : ''},`;
       const currentJurisdiction = [application.presentCircle && `${application.presentCircle} RI Circle`, application.presentTahasil && `${application.presentTahasil} Tahasil`].filter(Boolean).join(', ');
       const purpose = /^for service$/i.test(application.purpose.trim()) ? ' for service purposes'
@@ -132,8 +137,11 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         return;
       }
       if (!selectedCommunity) return;
+      const verificationCircle = profile.riCircle || application.circle.trim();
+      const verificationTahasil = profile.tahasil || application.permanentTahasil.trim();
+      const referralOffice = verificationCircle ? `${verificationCircle} RI Circle` : `the RI office for ${verificationTahasil} Tahasil`;
       const introduction = birthVerification
-        ? `${applicant} presently resides in village ${application.presentVillage} under ${currentJurisdiction}. The application was referred to ${profile.riCircle} RI Circle for verification of caste status by birth.`
+        ? `${applicant} presently resides in village ${application.presentVillage} under ${currentJurisdiction}. The application was referred to ${referralOffice} for verification of caste status by birth.`
         : address
         ? `${applicant} is a permanent resident of ${address}. The applicant has applied for a ${certificate}${purpose}.`
         : `${applicant} has applied for a ${certificate}${purpose}.`;
@@ -142,12 +150,12 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
       const record = onlineRor || (manualRor ? { khata: application.khata, village: application.landVillage } : undefined);
       const recordedName = onlineRor ? tenant : manualRor ? application.tenant : '';
       const relation = confirmedRelationship && identityConfirmed ? confirmedRelationship.toLowerCase() : '';
-      const verificationLocation = birthVerification ? ` under ${profile.riCircle} RI Circle, ${profile.tahasil} Tahasil` : '';
+      const verificationLocation = birthVerification ? [' under ' + referralOffice, verificationCircle && verificationTahasil && `${verificationTahasil} Tahasil`].filter(Boolean).join(', ') : '';
       const rorText = record && [
         `The Record of Rights (RoR) for Khata No. ${record.khata} of Mouza ${record.village}${verificationLocation} was reviewed in support of the claim.`,
         recordedName && (relationship === 'self' && identityConfirmed
           ? `The RoR lists the applicant as a recorded tenant under the name ${recordedName}.`
-          : relation ? `The RoR records the applicant's ${relation} as ${recordedName}.` : `The RoR records ${recordedName} as a tenant.`),
+          : relation ? `The applicant's ${relation} appears in the RoR as ${recordedName}.` : `The RoR records ${recordedName} as a tenant.`),
       ].filter(Boolean).join(' ');
       const listName = { ST: 'notified list of Scheduled Tribes for Odisha', SC: 'notified list of Scheduled Castes for Odisha',
         SEBC: 'Odisha list of Socially and Educationally Backward Classes', OBC: 'Central List of OBCs for Odisha' }[category];
@@ -249,6 +257,15 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         </label>)}
       </div>
       <div className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2">
+        {importedSource !== undefined && <label>Applicant gender
+          <select className={input} value={application.gender.toLowerCase()} onChange={event => {
+            setApplication({ ...application, gender: event.target.value }); setDraft('');
+          }}>
+            <option value="">Unspecified</option>
+            <option value="male">Male</option>
+            <option value="female">Female</option>
+          </select>
+        </label>}
         {fields.filter(([key]) => !externalVerification || ['reference', 'applicant', 'parent', 'village', 'purpose', 'community'].includes(key)).map(([key, en, or]) => <label key={key}>{t(en, or)}{['reference', 'applicant'].includes(key) && ' *'}
           <input className={input} value={application[key]} onChange={event => {
             setApplication({ ...application, [key]: event.target.value });
@@ -303,7 +320,9 @@ export function CertificateForwarding({ uid, profile, language, onProfile }: { u
         }}
       /></div> : uid ? <p>{t('Set up your Bhulekh villages in ', 'ଭୂଲେଖ ମୌଜା ସେଟ୍ କରନ୍ତୁ ')}
         <button type="button" className="underline" onClick={onProfile}>{t('RI Profile', 'ଅଧିକାରୀ ପ୍ରୋଫାଇଲ୍')}</button>.
-      </p> : <p>{t('Sign in to use your Bhulekh village list.', 'ଭୂଲେଖ ମୌଜା ତାଲିକା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
+      </p> : renderBhulekh ? renderBhulekh(application, (result, selectedTenant) => {
+        setRor(result); setTenant(selectedTenant ?? ''); resetTenantFindings(); setDraft('');
+      }, birthVerification) : <p>{t('Sign in to use your Bhulekh village list.', 'ଭୂଲେଖ ମୌଜା ତାଲିକା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
       </section>
       {lookupError && <p role="alert">{lookupError}</p>}
       {ror && <div className="space-y-2 rounded-xl border bg-white p-4">

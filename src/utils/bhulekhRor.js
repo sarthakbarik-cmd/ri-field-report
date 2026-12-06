@@ -75,10 +75,10 @@ export function rorCacheKey(codes, khata, uid) {
   return `ri-test-ror:v1:${JSON.stringify([uid, district, tahasil, village, khata])}`;
 }
 
-export async function fetchBrowserRoR(source, abortSignal, allowFrontOnly = false) {
+export async function fetchBrowserRoR(source, abortSignal, allowFrontOnly = false, request = fetch) {
   const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(15000)]);
   const read = async url => {
-    const response = await fetch(url, { credentials: 'omit', signal });
+    const response = await request(url, { credentials: 'omit', signal });
     if (!response.ok) throw new Error('Bhulekh did not return the RoR.');
     return response.text();
   };

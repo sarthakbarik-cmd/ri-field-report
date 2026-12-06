@@ -1,0 +1,36 @@
+{
+  "manifest_version": 3,
+  "name": "RI Field Report \u2013 eDistrict Forwarding",
+  "version": "0.3.0",
+  "description": "Prepare a forwarding draft from the open Odisha eDistrict application.",
+  "permissions": [
+    "clipboardWrite",
+    "storage"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://edistrict.odisha.gov.in/viewCitizenApplication.do*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://revenue.shopodisha.in/"
+      ],
+      "js": [
+        "profile-bridge.js"
+      ],
+      "run_at": "document_start"
+    }
+  ],
+  "host_permissions": [
+    "https://bhulekh.ori.nic.in/*"
+  ],
+  "background": {
+    "service_worker": "bhulekh-worker.js"
+  }
+}

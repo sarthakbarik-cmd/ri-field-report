@@ -37,6 +37,19 @@ import { ArrowLeft } from 'lucide-react';
 
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
+  const [connectExtension] = useState(() => window.location.hash === '#connect-edistrict-extension');
+  const [extensionStatus, setExtensionStatus] = useState('');
+  useEffect(() => {
+    if (!connectExtension) return;
+    const connected = () => setExtensionStatus('Jurisdiction connected. Return to the eDistrict popup.');
+    const failed = () => setExtensionStatus('Could not connect. Check that the extension is installed and active.');
+    window.addEventListener('ri-edistrict-jurisdiction-connected', connected);
+    window.addEventListener('ri-edistrict-jurisdiction-error', failed);
+    return () => {
+      window.removeEventListener('ri-edistrict-jurisdiction-connected', connected);
+      window.removeEventListener('ri-edistrict-jurisdiction-error', failed);
+    };
+  }, [connectExtension]);
   const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
   const [workSource, setWorkSource] = useState<WorkSource>();
   const [cases, setCases] = useState<CaseData[]>([]);
@@ -354,6 +367,20 @@ export default function App() {
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
           <EncroachmentModule language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
         </div>}
+        {connectExtension && <section className="mx-auto my-4 max-w-2xl space-y-2 rounded-xl border bg-white p-4">
+          <h2 className="text-lg font-bold">Connect eDistrict extension</h2>
+          <p>Share your RI circle, Tahasil, district and configured Bhulekh villages with the extension on this browser.</p>
+          {!loading && <p>{!user ? 'Sign in with your RI Field Report account first.'
+            : !riProfile.jurisdiction?.villages.length ? 'Configure Bhulekh villages in RI Profile first.' : null}</p>}
+          <button type="button" disabled={loading || !user || !riProfile.jurisdiction?.villages.length}
+            className="rounded-lg border px-3 py-2 disabled:opacity-50" onClick={() => {
+              setExtensionStatus('Connecting…');
+              window.dispatchEvent(new CustomEvent('ri-edistrict-share-jurisdiction', {
+                detail: { riCircle: riProfile.riCircle, district: riProfile.district, tahasil: riProfile.tahasil, jurisdiction: riProfile.jurisdiction },
+              }));
+            }}>Share jurisdiction</button>
+          {extensionStatus && <p role="status">{extensionStatus}</p>}
+        </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsMutation language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {

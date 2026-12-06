@@ -10,10 +10,10 @@ export const districts = [
   ['23', 'ସୁବର୍ଣ୍ଣପୁର'], ['12', 'ସମ୍ବଲପୁର'],
 ];
 
-export async function fetchBhulekhLocations(dCode, tCode, signal) {
+export async function fetchBhulekhLocations(dCode, tCode, signal, request = fetch) {
   const operation = tCode ? 'VillagesUnicode' : 'TahasilsUnicode';
   const query = new URLSearchParams(tCode ? { dCode, tCode } : { dCode });
-  const response = await fetch(`https://bhulekh.ori.nic.in/bhulekhservice.asmx/${operation}?${query}`, {
+  const response = await request(`https://bhulekh.ori.nic.in/bhulekhservice.asmx/${operation}?${query}`, {
     credentials: 'omit',
     signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
   });
