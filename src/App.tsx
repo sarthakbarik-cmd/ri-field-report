@@ -1,3 +1,4 @@
+import { WorkDeskCalendarConnection } from './components/modules/WorkDeskCalendarConnection';
 import { CertificateForwarding } from './components/modules/CertificateForwarding';
 import { LrmsMutation } from './components/modules/LrmsMutation';
 import type { WorkSource } from './services/workDeskHistory';
@@ -218,6 +219,8 @@ export default function App() {
       setCurrentView('report');
     }
   };
+
+  if (window.location.hash === '#work-desk-calendar') return <WorkDeskCalendarConnection />;
 
   return (
     <div className="ri-app min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
