@@ -149,7 +149,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
 
   function open(kind: Work['kind']) {
     setEditingId('');
-    setEditor({ ...empty, kind, visit: kind === 'grievance' ? selectedDay || today : '', scheduled: kind === 'task' ? selectedDay : '' });
+    const grievanceDate = kind === 'grievance' ? dispatchDate() : '';
+    setEditor({ ...empty, kind, visit: grievanceDate, scheduled: grievanceDate || selectedDay });
   }
 
   async function save(event: FormEvent) {
