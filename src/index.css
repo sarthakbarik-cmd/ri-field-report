@@ -504,3 +504,36 @@
     padding-bottom: 4pt;
   }
 }
+
+.offline-report-pdf {
+  position: absolute;
+  top: 0;
+  left: -1200px;
+  width: 186mm;
+  background: white;
+  pointer-events: none;
+}
+
+.offline-report-pdf .pdf-page {
+  margin: 0;
+  padding: 0;
+  display: block;
+}
+
+.offline-report-pdf table {
+  border-collapse: collapse;
+  border: 1px solid #1e293b;
+  width: 100%;
+  margin-block: 4px;
+}
+
+.offline-report-pdf :is(th, td) {
+  border: 1px solid #334155;
+  padding: 3px 6px;
+  color: #0f172a;
+}
+
+.offline-report-pdf th {
+  background-color: #f1f5f9;
+  font-weight: 700;
+}
