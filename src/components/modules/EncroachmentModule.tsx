@@ -1,4 +1,5 @@
-import { PrintReportButton } from '../common/PrintReport';
+import { renderGForm } from '../../utils/encroachmentPdf';
+import { openReportPdf, PrintReportButton } from '../common/PrintReport';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -8,7 +9,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { watchProfileSignature } from '../../services/profileSignatures';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  archiveGForm, changeGStart, downloadGForm, readGFormSignature, financialYear, followUpFields, gSerial, issueGForm,
+  archiveGForm, changeGStart, downloadGForm, readGFormPdf, readGFormSignature, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
 import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
@@ -269,7 +270,12 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
         </button>
       </div>}
       {showDraft && <Suspense fallback={<p>Loading report…</p>}>
-        <PrintReportButton targetId="g-form-draft" language={language} disabled={signed && !signature} />
+        <button type="button" className={outline} disabled={busy || (signed && !signature)}
+          onClick={() => void perform(() => openReportPdf(() => renderGForm({
+            ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0,
+          }, signed ? signature : undefined)))}>
+          {language === 'or' ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}
+        </button>
         <EncroachmentReportPreview targetId="g-form-draft" entry={{ ...finalizedForm, id, year: currentYear, serial: 0,
           reportDate: today, followUp: {}, pdfParts: 0 }} signature={signed ? signature : undefined} />
       </Suspense>}
@@ -295,7 +301,10 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
       <details>
         <summary>View report</summary>
         <Suspense fallback={<p>Loading report…</p>}>
-          <PrintReportButton targetId="g-form-issued" language={language} disabled={active.signed !== false && issuedSignature?.id !== active.id} />
+          {Boolean(active.pdfParts) && <button type="button" className={outline} disabled={busy}
+            onClick={() => void perform(() => openReportPdf(() => readGFormPdf(uid, active)))}>
+            {language === 'or' ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF'}
+          </button>}
           <EncroachmentReportPreview targetId="g-form-issued" entry={active}
             signature={issuedSignature?.id === active.id ? issuedSignature?.image : undefined} />
         </Suspense>

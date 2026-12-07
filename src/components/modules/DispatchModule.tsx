@@ -1,14 +1,14 @@
 import { renderDispatchPdf } from '../../utils/dispatchPdf';
 import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
-import { PrintReportButton } from '../common/PrintReport';
+import { openReportPdf } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -520,9 +520,13 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-3 border-t border-emerald-900/15 pt-4">
-        <PrintReportButton targetId="dispatch-draft-letter" language={interfaceLanguage}
+        <button type="button" className={buttonClass}
           disabled={busy || !draft.body.trim() || (signed && (!signature || signatureLoading))}
-          label={t('Print draft / Save as PDF', 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ / PDF')} />
+          onClick={() => void openReportPdf(() => renderDispatchPdf({
+            ...draft, id, number: 0, date: dispatchDate(), office, officer, layout,
+          }, signed ? signature : undefined)).catch(error => setNotice(error.message))}>
+          {t('Preview / Print draft PDF', 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
+        </button>
       {uid ? <>
         {paperField}
         <p>{t("Check the letter before issuing. The register assigns its official number and date.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
@@ -560,6 +564,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <div className="flex flex-wrap gap-3">
         {archiveAction(issued)}
+        {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button type="button" className={buttonClass}
+          onClick={() => void openReportPdf(() => readDispatchPdf(uid, issued)).catch(error => setNotice(error.message))}>
+          {t('Preview / Print issued PDF', 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
+        </button>}
         {issued.incoming && <a className="text-emerald-900 underline" href={issued.incoming.url} target="_blank" rel="noreferrer">
           {t('Open original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.reference}
         </a>}
@@ -567,8 +575,6 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
       {issued.body && issued.layout && <details>
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
         {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
-        {!issued.cancelledReason && <PrintReportButton targetId="dispatch-issued-letter" language={interfaceLanguage}
-          disabled={Boolean(issued.signedBy && archivedSignature?.entry !== issued)} />}
       </details>}
       {!issued.cancelledReason && uid && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();

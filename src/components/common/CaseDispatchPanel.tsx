@@ -1,7 +1,7 @@
 import { renderOfflineReportPdf } from '../../utils/offlineReportPdf';
 import { prepareReportPdf } from '../../utils/reportPdf';
 import type { LegalHeirEnquiryCase } from '../../types';
-import { PrintReportButton, ReportSignature } from './PrintReport';
+import { openReportPdf, PrintReportButton, ReportSignature } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readDispatchPdf, readLegalDispatchPreview, uploadDispatchPdf } from '../../services/dispatchRegister';
@@ -155,24 +155,20 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     }
   }
 
-  async function previewOfflinePdf() {
+  async function previewPdf() {
     if (running.current) return;
-    const tab = window.open('about:blank', '_blank');
-    if (!tab) { setNotice('Allow pop-ups to open the PDF preview.'); return; }
-    tab.opener = null;
     running.current = true;
     setBusy(true);
     setNotice('');
     try {
-      const target = document.getElementById(targetId);
-      if (!issued && !target) throw new Error('Open the report preview first.');
-      const blob = issued ? await readDispatchPdf(uid, issued)
-        : new Blob([new Uint8Array(await renderOfflineReportPdf(target!))], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      tab.location.replace(url);
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      await openReportPdf(async () => {
+        if (issued) return readDispatchPdf(uid, issued);
+        const target = document.getElementById(targetId);
+        if (!target) throw new Error('Open the report preview first.');
+        return kind === 'offline-correction' ? renderOfflineReportPdf(target)
+          : prepareReportPdf(target, signed ? image : undefined, draft.language)();
+      });
     } catch (error) {
-      tab.close();
       setNotice(error instanceof Error ? error.message : 'Could not open the PDF.');
     } finally {
       setBusy(false);
@@ -234,16 +230,14 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
       {issued.reference && <p>{labels.reference} {issued.reference}</p>}
       <div className="flex flex-wrap gap-2">
         {issued.driveArchive?.url ? <a className={button} href={issued.driveArchive.url} target="_blank" rel="noreferrer">
-          {kind === 'offline-correction' ? (odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF in Drive') : (odiaUi ? 'Drive ରେ PDF ଖୋଲନ୍ତୁ' : 'Open PDF in Google Drive')}
+          {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF in Drive'}
         </a> : <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
           {odiaUi ? 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ' : 'Download archived PDF'}
         </button>}
-        {kind === 'offline-correction' && !issued.driveArchive?.url && Boolean(issued.pdfParts) && <button
-          className={button} type="button" disabled={busy} onClick={() => void previewOfflinePdf()}>
+        {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button
+          className={button} type="button" disabled={busy} onClick={() => void previewPdf()}>
           {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF'}
         </button>}
-        {archivedPreview && !previewLoading && !issued.cancelledReason &&
-          <PrintReportButton targetId={targetId} language={language} />}
         {!archivedPreview && !previewLoading && <p className="basis-full">
           {odiaUi ? 'ଜାରି ହୋଇଥିବା ପ୍ରତି ପାଇଁ ସଂରକ୍ଷିତ PDF ବ୍ୟବହାର କରନ୍ତୁ।' : 'Use the archived PDF for the issued copy.'}
         </p>}
@@ -271,10 +265,8 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
           <input type="text" inputMode="numeric" className="ml-2 w-20 rounded border p-1" value={paper}
             placeholder={odiaUi ? '୦' : '0'} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>}
-        {kind === 'offline-correction' ? <button type="button" className={button} disabled={busy || (signed && !image)}
-          onClick={() => void previewOfflinePdf()}>{odiaUi ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}</button>
-          : <PrintReportButton targetId={targetId} language={language} disabled={busy || (signed && !image)}
-            label={odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ / PDF' : 'Print draft / Save as PDF'} />}
+        <button type="button" className={button} disabled={busy || (signed && !image)}
+          onClick={() => void previewPdf()}>{odiaUi ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}</button>
         <button type="button" className={button} disabled={busy || !driveAccount || Boolean(blocked) || (signed && !image)} onClick={() => void generate()}>
           {signed
             ? (odiaUi ? 'ସ୍ୱାକ୍ଷର ସହ ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ' : 'Issue signed & save PDF')

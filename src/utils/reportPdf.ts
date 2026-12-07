@@ -74,7 +74,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     const alignment = node.classList.contains('text-right') ? 'right' :
       node.classList.contains('text-center') || (legal && node.closest('.text-center')) ? 'center' : undefined;
     if (/^(?:H[1-6]|P|DT|DD|SPAN|STRONG|B|LI|LABEL)$/.test(tag) && !node.querySelector('img, svg, table')) {
-      if (legal && node.matches(dispatchNumber)) return [{ text: '', id: 'legal-dispatch-number' }];
+      if (legal && node.matches(dispatchNumber)) return [{ text: 'Letter No.: —', id: 'legal-dispatch-number' }];
       if (legal && node.matches(dispatchDate)) return [text(node.textContent ?? '', { id: 'legal-dispatch-date', alignment: 'right' })];
       const value = node.textContent?.replace(/\s+/g, ' ').trim();
       if (!value) return [];
@@ -104,7 +104,8 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     if (legal && number && date) {
       const metadata = content.find(block => Array.isArray(block.columns) &&
         (block.columns as PdfBlock[]).some(cell => cell.id === 'legal-dispatch-number'));
-      for (const cell of (metadata?.columns ?? []) as PdfBlock[]) {
+      if (!metadata) throw new Error('The report is missing its dispatch number field.');
+      for (const cell of metadata.columns as PdfBlock[]) {
         if (cell.id === 'legal-dispatch-number') cell.text = `Letter No.: ${number}`;
         if (cell.id === 'legal-dispatch-date') cell.text = `Date: ${date}`;
       }

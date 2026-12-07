@@ -30,3 +30,19 @@ export function ReportSignature({ targetId, signature }: { targetId: string; sig
     <img className="report-profile-signature" src={signature} alt="RI signature" />, slot, String(index),
   )) : null;
 }
+
+export async function openReportPdf(load: () => Promise<Blob | Uint8Array>) {
+  const tab = window.open('about:blank', '_blank');
+  if (!tab) throw new Error('Allow pop-ups to open the PDF preview.');
+  tab.opener = null;
+  try {
+    const pdf = await load();
+    const url = URL.createObjectURL(pdf instanceof Blob ? pdf :
+      new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }));
+    tab.location.replace(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    tab.close();
+    throw error;
+  }
+}
