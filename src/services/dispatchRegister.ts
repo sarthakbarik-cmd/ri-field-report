@@ -237,7 +237,7 @@ export async function saveArchivedPdf(ref: DocumentReference, pdf: Uint8Array) {
   });
 }
 
-function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array) {
+export function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array) {
   if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The PDF is empty or exceeds the 6 MB archive limit.');
   const count = Math.ceil(pdf.length / partSize);
   for (let index = 0; index < count; index++) {

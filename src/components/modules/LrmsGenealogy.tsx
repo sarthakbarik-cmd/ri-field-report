@@ -81,7 +81,7 @@ export function MutationGenealogyPage({ family, language, caseNumber }: { family
   const members = family?.members.filter(member => member.name.trim()) ?? [];
   if (!family?.root.trim() || !members.length) return null;
   const t = (en: string, or: string) => language === 'or' ? or : en;
-  return <section className="space-y-3 border-t pt-4 print:break-before-page">
+  return <section data-report-page-break className="space-y-3 border-t pt-4 print:break-before-page">
     <h2 className="text-center text-lg font-bold">{t('Succession genealogy', 'ଉତ୍ତରାଧିକାର ବଂଶାବଳୀ')}</h2>
     <p className="text-center">{t('Mutation Case No.', 'ମ୍ୟୁଟେସନ୍ ମାମଲା ସଂଖ୍ୟା')} {caseNumber}</p>
     <RevenueLineGenealogyTree rootName={family.root} rootSubtitle={t('Deceased', 'ମୃତ')}

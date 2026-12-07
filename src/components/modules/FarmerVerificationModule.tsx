@@ -2142,7 +2142,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
 
           {/* THE SINGLE-PAGE REPORT CONTAINER */}
-          <ReportPreviewAction targetId="farmer-verification-single-page" language={language} />
+          <ReportPreviewAction targetId="farmer-verification-single-page" workspace="farmer-verification" caseId={caseData.id} language={language} />
             <div
             id="farmer-verification-single-page" data-report-source
             className="bg-white p-6 sm:p-8 rounded-xl border border-slate-300 shadow-md text-slate-900 font-sans space-y-2.5 print:p-2 print:m-0 print:border-none print:shadow-none"

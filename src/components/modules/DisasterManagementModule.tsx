@@ -1453,7 +1453,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
               
             </div>
 
-            <ReportPreviewAction targetId="disaster-report" />
+            <ReportPreviewAction targetId="disaster-report" workspace="house-damage" caseId={records.length ? JSON.stringify([eventConfig.id, eventConfig.reportDate]) : undefined} />
             {/* A4 High-Contrast White Sheet Container */}
             <div id="disaster-report" data-report-source className="bg-white text-slate-900 p-8 sm:p-12 rounded-2xl border border-slate-300 shadow-md max-w-5xl mx-auto space-y-6 print:p-0 print:border-none print:shadow-none print:max-w-none">
               {/* Header */}

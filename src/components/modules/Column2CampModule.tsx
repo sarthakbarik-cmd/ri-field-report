@@ -1945,7 +1945,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
                 </button>}
             </div>}
-            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} appliedSignature={record.riSignatureDataUrl} />
+            <ReportPreviewAction targetId="column2-camp-annexure2-print" workspace="column-2-camp" caseId={record.id} language={language} appliedSignature={record.riSignatureDataUrl} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">

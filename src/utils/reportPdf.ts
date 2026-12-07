@@ -3,8 +3,9 @@ import { letterNumberLine } from './dispatchLetter';
 
 type PdfBlock = Record<string, unknown>;
 
-export function prepareReportPdf(root: HTMLElement, signature?: string, language: 'en' | 'or' = 'or') {
+export function prepareReportPdf(root: HTMLElement, signature?: string, language: 'en' | 'or' = 'or', workspaceNumbering = false) {
   const legal = root.hasAttribute('data-legal-heir-layout');
+  const landscape = root.hasAttribute('data-landscape-report');
   const headingSize = legal ? 10.5 : 12;
   const dispatchNumber = '[data-dispatch-number]';
   const dispatchDate = '[data-dispatch-date]';
@@ -91,7 +92,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       return [{ stack: children, ...(groupedWithWitnesses ? {} : { unbreakable: true }),
         alignment: alignment ?? 'right', margin: legal ? [0, 3, 0, 0] : [0, 5, 0, 5] }];
     }
-    return children;
+    return node.hasAttribute('data-report-page-break') ? [{ stack: children, pageBreak: 'before' }] : children;
   }
 
   const sections = Array.from(root.querySelectorAll(':scope > .pdf-page'));
@@ -100,7 +101,7 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
   })) : Array.from(root.childNodes).flatMap(blocks);
   if (!content.length) throw new Error('The report preview has no printable content.');
 
-  return (number?: number, date?: string) => {
+  return (number?: number | string, date?: string) => {
     if (legal && number && date) {
       const metadata = content.find(block => Array.isArray(block.columns) &&
         (block.columns as PdfBlock[]).some(cell => cell.id === 'legal-dispatch-number'));
@@ -111,9 +112,12 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       }
     }
     return renderTextPdf({
-      pageSize: 'A4', pageMargins: legal ? [30, 24, 30, 26] : [45, 42, 45, 40],
+      pageSize: 'A4', pageOrientation: landscape ? 'landscape' : 'portrait', pageMargins: legal ? [30, 24, 30, 26] : [45, 42, 45, 40],
       defaultStyle: { font: legal ? 'LegalReport' : 'Odia', fontSize: 10, lineHeight: 1.12, color: '#17242c' },
-      ...(!legal && number && date ? { header: { text: runs(letterNumberLine(language, String(number), date)),
+      ...(workspaceNumbering ? { header: { text: runs(number && date
+        ? (language === 'or' ? `ରିପୋର୍ଟ କ୍ରମିକ ସଂଖ୍ୟା: ${number} · ଜାରି ତାରିଖ: ${date}` : `Report Sl. No.: ${number} · Issued: ${date}`)
+        : (language === 'or' ? 'ରିପୋର୍ଟ କ୍ରମିକ ସଂଖ୍ୟା: —' : 'Report Sl. No.: —')),
+        margin: [45, 15, 45, 0], fontSize: 9 } } : !legal && number && date ? { header: { text: runs(letterNumberLine(language, String(number), date)),
         margin: [45, 15, 45, 0], fontSize: 9 } } : {}),
       footer: (page: number, count: number) => ({ text: `${page} / ${count}`, alignment: 'center', fontSize: 8 }),
       ...(legal ? { pageBreakBefore: (node: { headlineLevel?: number }, context: { getFollowingNodesOnPage(): unknown[] }) =>
