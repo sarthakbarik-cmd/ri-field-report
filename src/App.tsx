@@ -208,7 +208,7 @@ export default function App() {
       url.hash = mod === 'CERTIFICATE_FORWARDING' ? 'certificate-forwarding' : mod === 'LRMS_MUTATION' ? 'lrms-mutation' : mod === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
       window.history.replaceState(null, '', url);
     }
-    setActiveModule(mod);
+    setActiveModule(mod === 'KHANA_2' ? 'COLUMN_2_CAMP' : mod);
     setCurrentView('dashboard');
     window.scrollTo(0, 0);
   };
@@ -217,6 +217,7 @@ export default function App() {
     handleSelectModule(source.module);
     setWorkSource(source);
     if (source.module === 'KHANA_2') {
+      setActiveModule('KHANA_2');
       setActiveCase(source.case);
       setCurrentView('report');
     }
@@ -236,7 +237,7 @@ export default function App() {
         language={language}
         riProfile={riProfile}
         onToggleLanguage={() => void toggleLanguage()}
-        onNewCase={handleNewCase}
+        onNewCase={() => handleSelectModule('COLUMN_2_CAMP')}
         onGoToDashboard={() => handleSelectModule('HOME')}
         onOpenAILog={activeCase ? () => setShowAILogModal(true) : undefined}
         onOpenRIProfile={() => setShowRIProfileModal(true)}
@@ -250,10 +251,7 @@ export default function App() {
           <Dashboard
             cases={cases}
             riProfile={riProfile}
-            onNewCase={() => {
-              handleNewCase();
-              setActiveModule('KHANA_2');
-            }}
+            onNewCase={() => handleSelectModule('COLUMN_2_CAMP')}
             onOpenCase={(id, step) => {
               handleOpenCase(id, step);
               setActiveModule('KHANA_2');
@@ -270,28 +268,13 @@ export default function App() {
           />
         )}
 
-        {(activeModule === 'KHANA_2' || activeModule === 'COLUMN_2_CAMP') && (
-          <nav aria-label="Column 2 / Khana-2 mode" className="mx-auto flex max-w-6xl flex-wrap gap-2 px-4 pt-4 print:hidden">
-            <button type="button" aria-pressed={activeModule === 'COLUMN_2_CAMP'}
-              className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-indigo-700 aria-pressed:text-white"
-              onClick={() => { if (activeModule !== 'COLUMN_2_CAMP') handleSelectModule('COLUMN_2_CAMP'); }}>
-              {language === 'or' ? 'କ୍ୟାମ୍ପ' : 'Camp Mode'}
-            </button>
-            <button type="button" aria-pressed={activeModule === 'KHANA_2'}
-              className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-indigo-700 aria-pressed:text-white"
-              onClick={() => { if (activeModule !== 'KHANA_2') handleSelectModule('KHANA_2'); }}>
-              {language === 'or' ? 'ଅଫଲାଇନ ସଂଶୋଧନ' : 'Offline Correction Mode'}
-            </button>
-          </nav>
-        )}
-
         {/* MODULE 1: KHANA-2 RECORD CORRECTION */}
         {activeModule === 'KHANA_2' && (
           <>
             {currentView === 'dashboard' && (
               <Khana2Module
                 cases={cases}
-                onNewCase={handleNewCase}
+                onNewCase={() => handleSelectModule('COLUMN_2_CAMP')}
                 onOpenCase={handleOpenCase}
                 onViewReport={handleViewReport}
                 onDeleteCase={handleDeleteCase}
@@ -398,6 +381,7 @@ export default function App() {
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule
+            onOpenLegacyCases={() => { setActiveModule('KHANA_2'); setCurrentView('dashboard'); }}
             initialReport={workSource?.module === 'COLUMN_2_CAMP' ? workSource.case : undefined}
             onBackToDashboard={() => setActiveModule('HOME')}
             onOpenInKhana2={(correction) => {

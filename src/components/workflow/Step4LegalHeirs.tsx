@@ -379,7 +379,6 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
               }
               return updated;
             }
-            if (value === true && field === 'isApplicant') return { ...h, isApplicant: false };
             if (value === true && field === 'isPrimaryContact') return { ...h, isPrimaryContact: false };
             return h;
           });

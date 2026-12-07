@@ -319,6 +319,7 @@ export type CaseStatus = 'Draft' | 'Verification Pending' | 'Completed';
 export interface CaseData {
   completedAt?: string;
   sourceCampRecordId?: string;
+  sourceAnnexureII?: Pick<Column2CampRecord, 'enquiryPlace' | 'enquiryDate' | 'recordedTenantsText' | 'heirSignatures' | 'witnessSignatures' | 'riSignatureDataUrl'>;
   id: string; // Case ID: K2-YYYY-TAHASIL-MOUZA-KHATA-RANDOM
   caseNo?: string; // Standardized case no: e.g. COL2/2026/01
   userId?: string;
@@ -712,6 +713,10 @@ export interface Column2CampDeceasedRtGroup {
 }
 
 export interface Column2CampRecord {
+  correctionRoute?: 'portal' | 'offline' | 'comma';
+  portalEntryDate?: string;
+  commaIntimationDate?: string;
+  commaIntimationNumber?: string;
   completedAt?: string;
   bhulekhTenants?: RecordedTenant[];
   bhulekhSource?: string;

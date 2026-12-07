@@ -1,3 +1,5 @@
+import { PrintReportButton } from '../common/PrintReport';
+import { dispatchDate } from '../../services/dispatchRegister';
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, buildCampTenantBranches } from '../../utils/bhulekhCorrection';
@@ -69,6 +71,7 @@ import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 
 interface Column2CampModuleProps {
   initialReport?: Column2CampRecord;
+  onOpenLegacyCases?: () => void;
   onBackToDashboard: () => void;
   onOpenInKhana2?: (correction: CaseData) => void;
   language: 'en' | 'or';
@@ -144,6 +147,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   initialReport,
   onBackToDashboard,
   onOpenInKhana2,
+  onOpenLegacyCases,
   language,
 }) => {
   const { user } = useAuth();
@@ -525,7 +529,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 relationship: h.relationship,
                 parentHeirId: h.parentHeirId || null,
                 isDeceased: Boolean(h.isDeceased),
-                isApplicant: h.isApplicant ?? (cIdx === 0 && idx === 0 && !h.isDeceased),
+                isApplicant: h.isApplicant ?? false,
                 isPrimaryContact: h.isPrimaryContact,
                 maritalStatus: h.maritalStatus,
                 mobileNumber: h.phone || (cIdx === 0 && idx === 0 ? kCase.applicantPhone || '' : ''),
@@ -570,9 +574,13 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
   const [continuingCorrection, setContinuingCorrection] = useState(false);
   const handleSendToKhana2 = async () => {
-    if (continuingCorrection) return;
+    if (continuingCorrection || record.correctionRoute !== 'offline') return;
     if (!campTenantsReviewed) {
       showNotice('error', 'Mark each Bhulekh tenant as alive or deceased first.');
+      return;
+    }
+    if (!livingHeirs.some(heir => heir.isApplicant)) {
+      showNotice('error', 'Select at least one applicant in Annexure II before continuing.');
       return;
     }
     if (!record.mouza.trim() || !record.khataNo.trim() || !rtGroups.some(group => group.deceasedRtName.trim())) {
@@ -582,7 +590,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     const newCase = createNewEmptyCase();
     newCase.id = `camp-correction-${record.id}`;
     newCase.sourceCampRecordId = record.id;
-    const applicantHeir = livingHeirs.find((h) => h.isApplicant) || livingHeirs[0];
+    const { enquiryPlace, enquiryDate, recordedTenantsText, heirSignatures, witnessSignatures, riSignatureDataUrl } = record;
+    newCase.sourceAnnexureII = { enquiryPlace, enquiryDate, recordedTenantsText, heirSignatures, witnessSignatures, riSignatureDataUrl };
+    const applicantHeir = livingHeirs.find((h) => h.isApplicant);
 
     newCase.rorDocument = {
       ...newCase.rorDocument,
@@ -787,7 +797,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           if (g.id === rtGroupId && h.id === heirId) {
             return { ...h, ...updates };
           }
-          if (updates.isApplicant === true) return { ...h, isApplicant: false };
           if (updates.isPrimaryContact === true) return { ...h, isPrimaryContact: false };
           return h;
         });
@@ -953,11 +962,43 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       </label>} /></div>;
   };
 
+  const pendingComma = records.filter(row => row.correctionRoute === 'comma');
+  const saveRoute = async (updates: Partial<Column2CampRecord>) => {
+    if (!campTenantsReviewed || !record.mouza.trim() || !record.khataNo.trim()) {
+      showNotice('error', 'Complete Annexure II and review the recorded tenants first.');
+      return;
+    }
+    const updated = applyRtEntriesToRecord({ ...record, ...updates, updatedAt: new Date().toISOString() }, rtGroups);
+    try {
+      if (user) await saveCloudColumn2CampRecord(user.uid, updated);
+      setRecord(saveColumn2CampRecord(updated));
+      await loadRecords();
+      showNotice('success', 'Saved Column 2 Correction details.');
+    } catch (error) {
+      showNotice('error', error instanceof Error ? error.message : 'Could not save the correction details.');
+    }
+  };
+
   // ==================== LIST / REGISTER VIEW ====================
   if (viewMode === 'list') {
     return (
       <div className="min-h-screen bg-slate-50 text-slate-800 p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex flex-wrap gap-3 print:hidden">
+            {onOpenLegacyCases && <button type="button" className="rounded border px-3 py-2" onClick={onOpenLegacyCases}>Saved Offline Correction cases</button>}
+            {pendingComma.length > 0 && <PrintReportButton targetId="column2-comma-intimation" language={language} label={`Print comma-correction intimation (${pendingComma.length})`} />}
+          </div>
+          {pendingComma.length > 0 && <section id="column2-comma-intimation" data-report-source className="rounded border bg-white p-4">
+            <h2 className="font-bold">Khatas pending comma correction</h2>
+            <p>To the Tahasildar, {riProfile.tahasil}. Please arrange comma correction for the khatas listed below so they can be entered in the official Column-2 portal.</p>
+            <table className="w-full border-collapse text-sm"><thead><tr>
+              {['Village', 'Khata', 'Recorded tenants', 'Remarks', 'Intimation'].map(label => <th key={label} className="border p-2">{label}</th>)}
+            </tr></thead><tbody>{pendingComma.map(row => <tr key={row.id}>
+              {[row.mouza, row.khataNo, row.recordedTenantsText || row.deceasedRtName, row.remarks,
+                [row.commaIntimationNumber, row.commaIntimationDate].filter(Boolean).join(' · ') || 'Pending'].map((value, index) =>
+                <td key={index} className="border p-2">{value}</td>)}
+            </tr>)}</tbody></table>
+          </section>}
           {/* Header Bar */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -971,14 +1012,14 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               </button>
               <div>
                 <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span>Column 2 Camp</span>
+                  <span>Column 2 Correction</span>
                   <span aria-hidden="true">·</span>
                   <span>Annexure-II Field Register</span>
                 </div>
                 <h1 className="text-lg sm:text-xl font-bold text-slate-900">
                   {language === 'or'
-                    ? 'ଖାନା-୨ ସଂଶୋଧନ କ୍ୟାମ୍ପ (Annexure-II ତଦନ୍ତ ବିବରଣୀ)'
-                    : 'Column 2 Camp · Annexure-II Field Collection'}
+                    ? 'ଖାନା-୨ ସଂଶୋଧନ'
+                    : 'Column 2 Correction'}
                 </h1>
               </div>
             </div>
@@ -1251,7 +1292,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Camp Register</span>
+              <span>Column 2 Register</span>
             </button>
             <div className="min-w-0">
               <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
@@ -2100,28 +2141,28 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   <div className="font-bold text-slate-900 border-b border-slate-300 pb-0.5">
                     ଉପସ୍ଥିତ ଉତ୍ତରାଧିକାରୀଙ୍କ ସ୍ୱାକ୍ଷର (Heir / Applicant):
                   </div>
-                  {(record.heirSignatures.some((hs) => hs.signerName.trim() || hs.signatureDataUrl)
-                    ? record.heirSignatures
-                    : (() => {
-                        const applicant = livingHeirs.find((h) => h.isApplicant) || livingHeirs[0];
-                        return applicant
-                          ? [
-                              {
-                                id: `print-applicant-${applicant.id}`,
-                                role: 'HEIR_APPLICANT' as const,
-                                signerName: applicant.name,
-                                fatherOrHusbandName: applicant.fatherOrHusbandName,
-                                mobileNumber: applicant.mobileNumber || '',
-                                signatureDataUrl: '',
-                              },
-                            ]
-                          : record.heirSignatures;
-                      })()
+                  {(livingHeirs.some(heir => heir.isApplicant)
+                    ? livingHeirs.filter(heir => heir.isApplicant).map(applicant => {
+                        const matches = record.heirSignatures.filter(row => row.signerName.trim() === applicant.name.trim() &&
+                          (!row.fatherOrHusbandName || row.fatherOrHusbandName.trim() === applicant.fatherOrHusbandName?.trim()));
+                        return {
+                          id: `print-applicant-${applicant.id}`,
+                          role: 'HEIR_APPLICANT' as const,
+                          signerName: applicant.name,
+                          fatherOrHusbandName: applicant.fatherOrHusbandName,
+                          address: applicant.address || record.mouza,
+                          mobileNumber: applicant.mobileNumber || '',
+                          signatureDataUrl: matches.length === 1 && livingHeirs.filter(h => h.isApplicant && h.name.trim() === applicant.name.trim()).length === 1
+                            ? matches[0].signatureDataUrl : '',
+                        };
+                      })
+                    : record.heirSignatures
                   ).map((hs, idx) => (
                     <div key={hs.id} className="keep-together flex items-end justify-between gap-3 border-b border-dotted border-slate-300 pb-1.5">
                       <div className="min-w-0">
                         <span className="font-bold">{idx + 1}.</span>{' '}
                         <span className="font-semibold text-slate-950">{hs.signerName || '________________'}</span>
+                        <span className="block">{[hs.fatherOrHusbandName, hs.address].filter(Boolean).join(' · ')}</span>
                         {hs.mobileNumber && (
                           <span className="block text-[11px] text-slate-700 font-mono pl-4 tabular-nums">
                             Mob: {hs.mobileNumber}
@@ -2174,58 +2215,45 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Annexure-III Online Entry Reference Sheet
+                    Column 2 Correction route
                   </h3>
                   <p className="text-xs text-slate-500">
-                    One-click copy fields to speed up entering Annexure-II camp data into the Annexure-III portal, or send directly to Khana-2.
+                    Choose the next step for this Annexure II record.
                   </p>
                 </div>
 
+                <p className="text-sm"><strong>Applicants:</strong> {livingHeirs.filter(heir => heir.isApplicant).map(heir => heir.name).join(', ') || 'Select applicants in Annexure II'}</p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSendToKhana2}
-                    disabled={continuingCorrection}
-                    className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5 transition"
-                  >
-                    <FileText className="w-4 h-4 text-blue-600" />
-                    <span>{continuingCorrection ? 'Opening offline correction…' : 'Continue as offline correction'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const nextEntered = !record.annexure3Entered;
-                      const updated: Column2CampRecord = {
-                        ...record,
-                        annexure3Entered: nextEntered,
-                        annexure3EnteredAt: nextEntered ? new Date().toISOString() : undefined,
-                        status: nextEntered ? 'Entered in Annexure-III' : 'Info Collected',
-                      };
-                      setRecord(updated);
-                      const saved = saveColumn2CampRecord(updated);
-                      if (user) {
-                        saveCloudColumn2CampRecord(user.uid, saved).catch(() => {});
-                      }
-                      loadRecords();
-                      showNotice(
-                        'success',
-                        nextEntered
-                          ? 'Marked as Entered in Annexure-III!'
-                          : 'Reverted Annexure-III status.'
-                      );
-                    }}
-                    className={`px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
-                      record.annexure3Entered
-                        ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
-                        : 'bg-blue-700 hover:bg-blue-800 text-white'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>
-                      {record.annexure3Entered ? 'Entered in Annexure-III ✓' : 'Mark Entered in Annexure-III'}
-                    </span>
-                  </button>
+                  <label className="text-sm">Khata status
+                    <select className="ml-2 rounded border p-2" value={record.correctionRoute ?? (record.annexure3Entered ? 'portal' : '')}
+                      onChange={event => { const route = event.target.value as Column2CampRecord['correctionRoute']; if (route) void saveRoute({ correctionRoute: route }); }}>
+                      <option value="" disabled>Choose after Annexure II</option>
+                      <option value="portal">Available in official portal</option>
+                      <option value="offline">Already corrected · Offline Correction</option>
+                      <option value="comma">Unavailable · Comma correction required</option>
+                    </select>
+                  </label>
+                  {record.correctionRoute === 'offline' && <button type="button" onClick={handleSendToKhana2}
+                    disabled={continuingCorrection} className="rounded border px-3 py-2">
+                    {continuingCorrection ? 'Opening Offline Correction…' : 'Continue to Offline Correction'}
+                  </button>}
+                  {(record.correctionRoute === 'portal' || (!record.correctionRoute && record.annexure3Entered)) &&
+                    <label>Official portal entry date
+                      <input type="date" className="ml-2 rounded border p-2" max={dispatchDate()}
+                        value={record.portalEntryDate || record.annexure3EnteredAt?.slice(0, 10) || ''}
+                        onChange={event => { const date = event.target.value; if (date && date <= dispatchDate()) void saveRoute({
+                          correctionRoute: 'portal', portalEntryDate: date, annexure3Entered: true, annexure3EnteredAt: date, status: 'Entered in Annexure-III',
+                        }); }} />
+                    </label>}
+                  {record.correctionRoute === 'comma' && <>
+                    <label>Intimation number<input className="ml-2 rounded border p-2" key={record.id}
+                      defaultValue={record.commaIntimationNumber} onBlur={event => {
+                        if (event.target.value !== (record.commaIntimationNumber ?? '')) void saveRoute({ commaIntimationNumber: event.target.value.trim() });
+                      }} /></label>
+                    <label>Intimation date<input type="date" className="ml-2 rounded border p-2" max={dispatchDate()}
+                      value={record.commaIntimationDate ?? ''} onChange={event => { if (event.target.value <= dispatchDate()) void saveRoute({ commaIntimationDate: event.target.value }); }} /></label>
+                    <button className="rounded border px-3 py-2" type="button" onClick={() => void saveRoute({ correctionRoute: 'portal' })}>Corrected and available in portal</button>
+                  </>}
                 </div>
               </div>
 

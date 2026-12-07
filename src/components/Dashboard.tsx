@@ -272,7 +272,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               <button type="button" onClick={onNewCase}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
                 <PlusCircle aria-hidden="true" className="h-4 w-4" />
-                {odia ? 'ନୂଆ ଖାନା-୨ ମାମଲା' : 'New Khana-2 case'}
+                {odia ? 'ନୂଆ ଖାନା-୨ ମାମଲା' : 'New Column 2 Correction case'}
               </button>
               {user && <button type="button" onClick={onOpenVault}
                 className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800">

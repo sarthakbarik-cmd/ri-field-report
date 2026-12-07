@@ -2,6 +2,57 @@ import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { letterNumberLine } from './dispatchLetter';
 
+function repaginateAnnexure(snapshot: HTMLElement) {
+  const originals = Array.from(snapshot.querySelectorAll<HTMLElement>(':scope > .annexure-iii-page'));
+  const first = originals[0];
+  if (!first) return;
+  const rows = originals.flatMap(page => Array.from(page.querySelectorAll<HTMLTableRowElement>('tbody > tr')));
+  const signatures = snapshot.querySelector<HTMLElement>('[data-annexure-signatures]');
+  const continuation = (originals[1] ?? first).cloneNode(true) as HTMLElement;
+  if (!originals[1]) {
+    while (continuation.children.length > 3 && continuation.children[2].tagName !== 'TABLE') {
+      continuation.children[2].remove();
+    }
+    const label = document.createElement('p');
+    label.textContent = 'Part B · Continued';
+    continuation.querySelector('table')?.before(label);
+  }
+  continuation.querySelector('[data-annexure-signatures]')?.remove();
+  continuation.querySelector('tbody')?.replaceChildren();
+  first.querySelector('tbody')?.replaceChildren();
+  signatures?.remove();
+  originals.slice(1).forEach(page => page.remove());
+
+  // The capture mount is 186 mm wide and already uses print spacing.
+  const maxHeight = 277 * 96 / 25.4;
+  let page = first;
+  let body = first.querySelector('tbody')!;
+  function appendPage() {
+    const next = continuation.cloneNode(true) as HTMLElement;
+    page.after(next);
+    page = next;
+    body = next.querySelector('tbody')!;
+  }
+  for (const row of rows) {
+    body.append(row);
+    if (page.getBoundingClientRect().height > maxHeight && body.rows.length > 1) {
+      row.remove();
+      appendPage();
+      body.append(row);
+    }
+  }
+  if (signatures) {
+    page.append(signatures);
+    if (page.getBoundingClientRect().height > maxHeight && body.rows.length > 1) {
+      const lastRow = body.lastElementChild!;
+      lastRow.remove();
+      appendPage();
+      body.append(lastRow);
+      page.append(signatures);
+    }
+  }
+}
+
 export async function renderOfflineReportPdf(report: HTMLElement, number?: number, date?: string) {
   const snapshot = report.cloneNode(true) as HTMLElement;
   snapshot.removeAttribute('id');
@@ -15,13 +66,14 @@ export async function renderOfflineReportPdf(report: HTMLElement, number?: numbe
     if (!heading) throw new Error('The report is missing its dispatch number field.');
     heading.textContent = letterNumberLine('or', String(number), date);
   }
-  const sections = Array.from(snapshot.querySelectorAll<HTMLElement>(':scope > .pdf-page'));
-  if (!sections.length) throw new Error('The report preview has no printable pages.');
 
   document.body.append(mount);
   try {
     await document.fonts.ready;
     await Promise.all(Array.from(snapshot.querySelectorAll('img'), image => image.decode()));
+    repaginateAnnexure(snapshot);
+    const sections = Array.from(snapshot.querySelectorAll<HTMLElement>(':scope > .pdf-page'));
+    if (!sections.length) throw new Error('The report preview has no printable pages.');
     const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
     for (const [index, section] of sections.entries()) {
       const canvas = await html2canvas(section, { scale: 2, backgroundColor: '#ffffff', windowWidth: 1024 });

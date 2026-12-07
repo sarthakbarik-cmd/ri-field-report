@@ -537,3 +537,24 @@
   background-color: #f1f5f9;
   font-weight: 700;
 }
+
+.column2-sheet { padding: 1rem; display: flow-root; }
+.column2-page-header { border-bottom: 1px solid #365b49; padding-bottom: 4px; margin-bottom: 10px; }
+.column2-band { background: #edf2ef; border: 1px solid #a2b6aa; border-right-width: 3px; padding: 6px; margin: 8px 0; }
+.column2-grid { width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid #71867a; border-right-width: 2px; margin: 6px 0; }
+.column2-grid :is(td,th) { border: 1px solid #71867a; padding: 4px; vertical-align: top; }
+.column2-grid th { background: #edf2ef; }
+.column2-ri-signoff { width: 51mm; margin: 14px 0 0 auto; text-align: center; }
+@media print {
+  .pdf-page.column2-sheet:has(> .column2-ri-signoff) {
+    display: flex !important;
+    flex-direction: column;
+    min-height: 265mm !important;
+  }
+}
+.offline-report-pdf .column2-sheet:has(> .column2-ri-signoff) {
+  display: flex;
+  flex-direction: column;
+  min-height: 265mm;
+}
+.column2-sheet > .column2-ri-signoff { margin-top: auto; padding-top: 12px; }

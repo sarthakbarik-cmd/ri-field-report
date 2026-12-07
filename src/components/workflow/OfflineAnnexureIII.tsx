@@ -74,6 +74,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
 
   return pages.map((page, index) => (
     <section key={index} className="pdf-page annexure-iii-page bg-white p-6 sm:p-8 print:p-0 text-[11px] leading-snug">
+      <p className="column2-page-header">Column 2 Correction {land.mouza} {land.khataNumber}</p>
       <h2 className="mb-2 text-right text-sm font-bold">Annexure-III</h2>
       {index === 0 ? (
         <>
@@ -115,7 +116,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
         </tbody>
       </table>
       {index === pages.length - 1 && (
-        <div className="mt-3 space-y-2 keep-together">
+        <div data-annexure-signatures className="mt-3 space-y-2 keep-together">
           <p>(ମୃତ୍ୟୁ ସାର୍ଟିଫିକେଟ ଓ ଉତ୍ତରାଧିକାରୀ ପ୍ରମାଣପତ୍ର, ଯଦି ଉପଲବ୍ଧ, ସଂଲଗ୍ନ କରିବେ)</p>
           <div className="grid grid-cols-2 gap-4">
             <div>
@@ -130,7 +131,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
             </div>
           </div>
           <p className="mt-3">ବଂଶାବଳୀ ବୃକ୍ଷ ପ୍ରତିବେଦନରେ ଦିଆଯାଇଛି ।</p>
-          <div data-ri-signoff className="mt-4 text-right">
+          <div data-ri-signoff className="column2-ri-signoff">
             <div data-ri-signature-slot className="ml-auto h-8 w-36 border-b border-slate-400" />
             <p className="font-semibold">ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସ୍ୱାକ୍ଷର</p>
           </div>
