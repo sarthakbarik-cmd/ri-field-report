@@ -47,9 +47,11 @@ function activeRequest(snapshot) {
 
 export function projectRevenueItem(item) {
   if (item.dispatchCancelled || (item.kind !== 'task' && item.kind !== 'grievance')) return null;
+  const displayTitle = typeof item.calendarTitle === 'string' ? item.calendarTitle.trim() : '';
+  const workDeskTitle = typeof item.title === 'string' ? item.title.trim() : '';
   return {
     kind: item.kind,
-    title: typeof item.calendarTitle === 'string' ? item.calendarTitle.trim().slice(0, 100) : '',
+    title: (displayTitle || workDeskTitle).slice(0, 100),
     scheduled: date(item.scheduled),
     due: date(item.due),
     completed: date(item.completed),
