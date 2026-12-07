@@ -11,7 +11,7 @@ const calendarOrigin = 'https://calendar.shopodisha.in';
 const ttl = 10 * 60 * 1000;
 const riApp = getApps().some(app => app.name === '[DEFAULT]') ? getApp() : initializeApp({ projectId: riProject });
 const calendarApp = initializeApp({ projectId: calendarProject }, 'revenue-work-calendar');
-const db = getFirestore(riApp);
+const db = getFirestore(riApp, "ai-studio-offlinekhana2cor-e1adc7f0-9beb-4b91-b2bb-2230d315d843");
 const date = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
 const digest = value => createHash('sha256').update(value).digest('hex');
 const calendarLink = uid => db.collection('revenueCalendarLinks').doc(digest(uid));
