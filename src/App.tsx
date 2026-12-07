@@ -1,3 +1,4 @@
+import { RevenueWorkLink } from './components/modules/RevenueWorkLink';
 import { WorkDeskCalendarConnection } from './components/modules/WorkDeskCalendarConnection';
 import { CertificateForwarding } from './components/modules/CertificateForwarding';
 import { LrmsMutation } from './components/modules/LrmsMutation';
@@ -38,6 +39,7 @@ import { ArrowLeft } from 'lucide-react';
 
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
+  const [revenueLinkCode] = useState(() => window.location.hash.match(/^#revenue-work-link=([A-Za-z0-9_-]{43})$/)?.[1]);
   const [connectExtension] = useState(() => window.location.hash === '#connect-edistrict-extension');
   const [extensionStatus, setExtensionStatus] = useState('');
   useEffect(() => {
@@ -220,6 +222,7 @@ export default function App() {
     }
   };
 
+  if (revenueLinkCode) return <RevenueWorkLink code={revenueLinkCode} />;
   if (window.location.hash === '#work-desk-calendar') return <WorkDeskCalendarConnection />;
 
   return (

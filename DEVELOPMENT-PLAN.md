@@ -112,3 +112,27 @@ Implementation of these items follows review and approval of each workflow.
   Google Drive filing is in use, so scheduled PDF backups are deferred.
 - Offline reading, drafts and conflict resolution remain deferred while the
   portal operates online.
+
+## Revenue Work account link rollout
+
+The calendar uses its existing Firebase project for personal events. The new
+`revenueCalendar` HTTP function runs in `osrfoa-b23ae` and verifies calendar ID
+tokens from `odisha-calendar-staging` independently of RI Field Report tokens.
+Account linking requires both sign-ins and explicit approval of a short-lived
+request. The endpoint reads the current Work Desk records on demand and returns
+only the calendar display title, event kind, dates, and completion state.
+The web calendar refreshes while visible and on focus. No companion window or
+replicated event records are needed.
+
+Deploy the function before publishing either updated front end:
+
+```sh
+npx -y --package=node@22 --package=firebase-tools@latest \
+  -c 'firebase deploy --only functions:revenueCalendar --project osrfoa-b23ae'
+```
+
+Verify that signed-out calls return 401, then test the account-link flow with
+two authorized accounts and different emails. Verify unlinking and edits with
+the link page closed. The mobile app can reuse the same authenticated endpoint
+with its Odisha Calendar ID token. Verify its source and app-return link before
+publishing an app update.

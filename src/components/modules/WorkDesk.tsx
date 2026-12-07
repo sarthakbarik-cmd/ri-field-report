@@ -15,6 +15,7 @@ import { dispatchDate } from '../../services/dispatchRegister';
 type Work = {
   kind: 'task' | 'grievance';
   title: string;
+  calendarTitle?: string;
   citizen: string;
   village: string;
   villageCode?: string;
@@ -160,7 +161,7 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
       const payload = { ...editor, ...(editor.kind === 'grievance' ? {
         mobile,
         villageCode: selectedVillage?.code ?? editor.villageCode ?? '',
-      } : {}), title: editor.title.trim(), updatedAt: new Date().toISOString() };
+      } : {}), title: editor.title.trim(), calendarTitle: editor.calendarTitle?.trim() ?? '', updatedAt: new Date().toISOString() };
       if (editingId) await updateDoc(doc(db, 'users', uid, 'workDesk', editingId), payload);
       else await addDoc(collection(db, 'users', uid, 'workDesk'), payload);
       setEditor(undefined);
@@ -217,6 +218,12 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
         <h2 className="font-bold sm:col-span-2">{editor.kind === 'grievance' ? t('Citizen grievance', 'ନାଗରିକ ଅଭିଯୋଗ') : t('Task', 'କାର୍ଯ୍ୟ')}</h2>
         <label className="sm:col-span-2">{editor.kind === 'grievance' ? t('Issue or request', 'ଅଭିଯୋଗ ବା ଅନୁରୋଧ') : t('Task title', 'କାର୍ଯ୍ୟର ନାମ')}
           <input className={field} required value={editor.title} onChange={event => setEditor({ ...editor, title: event.target.value })} />
+        </label>
+        <label className="sm:col-span-2">{t('Calendar display title (optional)', 'କ୍ୟାଲେଣ୍ଡର ଶୀର୍ଷକ (ଇଚ୍ଛାଧୀନ)')}
+          <input className={field} maxLength={100} value={editor.calendarTitle ?? ''}
+            placeholder={t('e.g. Field visit', 'ଯଥା: କ୍ଷେତ୍ର ପରିଦର୍ଶନ')}
+            onChange={event => setEditor({ ...editor, calendarTitle: event.target.value })} />
+          <span className="text-xs">{t('Use an office-work label without citizen details.', 'ନାଗରିକ ବିବରଣୀ ବିନା କାର୍ଯ୍ୟର ନାମ ଲେଖନ୍ତୁ।')}</span>
         </label>
         {editor.kind === 'grievance' && <>
           <label>{t('Citizen name', 'ନାଗରିକଙ୍କ ନାମ')}<input className={field} value={editor.citizen} onChange={event => setEditor({ ...editor, citizen: event.target.value })} /></label>
