@@ -58,6 +58,18 @@ export function projectRevenueItem(item) {
   };
 }
 
+export function projectGForm(entry) {
+  const issued = date(entry.reportDate);
+  if (!issued || !Number.isSafeInteger(entry.serial) || entry.serial < 1 || !/^\d{4}-\d{2}$/.test(entry.year)) return null;
+  return {
+    kind: 'task',
+    title: `G Form ${entry.serial}/${entry.year}`,
+    scheduled: issued,
+    due: '',
+    completed: issued,
+  };
+}
+
 export const revenueCalendar = onRequest({
   region: 'asia-south1',
   cors: [riOrigin, calendarOrigin],
@@ -113,10 +125,19 @@ export const revenueCalendar = onRequest({
       const ref = calendarLink(account.uid);
       const link = await ref.get();
       if (!link.exists) { response.json({ linked: false }); return; }
-      const rows = await db.collection('users').doc(link.data().riUid).collection('workDesk').get();
+      const owner = db.collection('users').doc(link.data().riUid);
+      const [rows, years] = await Promise.all([
+        owner.collection('workDesk').get(),
+        owner.collection('encroachmentYears').get(),
+      ]);
+      const gForms = await Promise.all(years.docs.filter(year => /^\d{4}-\d{2}$/.test(year.id))
+        .map(year => year.ref.collection('entries').get()));
       const current = await ref.get();
       if (!current.exists || !current.updateTime?.isEqual(link.updateTime)) { response.json({ linked: false }); return; }
-      response.json({ linked: true, items: rows.docs.map(row => projectRevenueItem(row.data())).filter(Boolean) });
+      response.json({ linked: true, items: [
+        ...rows.docs.map(row => projectRevenueItem(row.data())),
+        ...gForms.flatMap(year => year.docs.map(row => projectGForm(row.data()))),
+      ].filter(Boolean) });
       return;
     }
     throw new RequestError(400, 'Unknown calendar operation.');

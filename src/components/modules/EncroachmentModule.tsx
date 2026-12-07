@@ -79,20 +79,20 @@ const groups: { name: string; fields: FieldProps[] }[] = [
   ] },
 ];
 
-export function EncroachmentModule({ language, profile, onSignatures }: { language: 'en' | 'or'; profile: RIProfile; onSignatures: () => void }) {
+export function EncroachmentModule({ language, profile, onSignatures, initialEntry }: { language: 'en' | 'or'; profile: RIProfile; onSignatures: () => void; initialEntry?: GEntry }) {
   const formName = language === 'or' ? 'ଖ ଫର୍ମ' : 'Form G';
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
   const currentYear = financialYear(today);
-  const [year, setYear] = useState(currentYear);
+  const [year, setYear] = useState(initialEntry?.year ?? currentYear);
   const [form, setForm] = useState(() => emptyForm(profile));
   const [otherLandClass, setOtherLandClass] = useState('');
   const [id, setId] = useState(() => crypto.randomUUID());
   const [next, setNext] = useState<number>();
   const [start, setStart] = useState('');
   const [rows, setRows] = useState<GEntry[]>([]);
-  const [active, setActive] = useState<GEntry>();
+  const [active, setActive] = useState<GEntry>(initialEntry);
   const [showDraft, setShowDraft] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [signed, setSigned] = useState(true);
@@ -106,7 +106,7 @@ export function EncroachmentModule({ language, profile, onSignatures }: { langua
     }).catch(error => { if (current) setNotice(error.message); });
     return () => { current = false; };
   }, [uid, active]);
-  const [followUp, setFollowUp] = useState<FollowUp>({});
+  const [followUp, setFollowUp] = useState<FollowUp>(initialEntry?.followUp ?? {});
   const [signatureLanguage, setSignatureLanguage] = useState<'en' | 'or'>(form.format === 'odia' ? 'or' : 'en');
   const [signatures, setSignatures] = useState<Partial<Record<'en' | 'or', string>>>({});
   const [confirming, setConfirming] = useState(false);

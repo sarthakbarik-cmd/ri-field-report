@@ -1,12 +1,15 @@
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { CaseData, Column2CampRecord, LegalHeirEnquiryCase } from '../types';
+import { gSerial, watchGEntries, type GEntry } from './encroachmentRegister';
 import type { DispatchEntry } from './dispatchRegister';
 
-export type WorkSource =
+type CaseWorkSource =
   | { module: 'KHANA_2'; case: CaseData }
   | { module: 'COLUMN_2_CAMP'; case: Column2CampRecord }
   | { module: 'LEGAL_HEIR_ENQUIRY'; case: LegalHeirEnquiryCase };
+
+export type WorkSource = CaseWorkSource | { module: 'ENCROACHMENT'; case: GEntry };
 
 export type WorkHistoryItem = {
   id: string;
@@ -27,7 +30,7 @@ function officeDate(value?: string) {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(date);
 }
 
-export function buildWorkHistory(sources: WorkSource[], issues: IndexedIssue[]): WorkHistoryItem[] {
+export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue[], gForms: GEntry[] = []): WorkHistoryItem[] {
   const rows = new Map<string, WorkHistoryItem>();
   const byKey = new Map(sources.map(source => [`${source.module}:${source.case.id}`, source]));
   for (const source of sources) {
@@ -54,17 +57,43 @@ export function buildWorkHistory(sources: WorkSource[], issues: IndexedIssue[]):
       reference: (source?.module === 'COLUMN_2_CAMP' ? source.case.recordNo : source?.case.caseNo) || entry.reference || caseId,
       location: source?.module === 'LEGAL_HEIR_ENQUIRY' ? source.case.mouza : row?.location || '' });
   }
+  for (const entry of gForms) {
+    const date = officeDate(entry.reportDate);
+    if (!date) continue;
+    const id = `ENCROACHMENT:${entry.year}:${entry.id}`;
+    rows.set(id, { id, date, module: 'ENCROACHMENT', source: { module: 'ENCROACHMENT', case: entry },
+      reference: gSerial(entry), location: entry.village });
+  }
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
 export function watchWorkHistory(uid: string, onRows: (rows: WorkHistoryItem[]) => void, onError: (error: Error) => void) {
-  let sources: WorkSource[] = [];
+  let sources: CaseWorkSource[] = [];
+  const gFormsByYear = new Map<string, GEntry[]>();
+  const gFormSubscriptions = new Map<string, () => void>();
   const issued = new Map<string, IndexedIssue>();
   const subscriptions = new Map<string, () => void>();
-  const publish = () => onRows(buildWorkHistory(sources, [...issued.values()]));
+  const publish = () => onRows(buildWorkHistory(sources, [...issued.values()], [...gFormsByYear.values()].flat()));
   const cases = query(collection(db, 'users', uid, 'cases'), where('moduleType', 'in', ['KHANA_2', 'COLUMN_2_CAMP', 'LEGAL_HEIR_ENQUIRY']));
   const stopCases = onSnapshot(cases, snapshot => {
-    sources = snapshot.docs.map(item => ({ module: item.data().moduleType, case: { ...item.data(), id: item.id } } as WorkSource));
+    sources = snapshot.docs.map(item => ({ module: item.data().moduleType, case: { ...item.data(), id: item.id } } as CaseWorkSource));
+    publish();
+  }, onError);
+  const stopGYears = onSnapshot(collection(db, 'users', uid, 'encroachmentYears'), snapshot => {
+    const years = new Set(snapshot.docs.map(item => item.id).filter(year => /^\d{4}-\d{2}$/.test(year)));
+    for (const [year, stop] of gFormSubscriptions) {
+      if (years.has(year)) continue;
+      stop();
+      gFormSubscriptions.delete(year);
+      gFormsByYear.delete(year);
+    }
+    for (const year of years) {
+      if (gFormSubscriptions.has(year)) continue;
+      gFormSubscriptions.set(year, watchGEntries(uid, year, entries => {
+        gFormsByYear.set(year, entries);
+        publish();
+      }, onError));
+    }
     publish();
   }, onError);
   const stopIndex = onSnapshot(collection(db, 'users', uid, 'caseDispatch'), snapshot => {
@@ -97,6 +126,8 @@ export function watchWorkHistory(uid: string, onRows: (rows: WorkHistoryItem[]) 
   return () => {
     stopCases();
     stopIndex();
+    stopGYears();
+    for (const stop of gFormSubscriptions.values()) stop();
     for (const stop of subscriptions.values()) stop();
   };
 }
