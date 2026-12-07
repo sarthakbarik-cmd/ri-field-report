@@ -1,3 +1,4 @@
+import { prepareReportPdf } from '../../utils/reportPdf';
 import type { LegalHeirEnquiryCase } from '../../types';
 import { PrintReportButton, ReportSignature } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
@@ -164,7 +165,6 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
       if (previous) { setIssued(previous); return; }
       const target = document.getElementById(targetId);
       if (!target) throw new Error('Open the report preview first.');
-      const { prepareReportPdf } = await import('../../utils/reportPdf');
       const buildPdf = prepareReportPdf(target, signed ? image : undefined, draft.language);
       const profile = getRIProfile();
       const office = profile.officeName || profile.riCircle;

@@ -1,3 +1,4 @@
+import { renderDispatchPdf } from '../../utils/dispatchPdf';
 import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
 import { PrintReportButton } from '../common/PrintReport';
@@ -182,7 +183,6 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
   const incomingLink = match?.file ? { id: match.id, reference: match.reference, url: match.file.url } : undefined;
 
   async function archivePdf(account: string, row: DispatchEntry) {
-    const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
     const image = await readIssuedSignature(account, row);
     const parts = await saveDispatchPdf(account, row, await renderDispatchPdf(row, image));
     setIssued({ ...row, pdfParts: parts });
@@ -209,7 +209,6 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
     try {
       const connection = driveSession!.connection;
       const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
-      const { renderDispatchPdf } = await import('../../utils/dispatchPdf');
       row = await issueDispatch(uid, id, draft, office, officer,
         parseDispatchStart(paper), layout, image, (number, date) => renderDispatchPdf({
           ...draft, id, number, date, office, officer, layout,
