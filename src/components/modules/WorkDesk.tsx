@@ -106,7 +106,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
   const visibleHistory = history.filter(item => selectedDay ? item.date === selectedDay :
     filter === 'done' || filter === 'all' || (filter === 'activity' && item.date < today) || (filter === 'today' && item.date === today));
   const sourceLabel = (module: WorkHistoryItem['module']) => module === 'ENCROACHMENT'
-    ? t('G Form · Encroachment', 'ଖ ଫର୍ମ · ଜବରଦଖଲ') : module === 'LEGAL_HEIR_ENQUIRY'
+    ? t('G Form · Encroachment', 'ଖ ଫର୍ମ · ଜବରଦଖଲ') : module === 'DISASTER_MANAGEMENT'
+    ? t('Disaster / House Damage', 'ବିପର୍ଯ୍ୟୟ ଓ ଗୃହ କ୍ଷତି') : module === 'LEGAL_HEIR_ENQUIRY'
     ? t('Legal Heir Enquiry', 'ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ') : module === 'COLUMN_2_CAMP'
     ? t('Column 2 Camp · Annexure II', 'ଖାନା-୨ କ୍ୟାମ୍ପ · ପରିଶିଷ୍ଟ II')
     : t('Khana-2 Offline Correction', 'ଖାନା-୨ ଅଫଲାଇନ୍ ସଂଶୋଧନ');

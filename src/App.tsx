@@ -365,6 +365,7 @@ export default function App() {
         {/* MODULE 4: DISASTER MANAGEMENT & HOUSE DAMAGE VERIFICATION */}
         {activeModule === 'DISASTER_MANAGEMENT' && (
           <DisasterManagementModule
+            initialRecordId={workSource?.module === 'DISASTER_MANAGEMENT' ? workSource.case.id : undefined}
             onBackToHome={() => setActiveModule('HOME')}
           />
         )}

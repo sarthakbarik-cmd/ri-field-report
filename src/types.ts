@@ -639,6 +639,7 @@ export interface DisasterDamageRecord {
   updatedAt: string;
   verifiedAt?: string;
   verifiedBy?: string;
+  completedAt?: string;
 }
 
 export interface DisasterEventConfig {

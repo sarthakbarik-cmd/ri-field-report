@@ -1,6 +1,6 @@
 import { collection, doc, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import type { CaseData, Column2CampRecord, LegalHeirEnquiryCase } from '../types';
+import type { CaseData, Column2CampRecord, DisasterDamageRecord, LegalHeirEnquiryCase } from '../types';
 import { gSerial, watchGEntries, type GEntry } from './encroachmentRegister';
 import type { DispatchEntry } from './dispatchRegister';
 
@@ -9,7 +9,10 @@ type CaseWorkSource =
   | { module: 'COLUMN_2_CAMP'; case: Column2CampRecord }
   | { module: 'LEGAL_HEIR_ENQUIRY'; case: LegalHeirEnquiryCase };
 
-export type WorkSource = CaseWorkSource | { module: 'ENCROACHMENT'; case: GEntry };
+type DamageActivity = Pick<DisasterDamageRecord, 'id' | 'slNo' | 'village' | 'completedAt'>;
+
+export type WorkSource = CaseWorkSource | { module: 'ENCROACHMENT'; case: GEntry }
+  | { module: 'DISASTER_MANAGEMENT'; case: DamageActivity };
 
 export type WorkHistoryItem = {
   id: string;
@@ -30,7 +33,7 @@ function officeDate(value?: string) {
   return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(date);
 }
 
-export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue[], gForms: GEntry[] = []): WorkHistoryItem[] {
+export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue[], gForms: GEntry[] = [], damageRecords: DamageActivity[] = []): WorkHistoryItem[] {
   const rows = new Map<string, WorkHistoryItem>();
   const byKey = new Map(sources.map(source => [`${source.module}:${source.case.id}`, source]));
   for (const source of sources) {
@@ -64,16 +67,24 @@ export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue
     rows.set(id, { id, date, module: 'ENCROACHMENT', source: { module: 'ENCROACHMENT', case: entry },
       reference: gSerial(entry), location: entry.village });
   }
+  for (const record of damageRecords) {
+    const date = officeDate(record.completedAt);
+    if (!date) continue;
+    const id = `DISASTER_MANAGEMENT:${record.id}`;
+    rows.set(id, { id, date, module: 'DISASTER_MANAGEMENT', source: { module: 'DISASTER_MANAGEMENT', case: record },
+      reference: record.slNo ? `Damage record #${record.slNo}` : record.id, location: record.village });
+  }
   return [...rows.values()].sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
 }
 
 export function watchWorkHistory(uid: string, onRows: (rows: WorkHistoryItem[]) => void, onError: (error: Error) => void) {
   let sources: CaseWorkSource[] = [];
+  let damageRecords: DamageActivity[] = [];
   const gFormsByYear = new Map<string, GEntry[]>();
   const gFormSubscriptions = new Map<string, () => void>();
   const issued = new Map<string, IndexedIssue>();
   const subscriptions = new Map<string, () => void>();
-  const publish = () => onRows(buildWorkHistory(sources, [...issued.values()], [...gFormsByYear.values()].flat()));
+  const publish = () => onRows(buildWorkHistory(sources, [...issued.values()], [...gFormsByYear.values()].flat(), damageRecords));
   const cases = query(collection(db, 'users', uid, 'cases'), where('moduleType', 'in', ['KHANA_2', 'COLUMN_2_CAMP', 'LEGAL_HEIR_ENQUIRY']));
   const stopCases = onSnapshot(cases, snapshot => {
     sources = snapshot.docs.map(item => ({ module: item.data().moduleType, case: { ...item.data(), id: item.id } } as CaseWorkSource));
@@ -94,6 +105,13 @@ export function watchWorkHistory(uid: string, onRows: (rows: WorkHistoryItem[]) 
         publish();
       }, onError));
     }
+    publish();
+  }, onError);
+  const completedDamage = query(collection(db, 'users', uid, 'disaster_records'), where('completedAt', '>', ''));
+  const stopDamage = onSnapshot(completedDamage, snapshot => {
+    damageRecords = snapshot.docs.map(item => ({
+      id: item.id, slNo: item.get('slNo'), village: item.get('village'), completedAt: item.get('completedAt'),
+    }));
     publish();
   }, onError);
   const stopIndex = onSnapshot(collection(db, 'users', uid, 'caseDispatch'), snapshot => {
@@ -127,6 +145,7 @@ export function watchWorkHistory(uid: string, onRows: (rows: WorkHistoryItem[]) 
     stopCases();
     stopIndex();
     stopGYears();
+    stopDamage();
     for (const stop of gFormSubscriptions.values()) stop();
     for (const stop of subscriptions.values()) stop();
   };

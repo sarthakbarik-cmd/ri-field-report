@@ -136,3 +136,14 @@ two authorized accounts and different emails. Verify unlinking and edits with
 the link page closed. The mobile app can reuse the same authenticated endpoint
 with its Odisha Calendar ID token. Verify its source and app-return link before
 publishing an app update.
+
+## Workspace activity in Work Desk
+
+- Current priority: Disaster / House Damage. In the Damage Register, save the
+  verification completion date on the individual record. Work Done uses that
+  date and links back to the record. Existing cases can be dated from the
+  register when the actual completion date is known.
+- G Form entries already appear in Work Desk by report date. The Revenue Work
+  feed changes for G Form and House Damage require the Firebase function deploy.
+- Defer Farmer Verification / PPAS, LRMS Mutation, and eDistrict Certificate
+  Forwarding activity integration.

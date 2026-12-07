@@ -28,6 +28,7 @@ import {
   subscribeToCloudDisasterRecords,
   saveAllCloudDisasterRecords,
 } from '../../services/cloudSyncService';
+import { dispatchDate } from '../../services/dispatchRegister';
 import { useAuth } from '../../lib/AuthContext';
 import { applyDisasterWatermark, formatCurrentDateTime } from '../../utils/watermarkEngine';
 import {
@@ -67,9 +68,10 @@ import {
 
 interface Props {
   onBackToHome: () => void;
+  initialRecordId?: string;
 }
 
-export function DisasterManagementModule({ onBackToHome }: Props) {
+export function DisasterManagementModule({ onBackToHome, initialRecordId }: Props) {
   const { user } = useAuth();
   const riProfile = getRIProfile();
 
@@ -79,7 +81,13 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
   // Disaster records and event configuration
   const [records, setRecords] = useState<DisasterDamageRecord[]>([]);
   const [eventConfig] = useState<DisasterEventConfig>(getDisasterEventConfig());
-  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
+  const [selectedRecordId, setSelectedRecordId] = useState<string | null>(initialRecordId ?? null);
+
+  useEffect(() => {
+    if (initialRecordId && activeTab === 'register') {
+      document.getElementById(`damage-record-${initialRecordId}`)?.scrollIntoView({ block: 'center' });
+    }
+  }, [initialRecordId, activeTab, records.length]);
 
   // Cloud Sync State
   const [isSyncingToCloud, setIsSyncingToCloud] = useState(false);
@@ -960,7 +968,8 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
                       filteredRecords.map((r) => (
                         <tr
                           key={r.id}
-                          className="hover:bg-amber-50/40 transition cursor-pointer group"
+                          id={`damage-record-${r.id}`}
+                          className={`hover:bg-amber-50/40 transition cursor-pointer group ${selectedRecordId === r.id ? 'bg-amber-50' : ''}`}
                           onClick={() => {
                             setSelectedRecordId(r.id);
                             setCameraTargetRecordId(r.id);
@@ -1714,6 +1723,17 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
               />
             </div>
 
+            <div className="flex flex-wrap items-end gap-2">
+              <label className="text-sm font-semibold">Verification completed on
+                <input type="date" max={dispatchDate()} value={editingRecord.completedAt ?? ''}
+                  className="block rounded-lg border border-slate-300 p-2"
+                  onChange={event => setEditingRecord({ ...editingRecord, completedAt: event.target.value })} />
+              </label>
+              <button type="button" className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                onClick={() => setEditingRecord({ ...editingRecord, completedAt: editingRecord.completedAt || dispatchDate() })}>
+                Mark work done
+              </button>
+            </div>
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200">
               <button
                 type="button"
@@ -1731,6 +1751,10 @@ export function DisasterManagementModule({ onBackToHome }: Props) {
                 onClick={() => {
                   if (!editingRecord.name || !editingRecord.village) {
                     showErrorNotice('Please enter at least Name and Village.');
+                    return;
+                  }
+                  if (editingRecord.completedAt && editingRecord.completedAt > dispatchDate()) {
+                    showErrorNotice('Completion date cannot be in the future.');
                     return;
                   }
                   syncRecord(editingRecord);

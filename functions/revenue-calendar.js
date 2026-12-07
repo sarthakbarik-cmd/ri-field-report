@@ -70,6 +70,18 @@ export function projectGForm(entry) {
   };
 }
 
+export function projectDamageActivity(entry) {
+  const completed = date(entry.completedAt);
+  if (!completed) return null;
+  return {
+    kind: 'task',
+    title: Number.isSafeInteger(entry.slNo) && entry.slNo > 0 ? `House Damage Verification #${entry.slNo}` : 'House Damage Verification',
+    scheduled: completed,
+    due: '',
+    completed,
+  };
+}
+
 export const revenueCalendar = onRequest({
   region: 'asia-south1',
   cors: [riOrigin, calendarOrigin],
@@ -126,9 +138,10 @@ export const revenueCalendar = onRequest({
       const link = await ref.get();
       if (!link.exists) { response.json({ linked: false }); return; }
       const owner = db.collection('users').doc(link.data().riUid);
-      const [rows, years] = await Promise.all([
+      const [rows, years, damage] = await Promise.all([
         owner.collection('workDesk').get(),
         owner.collection('encroachmentYears').get(),
+        owner.collection('disaster_records').where('completedAt', '>', '').select('completedAt', 'slNo').get(),
       ]);
       const gForms = await Promise.all(years.docs.filter(year => /^\d{4}-\d{2}$/.test(year.id))
         .map(year => year.ref.collection('entries').get()));
@@ -136,6 +149,7 @@ export const revenueCalendar = onRequest({
       if (!current.exists || !current.updateTime?.isEqual(link.updateTime)) { response.json({ linked: false }); return; }
       response.json({ linked: true, items: [
         ...rows.docs.map(row => projectRevenueItem(row.data())),
+        ...damage.docs.map(row => projectDamageActivity(row.data())),
         ...gForms.flatMap(year => year.docs.map(row => projectGForm(row.data()))),
       ].filter(Boolean) });
       return;
