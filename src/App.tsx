@@ -1,7 +1,7 @@
 import { RevenueWorkLink } from './components/modules/RevenueWorkLink';
 import { WorkDeskCalendarConnection } from './components/modules/WorkDeskCalendarConnection';
 import { CertificateForwarding } from './components/modules/CertificateForwarding';
-import { LrmsMutation } from './components/modules/LrmsMutation';
+import { LrmsWorkspace } from './components/modules/LrmsWorkspace';
 import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
@@ -377,7 +377,7 @@ export default function App() {
           {extensionStatus && <p role="status">{extensionStatus}</p>}
         </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
-        {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsMutation language={language} /></div>}
+        {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsWorkspace language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
           handleSelectModule('DISPATCH');
           setWorkDispatch({ year, number });

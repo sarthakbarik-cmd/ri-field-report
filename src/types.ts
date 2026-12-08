@@ -251,6 +251,8 @@ export interface SavedRtGenealogy {
     relationship: string;
     fatherOrHusbandName?: string;
     parentHeirId?: string;
+    proofReference?: string;
+    statusVerified?: boolean;
     isDeceased: boolean;
     isApplicant?: boolean;
     isPrimaryContact?: boolean;

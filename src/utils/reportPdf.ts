@@ -29,7 +29,8 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     const headerRows = element.tHead?.rows.length ?? 0;
     const witnesses = element.hasAttribute('data-witness-table');
     const witnessWidths = Array.from(element.querySelectorAll(':scope > colgroup > col'), col => (col as HTMLTableColElement).style.width);
-    const widths = witnesses && witnessWidths.length === width ? witnessWidths :
+    const custom = element.getAttribute('data-report-column-widths')?.split(',').map(value => value === '*' ? '*' : Number(value));
+    const widths = custom?.length === width ? custom : witnesses && witnessWidths.length === width ? witnessWidths :
       element.hasAttribute('data-heir-table') ? [33, '*', 35, 86, 90] : Array.from({ length: width }, () => '*');
     return [{ table: { headerRows, widths, body, dontBreakRows: true,
       ...(legal && headerRows && rows.length > headerRows ? { keepWithHeaderRows: 1 } : {}),
@@ -44,6 +45,9 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
     }
     if (!(node instanceof Element)) return [];
     if (node.matches('button, input, select, .print\\:hidden, [data-draft-dispatch], [hidden]')) return [];
+    if (node.hasAttribute('data-report-stacked-columns')) {
+      return [{ columns: Array.from(node.children).map(child => ({ stack: blocks(child), width: '*' })), columnGap: 8 }];
+    }
     if (legal && node.hasAttribute('data-report-columns')) {
       const cells = Array.from(node.children).flatMap(blocks);
       const columnCount = node.classList.contains('grid-cols-2') ? 2 : cells.length;
@@ -66,9 +70,22 @@ export function prepareReportPdf(root: HTMLElement, signature?: string, language
       const graphic = node.cloneNode(true) as SVGSVGElement;
       const [, , width, height] = (graphic.getAttribute('viewBox') ?? '').split(/\s+/).map(Number);
       if (!(width > 0 && height > 0)) return [];
-      graphic.querySelectorAll('text').forEach(label => label.setAttribute('font-family', legal ? 'LegalReport' : 'Odia'));
+      graphic.querySelectorAll('text').forEach(label => {
+        const labelText = label.textContent ?? '';
+        const odiaFont = legal ? 'LegalReport' : 'Odia';
+        label.setAttribute('font-family', /[\u0B00-\u0B7F]/.test(labelText) ? odiaFont : 'Latin');
+        if (/[\u0B00-\u0B7F]/.test(labelText) && /[A-Za-z]/.test(labelText) && !label.children.length) {
+          const fragments = labelText.split(/([A-Za-z0-9][A-Za-z0-9 .'/()-]*)/).filter(Boolean);
+          label.replaceChildren(...fragments.map(fragment => {
+            const span = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+            span.setAttribute('font-family', /[\u0B00-\u0B7F]/.test(fragment) ? odiaFont : 'Latin');
+            span.textContent = fragment;
+            return span;
+          }));
+        }
+      });
       // Limit height on very deep trees so a chart can fit on a single A4 page.
-      return [{ svg: new XMLSerializer().serializeToString(graphic), width: legal ? Math.min(500, 118 * width / height, width * 0.9) : Math.min(500, 375 * width / height),
+      return [{ svg: new XMLSerializer().serializeToString(graphic), width: legal ? Math.min(500, 118 * width / height, width * 0.9) : Math.min(Number(node.closest('[data-report-svg-width]')?.getAttribute('data-report-svg-width')) || 500, (Number(node.closest('[data-report-svg-height]')?.getAttribute('data-report-svg-height')) || 375) * width / height),
         alignment: 'center', margin: [0, 4, 0, 7] }];
     }
     const tag = node.tagName;

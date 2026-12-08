@@ -6,14 +6,14 @@ import { useAuth } from '../../lib/AuthContext';
 import { convertSavedToLegalHeirs } from '../../services/rtGenealogyRegistryService';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 
-type Member = Omit<GenericGenealogyNode, 'age'> & { age?: string | number; phone?: string; address?: string; maritalStatus?: string; isPrimaryContact?: boolean };
+type Member = Omit<GenericGenealogyNode, 'age'> & { age?: string | number; phone?: string; address?: string; maritalStatus?: string; isPrimaryContact?: boolean; proofReference?: string; statusVerified?: boolean };
 export type MutationFamily = { root: string; members: Member[] };
 type Language = 'or' | 'en';
 const relationships = ['Son', 'Daughter', 'Wife', 'Husband', 'Mother', 'Father', 'Grandson', 'Granddaughter', 'Daughter-in-law', 'Son-in-law', 'Brother', 'Sister', 'Other'];
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 
-export function LrmsGenealogy({ language, family, onChange, required = false }: {
-  language: Language; family: MutationFamily | undefined; required?: boolean; onChange: (value: MutationFamily | undefined) => void;
+export function LrmsGenealogy({ language, family, onChange, required = false, evidence = false, rootStatus }: {
+  language: Language; evidence?: boolean; rootStatus?: string; family: MutationFamily | undefined; required?: boolean; onChange: (value: MutationFamily | undefined) => void;
 }) {
   const { user } = useAuth();
   const [vault, setVault] = useState(false);
@@ -40,16 +40,19 @@ export function LrmsGenealogy({ language, family, onChange, required = false }: 
       else if (!family?.members.length || window.confirm(t('Remove the genealogy from this case?', 'ଏହି ମାମଲାରୁ ବଂଶାବଳୀ ହଟାଇବେ କି?'))) onChange(undefined);
     }} />{t('Include a family tree for a succession claim', 'ଉତ୍ତରାଧିକାର ଦାବି ପାଇଁ ବଂଶାବଳୀ ଯୋଡ଼ନ୍ତୁ')}</label>}
     {family && <>
-      <label className="block">{t('Name of deceased buyer or recorded tenant', 'ମୃତ କ୍ରେତା ବା ରେକର୍ଡଭୁକ୍ତ ରୟତଙ୍କ ନାମ')}
+      <label className="block">{evidence ? t('Family root name', 'ପରିବାର ମୂଳ ବ୍ୟକ୍ତିଙ୍କ ନାମ') : t('Name of deceased buyer or recorded tenant', 'ମୃତ କ୍ରେତା ବା ରେକର୍ଡଭୁକ୍ତ ରୟତଙ୍କ ନାମ')}
         <input className={field} value={family.root} onChange={event => onChange({ ...family, root: event.target.value })} />
       </label>
       {user && <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setVault(true)}>
         {t('Browse RT Genealogy Vault', 'ବଂଶାବଳୀ ଭଣ୍ଡାର ଦେଖନ୍ତୁ')}
       </button>}
-      <HeirTreePreview rootName={family.root} members={family.members} />
+       {evidence ? <RevenueLineGenealogyTree rootName={family.root} rootSubtitle={rootStatus || 'ଯାଞ୍ଚ ବାକି'}
+        nodes={family.members.filter(member => member.name.trim()).map(member => ({
+          ...member, statusVerified: Boolean(member.statusVerified), age: Number(member.age) || undefined,
+        }))} compact /> : <HeirTreePreview rootName={family.root} members={family.members} />}
       <HeirEntryHeader onAdd={add} />
       {orderHeirCards(family.members).map(({ member }, index) => <div key={member.id}>
-        <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} options={relationships}
+        <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} options={evidence ? [...relationships, 'Unverified'] : relationships}
           onName={name => update(member.id, { name })} onRelative={fatherOrHusbandName => update(member.id, { fatherOrHusbandName })}
           onRelationship={relationship => update(member.id, { relationship })} onDetails={details => update(member.id, details)}
           onStatus={isDeceased => update(member.id, { isDeceased })} onBlur={() => update(member.id, {}, true)}
@@ -64,6 +67,13 @@ export function LrmsGenealogy({ language, family, onChange, required = false }: 
             onChange({ ...family, members: family.members.filter(item => item.id !== member.id) });
           }}
           branch={{ spouse: () => add(false, 'Wife', member), son: () => add(false, 'Son', member), daughter: () => add(false, 'Daughter', member) }} />
+        {evidence && <div className="grid gap-2 p-2 sm:grid-cols-2">
+          <label>Verified living status<select className={field} value={member.statusVerified ? member.isDeceased ? 'Deceased' : 'Alive' : 'Unverified'}
+            onChange={event => update(member.id, { statusVerified: event.target.value !== 'Unverified', isDeceased: event.target.value === 'Deceased' })}>
+            <option>Unverified</option><option>Alive</option><option>Deceased</option></select></label>
+          <label>Proof reference<input className={field} value={member.proofReference ?? ''}
+            onChange={event => update(member.id, { proofReference: event.target.value })} /></label>
+        </div>}
       </div>)}
       <RtGenealogyVaultModal isOpen={vault} language={language} onClose={() => setVault(false)}
         currentRtName={family.root} onSelectGenealogy={saved => {

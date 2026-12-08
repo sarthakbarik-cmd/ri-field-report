@@ -6,6 +6,7 @@ export interface GenericGenealogyNode {
   name: string;
   relationship: string;
   isDeceased?: boolean;
+  statusVerified?: boolean;
   parentHeirId?: string | null;
   fatherOrHusbandName?: string;
   isApplicant?: boolean;
@@ -30,6 +31,7 @@ interface LayoutNode {
   name: string;
   relationship: string;
   isDeceased: boolean;
+  statusVerified?: boolean;
   isApplicant: boolean;
   fatherOrHusbandName?: string;
   depth: number;
@@ -95,7 +97,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
       isDeceased: boolean,
       isApp: boolean,
       fatherName?: string,
-      depth: number = 0
+      depth: number = 0,
+      statusVerified?: boolean
     ): LayoutNode => {
       const childData = nodes.filter((n) => n.parentHeirId === nodeId);
       const children: LayoutNode[] = childData.map((c) =>
@@ -106,7 +109,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
           !!c.isDeceased,
           !!c.isApplicant,
           c.fatherOrHusbandName,
-          depth + 1
+          depth + 1,
+          c.statusVerified
         )
       );
 
@@ -125,6 +129,7 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
         name,
         relationship: rel,
         isDeceased,
+        statusVerified,
         isApplicant: isApp,
         fatherOrHusbandName: fatherName,
         depth,
@@ -149,7 +154,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
         !!c.isDeceased,
         !!c.isApplicant,
         c.fatherOrHusbandName,
-        1
+        1,
+        c.statusVerified
       )
     );
 
@@ -323,7 +329,7 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
           {isRoot ? (
             node.relationship
           ) : (
-            `(${node.relationship}) ${isDec ? '[ମୃତ]' : isApp ? '[ଆବେଦନ]' : '[ଜୀବିତ]'}`
+            `(${node.relationship}) ${node.statusVerified === false ? '[ଯାଞ୍ଚ ବାକି]' : isDec ? '[ମୃତ]' : isApp ? '[ଆବେଦନ]' : '[ଜୀବିତ]'}`
           )}
         </text>
       </g>
