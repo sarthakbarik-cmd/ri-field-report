@@ -1,4 +1,4 @@
-import { formatRecordedTenant } from '../../utils/recordedTenants';
+import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
 import { saveRtGenealogy } from '../../services/rtGenealogyRegistryService';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import type { CorrectionKhata } from './BhulekhKhataLookup';
@@ -112,6 +112,26 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   });
 
   const reportData = htmlPreview.report ?? caseData;
+  function reportTenantOptions(data: LegalHeirEnquiryCase) {
+    if (!data.bhulekhRorSource) return [];
+    return data.bhulekhReportTenants ?? parseRecordedTenants(data.bhulekhTenantsText || '', data.mouza)
+      .map(tenant => ({ name: tenant.name, relativeName: tenant.relative?.name, relativeKind: tenant.relative?.kind }));
+  }
+  function reportTenantLabel(tenant: NonNullable<LegalHeirEnquiryCase['bhulekhReportTenants']>[number]) {
+    if (!tenant.relativeKind) return [tenant.name, tenant.relativeName].filter(Boolean).join(' · ');
+    return formatRecordedTenant({ name: tenant.name, relative: tenant.relativeName
+      ? { kind: tenant.relativeKind, name: tenant.relativeName } : undefined }, language);
+  }
+  const tenantOptions = reportTenantOptions(caseData);
+  const selectedTenantIndex = tenantOptions.length === 1 ? 0 : caseData.selectedRorTenantIndex ?? undefined;
+  const missingTenant = caseData.isRorApplicable && tenantOptions.length > 1 &&
+    (selectedTenantIndex === undefined || !tenantOptions[selectedTenantIndex]);
+  const reportOptions = reportTenantOptions(reportData);
+  const reportIndex = reportOptions.length === 1 ? 0 : reportData.selectedRorTenantIndex ?? undefined;
+  const selectedReportTenant = reportIndex === undefined ? undefined : reportOptions[reportIndex];
+  const reportTenantName = htmlPreview.report && !reportData.bhulekhReportTenants && reportData.selectedRorTenantIndex === undefined
+    ? reportData.recordedTenantName
+    : selectedReportTenant ? reportTenantLabel(selectedReportTenant) : reportOptions.length ? '' : reportData.recordedTenantName;
   // Auto-detect matching RT / Deceased genealogy from Vault
   useEffect(() => {
     const lookupName = caseData.deceasedName || caseData.recordedTenantName;
@@ -423,7 +443,18 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         !window.confirm(language === 'or'
           ? 'ବର୍ତ୍ତମାନର ଖତିୟାନ ବିବରଣୀକୁ ଭୂଲେଖ ବିବରଣୀରେ ବଦଳାଇବେ କି?'
           : 'Replace the current RoR details with this Bhulekh result?')) return;
-    setCaseData(previous => ({ ...previous, ...details, bhulekhRorSource: record.source, bhulekhTenantsText: record.recordedTenantsText }));
+    const bhulekhReportTenants = record.tenants.length ? record.tenants.map(tenant => ({
+      name: tenant.name,
+      ...(tenant.fatherOrHusbandName ? { relativeName: tenant.fatherOrHusbandName } : {}),
+      ...(tenant.relativeKind ? { relativeKind: tenant.relativeKind } : {}),
+    })) : parseRecordedTenants(record.recordedTenantsText, record.village)
+      .map(tenant => ({ name: tenant.name, ...(tenant.relative ? { relativeName: tenant.relative.name, relativeKind: tenant.relative.kind } : {}) }));
+    setCaseData(previous => {
+      const unchanged = previous.bhulekhRorSource === record.source &&
+        JSON.stringify(reportTenantOptions(previous)) === JSON.stringify(bhulekhReportTenants);
+      return { ...previous, ...details, bhulekhRorSource: record.source, bhulekhTenantsText: record.recordedTenantsText,
+        bhulekhReportTenants, selectedRorTenantIndex: bhulekhReportTenants.length === 1 ? 0 : unchanged ? previous.selectedRorTenantIndex ?? null : null };
+    });
   }
 
   // Save active case (Local + Cloud + RT Vault update)
@@ -1255,13 +1286,26 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                       <summary>{language === 'or' ? 'ଭୂଲେଖର ମୂଳ ରୟତ ତଥ୍ୟ' : 'Original Bhulekh tenant text'}</summary>
                       <p className="whitespace-pre-wrap">{caseData.bhulekhTenantsText}</p>
                     </details>}
+                    {tenantOptions.length > 0 && <label className="block text-sm font-semibold">
+                      {language === 'or' ? 'ପ୍ରତିବେଦନ ପାଇଁ ରୟତ ବାଛନ୍ତୁ' : 'Select recorded tenant for this report'}
+                      <select className="mt-1 block w-full rounded-xl border border-slate-300 p-2"
+                        value={selectedTenantIndex ?? ''}
+                        onChange={event => {
+                          const index = event.target.value;
+                          setCaseData(previous => ({ ...previous, bhulekhReportTenants: tenantOptions,
+                            selectedRorTenantIndex: index === '' ? null : Number(index) }));
+                        }}>
+                        <option value="">{language === 'or' ? 'ରୟତ ବାଛନ୍ତୁ' : 'Choose one tenant'}</option>
+                        {tenantOptions.map((tenant, index) => <option key={index} value={index}>{reportTenantLabel(tenant)}</option>)}
+                      </select>
+                    </label>}
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 text-xs">
                       <div>
                         <label className="block font-semibold text-slate-700 mb-1">ମୌଜା (Mouza) *</label>
                         <input
                           type="text"
                           value={caseData.mouza}
-                          onChange={(e) => setCaseData({ ...caseData, mouza: e.target.value, bhulekhRorSource: '' })}
+                          onChange={(e) => setCaseData({ ...caseData, mouza: e.target.value, bhulekhRorSource: '', bhulekhTenantsText: '', bhulekhReportTenants: [], selectedRorTenantIndex: null, recordedTenantName: caseData.bhulekhRorSource ? '' : caseData.recordedTenantName })}
                           placeholder="e.g. ଶ୍ରୀଧରପୁର"
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
                         />
@@ -1272,7 +1316,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         <input
                           type="text"
                           value={caseData.khataNo}
-                          onChange={(e) => setCaseData({ ...caseData, khataNo: e.target.value, bhulekhRorSource: '' })}
+                          onChange={(e) => setCaseData({ ...caseData, khataNo: e.target.value, bhulekhRorSource: '', bhulekhTenantsText: '', bhulekhReportTenants: [], selectedRorTenantIndex: null, recordedTenantName: caseData.bhulekhRorSource ? '' : caseData.recordedTenantName })}
                           placeholder="e.g. ୫"
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
                         />
@@ -1291,7 +1335,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         />
                       </div>
 
-                      <div>
+                      {!tenantOptions.length && <div>
                         <label className="block font-semibold text-slate-700 mb-1">
                           ସ୍ୱତ୍ତ୍ୱାଧିକାରୀ (Recorded Tenant - RT) *
                         </label>
@@ -1302,7 +1346,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           placeholder="e.g. କୁଳମଣି ମହାନ୍ତ"
                           className="w-full px-3 py-2 border border-slate-300 rounded-xl font-medium focus:ring-2 focus:ring-blue-500"
                         />
-                      </div>
+                      </div>}
                     </div>
                   </div>
                 )}
@@ -1567,7 +1611,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
               <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={handleSaveCase} onHtmlPreview={setHtmlPreview}
                 legalReport={{ ...caseData, riCircleName: caseData.riCircleName || caseData.riCircle || riProfile.riCircle }}
-                blocked={!caseData.deceasedName?.trim() ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଲେଖନ୍ତୁ।' : 'Enter the deceased person’s name before issuing.') : undefined}
+                blocked={missingTenant ? (language === 'or' ? 'ପ୍ରତିବେଦନ ପାଇଁ ଜଣେ ରୟତ ବାଛନ୍ତୁ ।' : 'Select the recorded tenant for this report before saving the numbered draft.') : !caseData.deceasedName?.trim() ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଲେଖନ୍ତୁ।' : 'Enter the deceased person’s name before issuing.') : undefined}
                 draft={{ type: 'Legal Heir Enquiry', language: 'en',
                   recipient: caseData.tahasil ? `Tahasildar, ${caseData.tahasil}` : 'Tahasildar',
                   subject: `Legal Heir Enquiry · ${caseData.deceasedName}`,
@@ -1663,7 +1707,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           <span className="font-semibold">Area:</span> {reportData.totalArea ? (/^\d+(?:\.\d+)?$/.test(reportData.totalArea) ? `${reportData.totalArea} acres` : reportData.totalArea) : '—'}
                         </p>
                         <p>
-                          <span className="font-semibold">RT:</span> {reportData.recordedTenantName || '—'}
+                          <span className="font-semibold">RT:</span> {reportTenantName || '—'}
                         </p>
                       </div>
                     </div>

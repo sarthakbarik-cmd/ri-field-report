@@ -565,6 +565,8 @@ export interface LegalHeirEnquiryCase {
   isRorApplicable: boolean;
   bhulekhRorSource?: string;
   bhulekhTenantsText?: string;
+  bhulekhReportTenants?: { name: string; relativeName?: string; relativeKind?: 'father' | 'husband' }[];
+  selectedRorTenantIndex?: number | null;
   mouza: string;
   khataNo: string;
   plotNo?: string;
