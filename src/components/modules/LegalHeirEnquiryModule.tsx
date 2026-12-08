@@ -459,11 +459,14 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
   // Save active case (Local + Cloud + RT Vault update)
   const handleSaveCase = async () => {
-    const isReportGenerated = activeTab === 'report' || caseData.status === 'Report Generated';
+    const wasCompleted = caseData.status !== 'Draft';
+    const isReportGenerated = activeTab === 'report' || wasCompleted;
+    const savedAt = new Date().toISOString();
     const updated: LegalHeirEnquiryCase = {
       ...caseData,
-      status: isReportGenerated ? 'Report Generated' : 'Draft',
-      updatedAt: new Date().toISOString(),
+      status: wasCompleted ? caseData.status : isReportGenerated ? 'Report Generated' : 'Draft',
+      ...(isReportGenerated ? { reportCompletedAt: caseData.reportCompletedAt || (wasCompleted && caseData.updatedAt) || savedAt } : {}),
+      updatedAt: savedAt,
       statutoryRemark:
         caseData.statutoryRemark ||
         generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length),

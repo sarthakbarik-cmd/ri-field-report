@@ -538,6 +538,7 @@ export interface LegalHeirEnquiryCase {
   status: 'Draft' | 'Report Generated' | 'Submitted';
   createdAt: string;
   updatedAt: string;
+  reportCompletedAt?: string;
 
   // Jurisdiction & Office
   district: string;

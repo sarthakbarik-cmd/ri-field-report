@@ -43,6 +43,12 @@ export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue
       if (date) rows.set(id, { id, date, module: source.module, source,
         reference: source.case.caseNo || source.case.id, location: source.case.rorDocument?.mouza || '' });
     }
+    if (source.module === 'LEGAL_HEIR_ENQUIRY' &&
+      (source.case.status === 'Report Generated' || source.case.status === 'Submitted')) {
+      const date = officeDate(source.case.reportCompletedAt) || officeDate(source.case.updatedAt);
+      if (date) rows.set(id, { id, date, module: source.module, source,
+        reference: source.case.caseNo || source.case.id, location: source.case.mouza || source.case.applicantVillage || '' });
+    }
     if (source.module === 'COLUMN_2_CAMP') {
       const date = officeDate(source.case.completedAt || (source.case.status === 'Entered in Annexure-III' ? source.case.annexure3EnteredAt :
         source.case.status === 'Signed & Verified' ? source.case.riSignedAt : undefined));
@@ -58,7 +64,7 @@ export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue
     const row = rows.get(id);
     rows.set(id, { id, date: row?.date || entry.date, module, source, dispatch: entry,
       reference: (source?.module === 'COLUMN_2_CAMP' ? source.case.recordNo : source?.case.caseNo) || entry.reference || caseId,
-      location: source?.module === 'LEGAL_HEIR_ENQUIRY' ? source.case.mouza : row?.location || '' });
+      location: source?.module === 'LEGAL_HEIR_ENQUIRY' ? source.case.mouza || source.case.applicantVillage || '' : row?.location || '' });
   }
   for (const entry of gForms) {
     const date = officeDate(entry.reportDate);
