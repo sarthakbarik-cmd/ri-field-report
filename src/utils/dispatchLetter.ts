@@ -110,7 +110,7 @@ export function letterParagraphs(entry: LetterDraft, officialAddress = false) {
     ? /^(?:ମାନନୀୟ[\s,।]*)?ତହସିଲଦାର(?=[\s,।]|$)/u
     : /^(?:the\s+)?tahasildar\b/iu;
   const recipient = officialAddress && tahasildar.test(address)
-    ? (odia ? 'ପ୍ରାପ୍ତେଷୁ:\n' : 'To\n') + address.replace(tahasildar, odia ? 'ମାନନୀୟ ତହସିଲଦାର' : 'The Tahasildar')
+    ? (odia ? 'ପ୍ରାପ୍ତେଷୁ:\n' : 'To\n') + address.replace(tahasildar, odia ? 'ମାନନୀୟ ଶ୍ରୀଯୁକ୍ତ ତହସିଲଦାର' : 'The Tahasildar')
     : entry.recipient && `${odia ? 'ପ୍ରାପ୍ତେଷୁ' : 'To'}:${entry.recipient.includes('\n') ? '\n' : ' '}${entry.recipient}`;
   return [
     recipient,

@@ -1,6 +1,7 @@
-import type { LegalHeirEnquiryCase } from '../types';
+import type { WorkSource } from './workDeskHistory';
+import type { CaseData, LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
-import { Bytes, collection, doc, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Bytes, collection, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import type { createGoogleDriveConnection } from './googleDrive';
 import { auth, db } from '../lib/firebase';
 
@@ -26,6 +27,8 @@ export interface DispatchEntry extends LetterDraft {
   office: string;
   officer: string;
   cancelledReason?: string;
+  filingStatus?: 'draft' | 'signed-pending' | 'issued';
+  sourceCase?: { kind: CaseDispatchKind; id: string };
   layout?: { header: string; footer: string; stationeryLanguage?: 'or' };
   pdfParts?: number;
   signedBy?: string;
@@ -52,6 +55,35 @@ export function watchDispatch(uid: string, year: string, onEntries: (entries: Di
   }, onError);
 }
 
+export function watchUnnumberedDispatchCases(uid: string, receive: (sources: WorkSource[]) => void, fail: (error: Error) => void) {
+  let candidates: WorkSource[] = [];
+  let indexed: Set<string> | undefined;
+  const publish = () => {
+    const occupied = indexed;
+    if (!occupied) return;
+    receive(candidates.filter(source => !occupied.has(`${source.module === 'KHANA_2' ? 'offline-correction' : 'legal-heir'}:${encodeURIComponent(source.case.id)}`)));
+  };
+  const stopCases = onSnapshot(query(collection(db, 'users', uid, 'cases'),
+    where('moduleType', 'in', ['KHANA_2', 'LEGAL_HEIR_ENQUIRY'])), snapshot => {
+    candidates = snapshot.docs.flatMap((item): WorkSource[] => {
+      const data = item.data();
+      if (data.moduleType === 'KHANA_2' && data.status === 'Completed') {
+        return [{ module: 'KHANA_2', case: { ...data, id: item.id } as CaseData }];
+      }
+      if (data.moduleType === 'LEGAL_HEIR_ENQUIRY' && ['Report Generated', 'Submitted'].includes(data.status)) {
+        return [{ module: 'LEGAL_HEIR_ENQUIRY', case: { ...data, id: item.id } as LegalHeirEnquiryCase }];
+      }
+      return [];
+    });
+    publish();
+  }, fail);
+  const stopIndex = onSnapshot(collection(db, 'users', uid, 'caseDispatch'), snapshot => {
+    indexed = new Set(snapshot.docs.map(item => item.id));
+    publish();
+  }, fail);
+  return () => { stopCases(); stopIndex(); };
+}
+
 export function dispatchDeadline(value: string) {
   const digits = value.trim().replace(/[୦-୯]/g, digit => String(digit.charCodeAt(0) - '୦'.charCodeAt(0)));
   const dayFirst = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/.exec(digits);
@@ -67,7 +99,7 @@ function dispatchTask(uid: string, entry: DispatchEntry) {
 
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
   buildPdf?: (number: number, date: string) => Promise<Uint8Array>,
-  archive?: { drive: DriveDispatchArchive; incoming?: IncomingDispatchLink }) {
+  archive?: { drive?: DriveDispatchArchive; incoming?: IncomingDispatchLink; reserveDraft?: boolean }) {
   const date = dispatchDate();
   const year = register(uid, date.slice(0, 4));
   const entry = doc(year, 'entries', id);
@@ -82,7 +114,8 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     }
     const issued: DispatchEntry = { ...draft, id, number: lastNumber + 1, date, office, officer, layout, pdfParts: 0 };
     if (archive) {
-      issued.driveArchive = archive.drive;
+      if (archive.drive) issued.driveArchive = archive.drive;
+      if (archive.reserveDraft) issued.filingStatus = 'draft';
       if (archive.incoming) issued.incoming = archive.incoming;
     }
     if (buildPdf) issued.pdfParts = writePdfParts(transaction, entry, await buildPdf(issued.number, date));
@@ -94,7 +127,7 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     transaction.set(year, { lastNumber: issued.number });
     transaction.set(entry, issued);
     const due = dispatchDeadline(issued.deadline);
-    if (due) transaction.set(dispatchTask(uid, issued), {
+    if (due && !archive?.reserveDraft) transaction.set(dispatchTask(uid, issued), {
       kind: 'task', title: issued.subject, citizen: '', village: '', outcome: '',
       visit: '', scheduled: '', due, completed: '',
       dispatchNumber: issued.number, dispatchYear: date.slice(0, 4),
@@ -144,7 +177,7 @@ export function issueCaseDispatch(uid: string, kind: CaseDispatchKind, caseId: s
     const pdf = await buildPdf(number, date);
     const pdfParts = writePdfParts(transaction, ref, pdf);
     const row: DispatchEntry = { ...draft, id: index.id, number, date, office, officer, pdfParts,
-      ...(driveArchive ? { driveArchive } : {}),
+      ...(driveArchive ? { driveArchive } : { filingStatus: 'draft' as const, sourceCase: { kind, id: caseId } }),
       ...(signed ? { signedBy: uid, signedAt: new Date().toISOString() } : {}) };
     transaction.set(counterRef, { lastNumber: number });
     transaction.set(ref, row);
@@ -160,6 +193,7 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error('This letter is unavailable.');
     if (snapshot.get('cancelledReason')) return;
+    if (snapshot.get('filingStatus') === 'signed-pending') throw new Error('Finish filing the signed copy before cancelling.');
     const taskRef = dispatchTask(uid, entry);
     const task = await transaction.get(taskRef);
     transaction.update(ref, { cancelledReason: reason });
@@ -189,6 +223,42 @@ export async function readLegalDispatchPreview(uid: string, entry: DispatchEntry
 const partSize = 700_000;
 export const maxPdfSize = 6_000_000;
 
+export async function stageSignedDispatch(uid: string, entry: DispatchEntry, pdf: Uint8Array, signature?: string) {
+  if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') throw new Error('Choose a readable PDF.');
+  const ref = entryRef(uid, entry);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.data() as DispatchEntry | undefined;
+    if (!current || current.cancelledReason || current.filingStatus !== 'draft') throw new Error('This draft cannot be finalized.');
+    const pdfParts = writePdfParts(transaction, ref, pdf);
+    for (let i = pdfParts; i < (current.pdfParts ?? 0); i++) transaction.delete(doc(ref, 'files', `pdf-${i}`));
+    const fields = { filingStatus: 'signed-pending' as const, pdfParts, signedAt: new Date().toISOString(), ...(signature ? { signedBy: uid } : {}) };
+    if (signature) transaction.set(doc(ref, 'files', 'signature'), { image: signature });
+    transaction.update(ref, fields);
+    return { ...current, ...fields };
+  });
+}
+
+export async function fileSignedDispatch(uid: string, entry: DispatchEntry, connection?: ReturnType<typeof createGoogleDriveConnection>) {
+  if (!connection) throw new Error('Connect Google Drive to file the signed copy.');
+  if (entry.filingStatus !== 'signed-pending') throw new Error('Save a signed copy first.');
+  const ref = entryRef(uid, entry);
+  const fileId = entry.driveArchive?.id ?? await connection.allocateFileId();
+  const ready = await runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const snapshot = await transaction.get(ref);
+    const current = snapshot.data() as DispatchEntry | undefined;
+    if (current?.filingStatus === 'issued' && current.driveArchive?.url) return current;
+    if (!current || current.cancelledReason || current.filingStatus !== 'signed-pending') throw new Error('The signed copy is unavailable.');
+    if (current.driveArchive) return current;
+    const driveArchive = { id: fileId, account: connection.accountId };
+    transaction.update(ref, { driveArchive });
+    return { ...current, driveArchive };
+  });
+  return uploadDispatchPdf(uid, ready, connection);
+}
+
 export async function finishDispatchDrive(uid: string, entry: DispatchEntry, file: { id: string; account: string; url: string }) {
   const ref = entryRef(uid, entry);
   return runTransaction(db, async transaction => {
@@ -199,12 +269,20 @@ export async function finishDispatchDrive(uid: string, entry: DispatchEntry, fil
     const reserved = current.driveArchive;
     if (reserved?.id !== file.id || reserved.account !== file.account) throw new Error('The Drive upload does not match the issued letter.');
     if (reserved.url) return current;
+    if (current.cancelledReason) throw new Error('The dispatch entry was voided.');
     for (let index = 0; index < (current.pdfParts ?? 0); index++) {
       transaction.delete(doc(ref, 'files', `pdf-${index}`));
     }
     const driveArchive = { ...reserved, url: file.url };
-    transaction.update(ref, { driveArchive, pdfParts: 0, pdfSavedAt: serverTimestamp() });
-    return { ...current, driveArchive, pdfParts: 0 };
+    const status = current.filingStatus === 'signed-pending' ? { filingStatus: 'issued' as const } : {};
+    transaction.update(ref, { ...status, driveArchive, pdfParts: 0, pdfSavedAt: serverTimestamp() });
+    const due = dispatchDeadline(current.deadline);
+    if (status.filingStatus && due) transaction.set(dispatchTask(uid, current), {
+      kind: 'task', title: current.subject, citizen: '', village: '', outcome: '',
+      visit: '', scheduled: '', due, completed: '', dispatchNumber: current.number, dispatchYear: current.date.slice(0, 4),
+      ...(current.incoming ? { incomingFileUrl: current.incoming.url } : {}),
+    });
+    return { ...current, ...status, driveArchive, pdfParts: 0 };
   });
 }
 

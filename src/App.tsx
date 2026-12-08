@@ -198,7 +198,12 @@ export default function App() {
 
   useEffect(() => { setShowVault(false); setWorkSource(undefined); }, [user?.uid]);
 
-  const [workDispatch, setWorkDispatch] = useState<{ year: string; number: number }>();
+  const [workDispatch, setWorkDispatch] = useState<{ year: string; number: number } | undefined>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const year = params.get('dispatchYear') ?? '';
+    const number = Number(params.get('dispatchNumber'));
+    return window.location.hash === '#dispatch' && /^\d{4}$/.test(year) && Number.isSafeInteger(number) && number > 0 ? { year, number } : undefined;
+  });
 
   const handleSelectModule = (mod: ModuleType) => {
     setWorkDispatch(undefined);
@@ -377,7 +382,7 @@ export default function App() {
           handleSelectModule('DISPATCH');
           setWorkDispatch({ year, number });
         }} /></div>}
-        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
+        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule onOpenSource={openWorkSource} initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule

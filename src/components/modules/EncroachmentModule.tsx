@@ -6,7 +6,6 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
-import { watchProfileSignature } from '../../services/profileSignatures';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
   archiveGForm, changeGStart, downloadGForm, readGFormPdf, readGFormSignature, financialYear, followUpFields, gSerial, issueGForm,
@@ -96,7 +95,6 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
   const [active, setActive] = useState<GEntry>(initialEntry);
   const [showDraft, setShowDraft] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
-  const [signed, setSigned] = useState(true);
   const [issuedSignature, setIssuedSignature] = useState<{ id: string; image: string }>();
   useEffect(() => {
     setIssuedSignature(undefined);
@@ -108,21 +106,15 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
     return () => { current = false; };
   }, [uid, active]);
   const [followUp, setFollowUp] = useState<FollowUp>(initialEntry?.followUp ?? {});
-  const [signatureLanguage, setSignatureLanguage] = useState<'en' | 'or'>(form.format === 'odia' ? 'or' : 'en');
-  const [signatures, setSignatures] = useState<Partial<Record<'en' | 'or', string>>>({});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [lookingUpPlot, setLookingUpPlot] = useState(false);
   const [notice, setNotice] = useState('');
-  const signature = signatures[signatureLanguage];
 
   useEffect(() => {
     if (!uid) return;
     const stopCounter = watchGCounter(uid, currentYear, setNext, error => setNotice(error.message));
-    const stops = (['en', 'or'] as const).map(language => watchProfileSignature(uid, language,
-      image => setSignatures(previous => ({ ...previous, [language]: image })),
-      error => setNotice(error.message)));
-    return () => { stopCounter(); stops.forEach(stop => stop()); };
+    return stopCounter;
   }, [uid, currentYear]);
 
   useEffect(() => {
@@ -170,7 +162,6 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
     if (busy || confirming || lookingUpPlot) return;
     if (!uid) return void perform(async () => { await login(); });
     if (next === undefined) return setNotice('Wait until the financial-year counter has loaded.');
-    if (signed && !signature) return setNotice('Choose a saved signature. Add missing signatures in Profile Settings.');
     const requiredText = [form.circle, form.tahasil, form.subdivision, form.district, form.officer, form.name, form.father,
       form.address, form.village, form.khata, form.plot, form.kisam, form.landClass, form.income,
       form.occupation, form.previousCase, form.remarks];
@@ -186,9 +177,9 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
   }
 
   async function signAndIssue() {
-    if (!uid || (signed && !signature) || !confirming) return;
+    if (!uid || !confirming) return;
     await perform(async () => {
-      const entry = await issueGForm(uid, id, finalizedForm, signed ? signature : undefined);
+      const entry = await issueGForm(uid, id, finalizedForm);
       setShowDraft(false);
       setYear(entry.year);
       setActive(entry);
@@ -244,22 +235,9 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
           </div>}
         </section>)}
       </fieldset>
-      {uid && <label className="block max-w-xs">Saved RI signature
-        <select className={input} value={signatureLanguage} disabled={busy || confirming}
-          onChange={event => setSignatureLanguage(event.target.value as 'en' | 'or')}>
-          <option value="en">English{signatures.en ? ' (saved)' : ''}</option>
-          <option value="or">Odia{signatures.or ? ' (saved)' : ''}</option>
-        </select>
-      </label>}
-      {uid && !signature && <button className={outline} type="button" disabled={busy || confirming} onClick={onSignatures}>Manage signatures in Profile Settings</button>}
-      <label>Signature mode<select className={input} disabled={busy || confirming} value={signed ? 'signed' : 'unsigned'}
-        onChange={event => { setSigned(event.target.value === 'signed'); }}>
-        <option value="signed">Signed</option><option value="unsigned">Unsigned</option>
-      </select></label>
       {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
-        <p>Issue the next {formName} serial for {currentYear} {signed ? 'with the selected signature' : 'unsigned'}?</p>
-        {signed && signature && <img src={signature} alt="Selected RI signature" className="h-16 max-w-40 object-contain" />}
-        <button className={button} type="button" disabled={busy || (signed && !signature)} onClick={() => void signAndIssue()}>Issue &amp; Save PDF</button>
+        <p>Issue the next {formName} serial for {currentYear} for physical signature?</p>
+        <button className={button} type="button" disabled={busy} onClick={() => void signAndIssue()}>Save numbered copy</button>
         <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
       </div> : <div className="flex flex-wrap gap-2">
         <button type="button" className={outline} onClick={() => setShowDraft(current => !current)}>
@@ -270,14 +248,14 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
         </button>
       </div>}
       {showDraft && <Suspense fallback={<p>Loading report…</p>}>
-        <button type="button" className={outline} disabled={busy || (signed && !signature)}
+        <button type="button" className={outline} disabled={busy}
           onClick={() => void perform(() => openReportPdf(() => renderGForm({
             ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0,
-          }, signed ? signature : undefined)))}>
+          })))}>
           {language === 'or' ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}
         </button>
         <EncroachmentReportPreview targetId="g-form-draft" entry={{ ...finalizedForm, id, year: currentYear, serial: 0,
-          reportDate: today, followUp: {}, pdfParts: 0 }} signature={signed ? signature : undefined} />
+          reportDate: today, followUp: {}, pdfParts: 0 }} />
       </Suspense>}
     </form>
 

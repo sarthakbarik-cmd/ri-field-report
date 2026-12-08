@@ -1,3 +1,4 @@
+import { odiaProfileLabels } from '../utils/profileOdia';
 import { dispatchEmblem } from '../utils/dispatchLetter';
 import React from 'react';
 import { ReportPreviewAction } from './common/ReportPreviewAction';
@@ -374,7 +375,7 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActi
             <p>ତହସିଲ {doc.tahasil} · ଜିଲ୍ଲା {doc.district}</p>
           </header>
           <p data-draft-dispatch>ପତ୍ର ସଂଖ୍ୟା: __________ &emsp; ଜାରି ତାରିଖ: __________</p>
-          <p>ପ୍ରାପକ: ମାନନୀୟ ତହସିଲଦାର, {doc.tahasil}</p>
+          <p>ପ୍ରାପକ: ମାନନୀୟ ଶ୍ରୀଯୁକ୍ତ ତହସିଲଦାର, {odiaProfileLabels(riProfile).tahasil || '________'}</p>
           <p><strong>ବିଷୟ:</strong> {doc.mouza} ମୌଜା, ଖାତା ନଂ {doc.khataNumber} ର ଦ୍ୱିତୀୟ ଖାନା ସଂଶୋଧନ ।</p>
           <p>କ୍ଷେତ୍ର ତଦନ୍ତ ଓ ସଂଲଗ୍ନ ଦଲିଲ ଆଧାରରେ {selectedRTs.map(rt => rt.name).join(', ')}ଙ୍କ ସ୍ଥାନରେ {allHeirs.map(heir => heir.name).join(', ')}ଙ୍କ ନାମ ଅନ୍ତର୍ଭୁକ୍ତ କରି ନିମ୍ନ ତଫସିଲଭୁକ୍ତ ଜମିର ଦ୍ୱିତୀୟ ଖାନା ସଂଶୋଧନ ପାଇଁ ସୁପାରିସ କରାଯାଉଛି ।</p>
           <h3 className="font-bold">ଜମି ତଫସିଲ</h3>

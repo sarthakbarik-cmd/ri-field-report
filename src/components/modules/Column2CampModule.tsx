@@ -7,7 +7,6 @@ import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
-import { SavedRiSignaturePicker } from '../common/SavedRiSignaturePicker';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
@@ -1416,11 +1415,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               </div>}
 
             {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
-              <div key={`signature:${user.uid}:${record.id}`}>
-                <SavedRiSignaturePicker uid={user.uid} defaultLanguage="or" applied={record.riSignatureDataUrl}
-                  onApply={image => setRecord(previous => ({ ...previous, riSignatureDataUrl: image || undefined }))} />
-              </div>}
-            {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
               <div key={`ppas:${user.uid}:${record.id}`}><PpasCaseImport uid={user.uid} onImport={(fields, ppasSource) => {
               setRecord(previous => {
                 if (!previous.bhulekhTenants) return { ...previous, ...fields, ppasSource };
@@ -1986,7 +1980,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
                 </button>}
             </div>}
-            <ReportPreviewAction targetId="column2-camp-annexure2-print" workspace="column-2-camp" caseId={record.id} language={language} appliedSignature={record.riSignatureDataUrl} />
+            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">

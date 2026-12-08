@@ -38,7 +38,7 @@ export function getRIProfile(uid: string | null = auth.currentUser?.uid ?? null)
       const parsed = JSON.parse(raw);
       return {
         ...parsed,
-        tahasil: parsed.tahasil?.trim() ? parsed.tahasil : 'Champua',
+        tahasil: parsed.tahasil?.trim() || '',
         district: parsed.district?.trim() ? parsed.district : 'Kendujhar',
       };
     }
@@ -48,7 +48,7 @@ export function getRIProfile(uid: string | null = auth.currentUser?.uid ?? null)
   return {
     riName: '',
     riCircle: '',
-    tahasil: 'Champua',
+    tahasil: '',
     district: 'Kendujhar',
     designation: 'Revenue Inspector',
     officeName: '',

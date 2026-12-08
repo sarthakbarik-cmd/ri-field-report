@@ -1,3 +1,5 @@
+import type { WorkSource } from '../../services/workDeskHistory';
+import { signArchivedDispatch } from '../../utils/signArchivedDispatch';
 import { renderDispatchPdf } from '../../utils/dispatchPdf';
 import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
@@ -8,7 +10,7 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch } from '../../services/dispatchRegister';
+import { cancelDispatch, fileSignedDispatch, stageSignedDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -38,10 +40,11 @@ function classify(subject: string): LetterDraft['type'] {
   return 'Other';
 }
 
-export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
+export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource }: {
   profile: RIProfile;
   interfaceLanguage: LetterDraft['language'];
   initialEntry?: { year: string; number: number };
+  onOpenSource?: (source: WorkSource) => void;
 }) {
   const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
   const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
@@ -49,11 +52,25 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
   const currentYear = dispatchDate().slice(0, 4);
   const [year, setYear] = useState(initialEntry?.year ?? currentYear);
   const openingEntry = useRef(initialEntry);
-  const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage }));
+  const defaultRecipient = (language: LetterDraft['language']) => profile.tahasil?.trim()
+    ? language === 'or' ? `ମାନନୀୟ ଶ୍ରୀଯୁକ୍ତ ତହସିଲଦାର, ${odiaProfileLabels(profile).tahasil}` : `The Tahasildar, ${profile.tahasil.trim()}` : '';
+  const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) }));
+  const previousRecipient = useRef({ en: '', or: '' });
+  const englishRecipient = defaultRecipient('en');
+  const odiaRecipient = defaultRecipient('or');
+  useEffect(() => {
+    const previous = previousRecipient.current;
+    const next = { en: englishRecipient, or: odiaRecipient };
+    previousRecipient.current = next;
+    setDraft(current => (!current.recipient || current.recipient === previous[current.language]) &&
+      current.recipient !== next[current.language] ? { ...current, recipient: next[current.language] } : current);
+  }, [englishRecipient, odiaRecipient]);
+  const [selectedScan, setSignedScan] = useState<{ entryId: string; file: File }>();
   const [id, setId] = useState(() => crypto.randomUUID());
+  const [unnumberedCases, setUnnumberedCases] = useState<WorkSource[]>([]);
   const [entries, setEntries] = useState<DispatchEntry[]>([]);
   const [issued, setIssued] = useState<DispatchEntry>();
-  const [signed, setSigned] = useState(false);
+  const signedScan = selectedScan?.entryId === issued?.id ? selectedScan?.file : undefined;
   const [scanId, setScanId] = useState(() => crypto.randomUUID());
   const [tab, setTab] = useState<'compose' | 'register'>(initialEntry ? 'register' : 'compose');
   const [mode, setMode] = useState<'paste' | 'template' | 'scan'>('paste');
@@ -87,6 +104,11 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
   const signature = signatures[signatureLanguage];
   const [signatureLoading, setSignatureLoading] = useState(false);
   const uid = user?.uid;
+  useEffect(() => {
+    setUnnumberedCases([]);
+    if (!uid || tab !== 'register') return;
+    return watchUnnumberedDispatchCases(uid, setUnnumberedCases, error => setNotice(error.message));
+  }, [uid, tab]);
   const office = profile.officeName || profile.riCircle;
   const layout = odiaLetterLayout(profile);
   const officer = odiaProfileLabels(profile).name || 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ';
@@ -188,46 +210,62 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
     setIssued({ ...row, pdfParts: parts });
   }
 
-  function issueBlocker(sign: boolean) {
-    if (!driveSession?.connection?.accountId) return 'Connect Google Drive before issuing.';
+  function issueBlocker() {
+    if (!profile.tahasil?.trim()) return 'Select your Tahasil in RI Profile.';
     if (!office) return 'Set the RI office or circle in your profile.';
     const missing = [!draft.recipient.trim() && 'recipient', !draft.subject.trim() && 'subject', !draft.body.trim() && 'letter body'].filter(Boolean);
     if (missing.length) return `Complete the ${missing.join(', ')} before issuing.`;
-    if (sign && signatureLoading) return 'Wait for your saved signatures to load.';
-    if (sign && !signature) return 'Choose a saved signature or add it once under Manage signatures.';
     return '';
   }
 
-  async function issue(sign = false) {
+  async function issue() {
     if (!uid || busy) return;
-    const blocker = issueBlocker(sign);
+    const blocker = issueBlocker();
     if (blocker) return setNotice(blocker);
-    const image = sign ? signature : undefined;
     setBusy(true);
     setNotice('');
-    let row: DispatchEntry | undefined;
     try {
-      const connection = driveSession!.connection;
-      const driveFile = { id: await connection.allocateFileId(), account: connection.accountId };
-      row = await issueDispatch(uid, id, draft, office, officer,
-        parseDispatchStart(paper), layout, image, (number, date) => renderDispatchPdf({
+      const row = await issueDispatch(uid, id, draft, office, officer,
+        parseDispatchStart(paper), layout, undefined, (number, date) => renderDispatchPdf({
           ...draft, id, number, date, office, officer, layout,
-        }, image), { drive: driveFile, incoming: incomingLink });
+        }), { reserveDraft: true, incoming: incomingLink });
       setIssued(row);
       setTab('register');
       setYear(row.date.slice(0, 4));
-      setNotice(`Letter ${row.number} issued. Saving PDF…`);
-      setDraft({ ...blank, language: interfaceLanguage });
+      setNotice(`Draft reserved as letter ${row.number}.`);
+      setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) });
       setId(crypto.randomUUID());
       setSource('');
       setPasted('');
       setIncomingChoice(undefined);
-      if (row.driveArchive) setIssued(await uploadDispatchPdf(uid, row, driveSession?.connection));
-      else if (!row.pdfParts) await archivePdf(uid, row);
-      setNotice(`Letter ${row.number} issued and archived.`);
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Unknown error.';
-      setNotice(row ? `Letter ${row.number} was issued. PDF pending. ${detail}` : `Unable to issue this letter. ${detail}`);
+      setNotice(error instanceof Error ? error.message : 'Unable to reserve the draft.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finalize(row: DispatchEntry, mode: 'scan' | 'saved' | 'retry') {
+    if (!uid || busy) return;
+    setBusy(true);
+    setNotice('');
+    let staged = row;
+    try {
+      if (mode !== 'retry') {
+        if (mode === 'scan' && (!signedScan || signedScan.size > maxPdfSize)) throw new Error('Choose a signed PDF up to 6 MB.');
+        if (mode === 'saved' && !signature) throw new Error('Choose a saved signature first.');
+        const pdf = mode === 'scan' ? new Uint8Array(await signedScan!.arrayBuffer())
+          : row.sourceCase ? await signArchivedDispatch(await readDispatchPdf(uid, row), signature!)
+          : await renderDispatchPdf(row, signature);
+        staged = await stageSignedDispatch(uid, row, pdf, mode === 'saved' ? signature : undefined);
+        setIssued(staged);
+        setSignedScan(undefined);
+      }
+      setIssued(await fileSignedDispatch(uid, staged, driveSession?.connection));
+      setNotice(`Letter ${row.number} issued and saved in Google Drive.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setNotice(staged.filingStatus === 'signed-pending' ? `Signed copy saved. Drive upload pending. ${message}` : message);
     } finally {
       setBusy(false);
     }
@@ -373,6 +411,11 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
   </div>;
 
   function archiveAction(row: DispatchEntry) {
+    if ((row.filingStatus === 'draft' || row.filingStatus === 'signed-pending') && row.pdfParts) return <button type="button"
+      className="text-emerald-900 underline" disabled={busy}
+      onClick={() => void openReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
+      {row.filingStatus === 'draft' ? 'Print numbered draft' : 'Preview signed copy'}
+    </button>;
     if (row.driveArchive?.url) return <a className="whitespace-nowrap text-emerald-900 underline" href={row.driveArchive.url} target="_blank" rel="noreferrer">
       {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
     </a>;
@@ -486,7 +529,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
         <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
           {letterTypes.filter(type => mode === 'template' ? type === 'Birth enquiry' || type === 'Death enquiry' : type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
         </select></label>
-        <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'] })}>
+        <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'],
+            recipient: !draft.recipient || draft.recipient === defaultRecipient(draft.language)
+              ? defaultRecipient(event.target.value as LetterDraft['language']) : draft.recipient })}>
           <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
         </select></label>
         <label>{t("Recipient", "ପ୍ରାପ୍ତକର୍ତ୍ତା")}<textarea className={fieldClass} rows={2} value={draft.recipient} required onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
@@ -505,9 +550,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
           setDraft(previous => ({
             ...previous,
             ...generated,
-            recipient: previous.recipient || (profile.tahasil
-              ? `${previous.language === 'or' ? 'ତହସିଲଦାର' : 'Tahasildar'},\n${[profile.tahasil, profile.district].filter(Boolean).join(', ')}`
-              : ''),
+            recipient: previous.recipient || defaultRecipient(previous.language),
           }));
           setNotice('Template filled. Review the letter and add any verified findings before issuing.');
         }}
@@ -516,27 +559,26 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
         </div>
         <div className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 print:block print:p-0 print:bg-transparent`}>
           <h2 className="font-semibold text-emerald-950">{t('Live letter preview', 'ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ')}</h2>
-          {letterPreview(draft, 'dispatch-draft-letter', layout, officer, '—', dispatchDate(), signed && !signatureLoading ? signature : undefined)}
+          {letterPreview(draft, 'dispatch-draft-letter', layout, officer, '—', dispatchDate(), undefined)}
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-3 border-t border-emerald-900/15 pt-4">
         <button type="button" className={buttonClass}
-          disabled={busy || !draft.body.trim() || (signed && (!signature || signatureLoading))}
+          disabled={busy || !draft.body.trim()}
           onClick={() => void openReportPdf(() => renderDispatchPdf({
             ...draft, id, number: 0, date: dispatchDate(), office, officer, layout,
-          }, signed ? signature : undefined)).catch(error => setNotice(error.message))}>
+          })).catch(error => setNotice(error.message))}>
           {t('Preview / Print draft PDF', 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
         </button>
       {uid ? <>
         {paperField}
-        <p>{t("Check the letter before issuing. The register assigns its official number and date.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
+        <p>{t("Save this draft to reserve its number and date before printing.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
         {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
         <label>{t("Signature", "ସ୍ୱାକ୍ଷର")}<select className={fieldClass} disabled={busy} value={signatureLanguage}
           onChange={event => setSignatureChoice(event.target.value as LetterDraft['language'])}>
           <option value="en">{t('English', 'ଇଂରାଜୀ')}{signatures.en ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
           <option value="or">{t('Odia', 'ଓଡ଼ିଆ')}{signatures.or ? t(' (saved)', ' (ସଂରକ୍ଷିତ)') : ''}</option>
         </select></label>
-        {signed && signature && !signatureLoading && <img className="max-h-24 max-w-44 object-contain" src={signature} alt="Signature selected for this letter" />}
         <details>
           <summary>{t("Manage signatures", "ସ୍ୱାକ୍ଷର ପରିଚାଳନା")}</summary>
           <label className="block pt-2">{signatureLanguage === 'or' ? 'Odia' : 'English'} signature PNG
@@ -548,11 +590,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
           </label>
         </details>
         <div className="flex flex-wrap items-center gap-2">
-          <label>{t("Signature mode", "ସ୍ୱାକ୍ଷର ବିକଳ୍ପ")}<select className={fieldClass} disabled={busy} value={signed ? 'signed' : 'unsigned'}
-            onChange={event => { setSigned(event.target.value === 'signed'); }}>
-            <option value="unsigned">{t("Unsigned", "ବିନା ସ୍ୱାକ୍ଷରରେ")}</option><option value="signed">{t("Signed", "ସ୍ୱାକ୍ଷର ସହିତ")}</option>
-          </select></label>
-          <button type="button" className={buttonClass} disabled={busy || !driveAccount} onClick={() => void issue(signed)}>{t("Issue & Save PDF", "ଜାରି କରି PDF ସଂରକ୍ଷଣ କରନ୍ତୁ")}</button>
+          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue()}>{t("Save numbered draft", "ସଂଖ୍ୟା ସହ ଖସଡ଼ା ସଂରକ୍ଷଣ")}</button>
         </div>
       </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
       </div>
@@ -560,6 +598,22 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
     <p role="status" className="text-sm text-slate-700">{notice}</p>
     {tab === 'register' && issued && <section className={panel + ' space-y-2'}>
       <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
+      {issued.filingStatus && <p className="font-semibold">{issued.cancelledReason ? 'Void' :
+        issued.filingStatus === 'draft' ? 'Draft · Awaiting signature' :
+        issued.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : 'Issued'}</p>}
+      {!issued.cancelledReason && uid && issued.filingStatus === 'draft' && <div className="flex flex-wrap items-end gap-3">
+        <label>Saved signature<select className={fieldClass} value={signatureLanguage}
+          onChange={event => setSignatureChoice(event.target.value as LetterDraft['language'])}>
+          <option value="en">English</option><option value="or">Odia</option>
+        </select></label>
+        <button type="button" className={buttonClass} disabled={busy || !signature} onClick={() => void finalize(issued, 'saved')}>Save with saved signature</button>
+        <label>Physically signed PDF<input className={fieldClass} type="file" accept=".pdf,application/pdf"
+          key={issued.id} onChange={event => { const file = event.target.files?.[0]; setSignedScan(file ? { entryId: issued.id, file } : undefined); }} /></label>
+        {signedScan && <button type="button" className={buttonClass} onClick={() => void openReportPdf(async () => signedScan).catch(error => setNotice(error.message))}>Preview scan</button>}
+        <button type="button" className={buttonClass} disabled={busy || !signedScan} onClick={() => void finalize(issued, 'scan')}>Upload physically signed copy</button>
+      </div>}
+      {!issued.cancelledReason && uid && issued.filingStatus === 'signed-pending' && <button type="button" className={buttonClass}
+        disabled={busy} onClick={() => void finalize(issued, 'retry')}>Retry Drive upload</button>}
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <div className="flex flex-wrap gap-3">
@@ -576,7 +630,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
         {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
       </details>}
-      {!issued.cancelledReason && uid && <form className="flex flex-wrap gap-2" onSubmit={event => {
+      {!issued.cancelledReason && uid && issued.filingStatus !== 'signed-pending' && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
         if (!cancelReason.trim() || busy) return;
         setBusy(true);
@@ -586,7 +640,16 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
           setNotice('Letter cancelled. Its dispatch number remains in the register.');
         }).catch(error => setNotice(error.message)).finally(() => setBusy(false));
       }}><input className="rounded border p-2" aria-label={t('Cancellation reason', 'ବାତିଲର କାରଣ')} placeholder={t('Cancellation reason', 'ବାତିଲର କାରଣ')} value={cancelReason} required onChange={event => setCancelReason(event.target.value)} />
-      <button className="rounded border px-3 py-2" disabled={busy}>{t("Cancel issued letter", "ଜାରି ପତ୍ର ବାତିଲ କରନ୍ତୁ")}</button></form>}
+      <button className="rounded border px-3 py-2" disabled={busy}>{issued.filingStatus === 'draft' ? t('Void draft', 'ଖସଡ଼ା ବାତିଲ') : t("Cancel issued letter", "ଜାରି ପତ୍ର ବାତିଲ କରନ୍ତୁ")}</button></form>}
+    </section>}
+    {tab === 'register' && unnumberedCases.length > 0 && <section className={panel}>
+      <h2 className="font-semibold">Completed cases awaiting a draft number</h2>
+      <ul className="space-y-2">{unnumberedCases.map(source => <li key={source.case.id}>
+        <button type="button" className="underline" onClick={() => onOpenSource?.(source)}>
+          {source.module === 'KHANA_2' ? `Column 2 Correction · ${source.case.rorDocument?.mouza ?? ''} · Khata ${source.case.rorDocument?.khataNumber ?? ''}`
+            : `Legal Heir Enquiry · ${source.case.id === '' ? '' : ('caseNo' in source.case ? source.case.caseNo : source.case.id)}`}
+        </button> · Draft
+      </li>)}</ul>
     </section>}
     {tab === 'register' && <section className={panel + ' space-y-3'}>
       <h2 className="text-xl font-semibold">{t("Dispatch register", "ପ୍ରେରଣ ପଞ୍ଜି")}</h2>
@@ -607,7 +670,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry }: {
         <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Cancelled', 'ବାତିଲ') : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
+            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ') : entry.filingStatus === 'draft' ? 'Draft · Awaiting signature' : entry.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
             <td className="space-y-1 p-2">{archiveAction(entry)}
               {entry.incoming && <a className="block text-emerald-900 underline" href={entry.incoming.url} target="_blank" rel="noreferrer">
                 {t('Incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର')}

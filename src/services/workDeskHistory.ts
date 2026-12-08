@@ -51,7 +51,7 @@ export function buildWorkHistory(sources: CaseWorkSource[], issues: IndexedIssue
     }
   }
   for (const { kind, caseId, entry } of issues) {
-    if (entry.cancelledReason || !entry.date) continue;
+    if (entry.cancelledReason || !entry.date || (entry.filingStatus && entry.filingStatus !== 'issued')) continue;
     const module = kind === 'legal-heir' ? 'LEGAL_HEIR_ENQUIRY' : 'KHANA_2';
     const id = `${module}:${caseId}`;
     const source = byKey.get(id);
