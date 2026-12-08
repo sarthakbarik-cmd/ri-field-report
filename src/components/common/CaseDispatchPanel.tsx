@@ -5,7 +5,7 @@ import type { LegalHeirEnquiryCase } from '../../types';
 import { openReportPdf, PrintReportButton } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readDispatchPdf, readLegalDispatchPreview, uploadDispatchPdf } from '../../services/dispatchRegister';
+import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readDispatchPdf, readLegalDispatchPreview, updateLegalHeirDispatchDraft, uploadDispatchPdf } from '../../services/dispatchRegister';
 import type { CaseDispatchKind, DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 import type { SignatureLanguage } from '../../services/profileSignatures';
 import { toOdiaNumber } from '../../utils/successionCalculator';
@@ -82,6 +82,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   const running = useRef(false);
   const { driveSession } = useAuth();
   const driveAccount = driveSession?.account;
+  const editableLegalDraft = kind === 'legal-heir' && Boolean(legalReport) && issued?.filingStatus === 'draft' && !issued.cancelledReason;
   const drivePending = Boolean(issued?.driveArchive && !issued.driveArchive.url);
 
   async function retryDrive() {
@@ -109,7 +110,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
   }, [uid, kind, caseId]);
 
   useEffect(() => {
-    if (!onHtmlPreview || !issued) return;
+    if (!onHtmlPreview || !issued || kind === 'legal-heir') return;
     let active = true;
     setPreviewLoading(true);
     void readLegalDispatchPreview(uid, issued)
@@ -117,11 +118,11 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
       .catch(error => { if (active) setNotice(error.message); })
       .finally(() => { if (active) setPreviewLoading(false); });
     return () => { active = false; };
-  }, [uid, issued, onHtmlPreview]);
+  }, [uid, issued, onHtmlPreview, kind]);
 
   useEffect(() => {
-    onHtmlPreview?.(issued ? { ...archivedPreview, issued } : {});
-  }, [onHtmlPreview, issued, archivedPreview]);
+    onHtmlPreview?.(issued ? (kind === 'legal-heir' ? { issued: editableLegalDraft ? issued : undefined } : { ...archivedPreview, issued }) : {});
+  }, [onHtmlPreview, issued, archivedPreview, kind, editableLegalDraft]);
 
   useEffect(() => () => onHtmlPreview?.({}), [onHtmlPreview]);
 
@@ -140,16 +141,24 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     }
   }
 
-  async function previewPdf() {
+  async function previewPdf(currentCase = false) {
     if (running.current) return;
     running.current = true;
     setBusy(true);
     setNotice('');
     try {
       await openReportPdf(async () => {
-        if (issued) return readDispatchPdf(uid, issued);
+        if (issued && !currentCase && !editableLegalDraft) return readDispatchPdf(uid, issued);
+
         const target = document.getElementById(targetId);
         if (!target) throw new Error('Open the report preview first.');
+        if (editableLegalDraft && issued && legalReport && !currentCase) {
+          if (blocked) throw new Error(blocked);
+          const pdf = await prepareReportPdf(target, undefined, draft.language)(issued.number, issued.date);
+          await beforeIssue?.();
+          setIssued(await updateLegalHeirDispatchDraft(uid, issued, legalReport, pdf));
+          return pdf;
+        }
         return kind === 'offline-correction' ? renderOfflineReportPdf(target)
           : prepareReportPdf(target, undefined, draft.language)();
       });
@@ -213,14 +222,21 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
       <div className="flex flex-wrap gap-2">
         {issued.driveArchive?.url ? <a className={button} href={issued.driveArchive.url} target="_blank" rel="noreferrer">
           {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF in Drive'}
-        </a> : <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
+        </a> : !editableLegalDraft && <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
           {odiaUi ? 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ' : 'Download archived PDF'}
         </button>}
         {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button
           className={button} type="button" disabled={busy} onClick={() => void previewPdf()}>
           {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : (issued.filingStatus === 'draft' ? 'Preview / Print numbered draft' : 'Preview / Print issued PDF')}
         </button>}
-        {!archivedPreview && !previewLoading && <p className="basis-full">
+        {kind === 'legal-heir' && !editableLegalDraft && <button className={button} type="button" disabled={busy}
+          onClick={() => void previewPdf(true)}>
+          {odiaUi ? 'ବର୍ତ୍ତମାନ ଖସଡ଼ା ଦେଖନ୍ତୁ' : 'Preview current case edits'}
+        </button>}
+        {editableLegalDraft && <p className="basis-full">
+          {odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ କଲେ ସଂଶୋଧନ ସଂରକ୍ଷିତ ହେବ ।' : 'Opening the numbered draft saves the latest case details under the same number.'}
+        </p>}
+        {!editableLegalDraft && !archivedPreview && !previewLoading && <p className="basis-full">
           {odiaUi ? 'ଜାରି ହୋଇଥିବା ପ୍ରତି ପାଇଁ ସଂରକ୍ଷିତ PDF ବ୍ୟବହାର କରନ୍ତୁ।' : 'Use the archived PDF for the issued copy.'}
         </p>}
       </div>

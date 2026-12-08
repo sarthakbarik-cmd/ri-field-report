@@ -223,6 +223,25 @@ export async function readLegalDispatchPreview(uid: string, entry: DispatchEntry
 const partSize = 700_000;
 export const maxPdfSize = 6_000_000;
 
+export async function updateLegalHeirDispatchDraft(uid: string, entry: DispatchEntry, report: LegalHeirEnquiryCase, pdf: Uint8Array) {
+  const ref = entryRef(uid, entry);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const current = (await transaction.get(ref)).data() as DispatchEntry | undefined;
+    if (!current || current.cancelledReason || current.filingStatus !== 'draft' ||
+      current.sourceCase?.kind !== 'legal-heir' || current.sourceCase.id !== report.id) {
+      throw new Error('This numbered draft has already been finalized or is unavailable.');
+    }
+    const pdfParts = writePdfParts(transaction, ref, pdf);
+    for (let index = pdfParts; index < (current.pdfParts ?? 0); index++) {
+      transaction.delete(doc(ref, 'files', `pdf-${index}`));
+    }
+    transaction.set(doc(ref, 'files', 'legal-preview'), { report: JSON.parse(JSON.stringify(report)) });
+    transaction.update(ref, { pdfParts, pdfSavedAt: serverTimestamp() });
+    return { ...current, pdfParts };
+  });
+}
+
 export async function stageSignedDispatch(uid: string, entry: DispatchEntry, pdf: Uint8Array, signature?: string) {
   if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') throw new Error('Choose a readable PDF.');
   const ref = entryRef(uid, entry);
