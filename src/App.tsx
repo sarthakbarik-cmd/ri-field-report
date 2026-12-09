@@ -228,6 +228,14 @@ export default function App() {
     }
   };
 
+  const openDraftNumberReview = (source: WorkSource) => {
+    openWorkSource(source);
+    if (source.module === 'KHANA_2') {
+      setWorkflowInitialStep(6);
+      setCurrentView('workflow');
+    }
+  };
+
   if (revenueLinkCode) return <RevenueWorkLink code={revenueLinkCode} />;
   if (window.location.hash === '#work-desk-calendar') return <WorkDeskCalendarConnection />;
 
@@ -382,7 +390,7 @@ export default function App() {
           handleSelectModule('DISPATCH');
           setWorkDispatch({ year, number });
         }} /></div>}
-        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule onOpenSource={openWorkSource} initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
+        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule onOpenSource={openDraftNumberReview} initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule

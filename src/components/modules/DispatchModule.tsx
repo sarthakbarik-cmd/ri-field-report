@@ -645,11 +645,12 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     </section>}
     {tab === 'register' && unnumberedCases.length > 0 && <section className={panel}>
       <h2 className="font-semibold">Completed cases awaiting a draft number</h2>
-      <ul className="space-y-2">{unnumberedCases.map(source => <li key={source.case.id}>
+      <ul className="space-y-2">{unnumberedCases.map(source => <li key={`${source.module}:${source.case.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>{source.module === 'KHANA_2' ? `Column 2 Offline Correction · ${source.case.rorDocument?.mouza ?? ''} · Khata ${source.case.rorDocument?.khataNumber ?? ''}`
+          : `Legal Heir Enquiry · ${'caseNo' in source.case ? source.case.caseNo || source.case.id : source.case.id}`}</span>
         <button type="button" className="underline" onClick={() => onOpenSource?.(source)}>
-          {source.module === 'KHANA_2' ? `Column 2 Correction · ${source.case.rorDocument?.mouza ?? ''} · Khata ${source.case.rorDocument?.khataNumber ?? ''}`
-            : `Legal Heir Enquiry · ${source.case.id === '' ? '' : ('caseNo' in source.case ? source.case.caseNo : source.case.id)}`}
-        </button> · Draft
+          {t('Open report to assign number', 'ସଂଖ୍ୟା ଦେବା ପାଇଁ ପ୍ରତିବେଦନ ଖୋଲନ୍ତୁ')}
+        </button>
       </li>)}</ul>
     </section>}
     {tab === 'register' && <section className={panel + ' space-y-3'}>
