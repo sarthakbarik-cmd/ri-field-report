@@ -28,6 +28,7 @@ export interface DispatchEntry extends LetterDraft {
   officer: string;
   cancelledReason?: string;
   filingStatus?: 'draft' | 'signed-pending' | 'issued';
+  revision?: { id: string; status: 'draft' | 'signed'; signedAt?: string; signedBy?: string } | null;
   sourceCase?: { kind: CaseDispatchKind; id: string };
   layout?: { header: string; footer: string; stationeryLanguage?: 'or' };
   pdfParts?: number;
@@ -193,7 +194,7 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     const snapshot = await transaction.get(ref);
     if (!snapshot.exists()) throw new Error('This letter is unavailable.');
     if (snapshot.get('cancelledReason')) return;
-    if (snapshot.get('filingStatus') === 'signed-pending') throw new Error('Finish filing the signed copy before cancelling.');
+    if ((snapshot.get('filingStatus') === 'signed-pending' || snapshot.get('revision.status') === 'signed')) throw new Error('Finish filing the signed copy before cancelling.');
     const taskRef = dispatchTask(uid, entry);
     const task = await transaction.get(taskRef);
     transaction.update(ref, { cancelledReason: reason });
@@ -223,22 +224,30 @@ export async function readLegalDispatchPreview(uid: string, entry: DispatchEntry
 const partSize = 700_000;
 export const maxPdfSize = 6_000_000;
 
-export async function updateLegalHeirDispatchDraft(uid: string, entry: DispatchEntry, report: LegalHeirEnquiryCase, pdf: Uint8Array) {
+export async function updateCaseDispatchReport(uid: string, entry: DispatchEntry, kind: CaseDispatchKind,
+  caseId: string, pdf: Uint8Array, report?: LegalHeirEnquiryCase) {
   const ref = entryRef(uid, entry);
+  const revision = { id: crypto.randomUUID(), status: 'draft' as const };
+  const index = caseDispatchRef(uid, kind, caseId);
   return runTransaction(db, async transaction => {
     if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
     const current = (await transaction.get(ref)).data() as DispatchEntry | undefined;
-    if (!current || current.cancelledReason || current.filingStatus !== 'draft' ||
-      current.sourceCase?.kind !== 'legal-heir' || current.sourceCase.id !== report.id) {
-      throw new Error('This numbered draft has already been finalized or is unavailable.');
+    const linked = current?.sourceCase
+      ? current.sourceCase.kind === kind && current.sourceCase.id === caseId
+      : index.id === entry.id && (await transaction.get(index)).get('year') === entry.date.slice(0, 4);
+    if (!current || current.cancelledReason || !linked ||
+      current.filingStatus === 'signed-pending' || current.revision?.status === 'signed' ||
+      (current.filingStatus !== 'draft' && !current.driveArchive?.url)) {
+      throw new Error('This report cannot be updated while filing is pending or the entry is unavailable.');
     }
     const pdfParts = writePdfParts(transaction, ref, pdf);
     for (let index = pdfParts; index < (current.pdfParts ?? 0); index++) {
       transaction.delete(doc(ref, 'files', `pdf-${index}`));
     }
-    transaction.set(doc(ref, 'files', 'legal-preview'), { report: JSON.parse(JSON.stringify(report)) });
-    transaction.update(ref, { pdfParts, pdfSavedAt: serverTimestamp() });
-    return { ...current, pdfParts };
+    if (report) transaction.set(doc(ref, 'files', 'legal-preview'), { report: JSON.parse(JSON.stringify(report)) });
+    const fields = { pdfParts, sourceCase: { kind, id: caseId }, ...(current.driveArchive?.url ? { revision } : {}) };
+    transaction.update(ref, { ...fields, pdfSavedAt: serverTimestamp() });
+    return { ...current, ...fields };
   });
 }
 
@@ -249,11 +258,18 @@ export async function stageSignedDispatch(uid: string, entry: DispatchEntry, pdf
     if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
     const snapshot = await transaction.get(ref);
     const current = snapshot.data() as DispatchEntry | undefined;
-    if (!current || current.cancelledReason || current.filingStatus !== 'draft') throw new Error('This draft cannot be finalized.');
+    if (!current || current.cancelledReason || (current.filingStatus !== 'draft' && !current.driveArchive?.url) ||
+      current.revision?.status === 'signed' || current.revision?.id !== entry.revision?.id ||
+      (signature && current.filingStatus !== 'draft' && !current.revision)) {
+      throw new Error('This draft changed or cannot be finalized. Reopen it and retry.');
+    }
     const pdfParts = writePdfParts(transaction, ref, pdf);
     for (let i = pdfParts; i < (current.pdfParts ?? 0); i++) transaction.delete(doc(ref, 'files', `pdf-${i}`));
-    const fields = { filingStatus: 'signed-pending' as const, pdfParts, signedAt: new Date().toISOString(), ...(signature ? { signedBy: uid } : {}) };
-    if (signature) transaction.set(doc(ref, 'files', 'signature'), { image: signature });
+    const signed = { signedAt: new Date().toISOString(), ...(signature ? { signedBy: uid } : {}) };
+    const fields = current.driveArchive?.url
+      ? { pdfParts, revision: { id: current.revision?.id ?? crypto.randomUUID(), status: 'signed' as const, ...signed } }
+      : { filingStatus: 'signed-pending' as const, pdfParts, ...signed };
+    if (signature && !current.driveArchive?.url) transaction.set(doc(ref, 'files', 'signature'), { image: signature });
     transaction.update(ref, fields);
     return { ...current, ...fields };
   });
@@ -261,6 +277,7 @@ export async function stageSignedDispatch(uid: string, entry: DispatchEntry, pdf
 
 export async function fileSignedDispatch(uid: string, entry: DispatchEntry, connection?: ReturnType<typeof createGoogleDriveConnection>) {
   if (!connection) throw new Error('Connect Google Drive to file the signed copy.');
+  if (entry.revision?.status === 'signed') return uploadDispatchPdf(uid, entry, connection);
   if (entry.filingStatus !== 'signed-pending') throw new Error('Save a signed copy first.');
   const ref = entryRef(uid, entry);
   const fileId = entry.driveArchive?.id ?? await connection.allocateFileId();
@@ -307,12 +324,32 @@ export async function finishDispatchDrive(uid: string, entry: DispatchEntry, fil
 
 export async function uploadDispatchPdf(uid: string, entry: DispatchEntry, connection?: ReturnType<typeof createGoogleDriveConnection>) {
   const archive = entry.driveArchive;
-  if (!archive || archive.url) return entry;
+  const revision = entry.revision;
+  if (!archive || (archive.url && revision?.status !== 'signed')) return entry;
   if (!connection || connection.accountId !== archive.account) {
     throw new Error('Reconnect the Google Drive account used to issue this report.');
   }
-  const pdf = await readDispatchPdf(uid, entry);
   const filename = `Letter-${entry.date.slice(0, 4)}-${entry.number}.pdf`;
+  if (archive.url && revision?.status === 'signed') {
+    const ref = entryRef(uid, entry);
+    const current = (await getDoc(ref)).data() as DispatchEntry | undefined;
+    if (current?.cancelledReason || current?.revision?.id !== revision.id || current.revision.status !== 'signed') {
+      throw new Error('This replacement is no longer pending.');
+    }
+    const pdf = await readDispatchPdf(uid, current);
+    await connection.replacePdf(archive.id, new File([pdf], filename, { type: 'application/pdf' }));
+    return runTransaction(db, async transaction => {
+      const latest = (await transaction.get(ref)).data() as DispatchEntry | undefined;
+      if (!latest || auth.currentUser?.uid !== uid) throw new Error('The dispatch entry is unavailable.');
+      if (latest.revision?.id !== revision.id) return latest;
+      for (let index = 0; index < (latest.pdfParts ?? 0); index++) transaction.delete(doc(ref, 'files', `pdf-${index}`));
+      const fields = { revision: null, pdfParts: 0, signedAt: revision.signedAt!, signedBy: revision.signedBy ?? '' };
+      transaction.delete(doc(ref, 'files', 'signature'));
+      transaction.update(ref, { ...fields, pdfSavedAt: serverTimestamp() });
+      return { ...latest, ...fields };
+    });
+  }
+  const pdf = await readDispatchPdf(uid, entry);
   const stored = await connection.upload('dispatch', archive.id, filename, new File([pdf], filename, { type: 'application/pdf' }));
   return finishDispatchDrive(uid, entry, stored);
 }

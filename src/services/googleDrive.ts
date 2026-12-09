@@ -72,6 +72,13 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
       if (!result.ids[0]) throw new Error('Google Drive did not reserve a file ID.');
       return result.ids[0];
     },
+    async replacePdf(id: string, file: File) {
+      const stored = await read<{ id: string; trashed?: boolean }>(await driveFetch(
+        `${uploads}/files/${encodeURIComponent(id)}?uploadType=media&fields=id,trashed`,
+        { method: 'PATCH', headers: { 'Content-Type': 'application/pdf' }, body: file },
+      ));
+      if (stored.id !== id || stored.trashed) throw new Error('The updated Drive file is unavailable.');
+    },
     async upload(folder: 'incoming' | 'dispatch', id: string, name: string, file: File) {
       const metadata = { id, name, mimeType: 'application/pdf', parents: [await getFolder(folder)] };
       const fields = 'id,name,webViewLink,trashed';

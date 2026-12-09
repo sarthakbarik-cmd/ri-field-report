@@ -255,17 +255,17 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         if (mode === 'scan' && (!signedScan || signedScan.size > maxPdfSize)) throw new Error('Choose a signed PDF up to 6 MB.');
         if (mode === 'saved' && !signature) throw new Error('Choose a saved signature first.');
         const pdf = mode === 'scan' ? new Uint8Array(await signedScan!.arrayBuffer())
-          : row.sourceCase ? await signArchivedDispatch(await readDispatchPdf(uid, row), signature!)
+          : (row.sourceCase || row.revision) ? await signArchivedDispatch(await readDispatchPdf(uid, row), signature!)
           : await renderDispatchPdf(row, signature);
         staged = await stageSignedDispatch(uid, row, pdf, mode === 'saved' ? signature : undefined);
         setIssued(staged);
         setSignedScan(undefined);
       }
       setIssued(await fileSignedDispatch(uid, staged, driveSession?.connection));
-      setNotice(`Letter ${row.number} issued and saved in Google Drive.`);
+      setNotice(row.driveArchive?.url ? `Letter ${row.number} updated at its existing Google Drive link.` : `Letter ${row.number} issued and saved in Google Drive.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setNotice(staged.filingStatus === 'signed-pending' ? `Signed copy saved. Drive upload pending. ${message}` : message);
+      setNotice((staged.filingStatus === 'signed-pending' || staged.revision?.status === 'signed') ? `Signed copy saved. Drive upload pending. ${message}` : message);
     } finally {
       setBusy(false);
     }
@@ -411,10 +411,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   </div>;
 
   function archiveAction(row: DispatchEntry) {
-    if ((row.filingStatus === 'draft' || row.filingStatus === 'signed-pending') && row.pdfParts) return <button type="button"
+    if ((row.filingStatus === 'draft' || row.filingStatus === 'signed-pending' || row.revision) && row.pdfParts) return <button type="button"
       className="text-emerald-900 underline" disabled={busy}
       onClick={() => void openReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
-      {row.filingStatus === 'draft' ? 'Print numbered draft' : 'Preview signed copy'}
+      {row.revision?.status === 'draft' ? 'Preview updated report' : row.filingStatus === 'draft' ? 'Print numbered draft' : 'Preview signed copy'}
     </button>;
     if (row.driveArchive?.url) return <a className="whitespace-nowrap text-emerald-900 underline" href={row.driveArchive.url} target="_blank" rel="noreferrer">
       {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
@@ -600,24 +600,25 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
       {issued.filingStatus && <p className="font-semibold">{issued.cancelledReason ? 'Void' :
         issued.filingStatus === 'draft' ? 'Draft · Awaiting signature' :
-        issued.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : 'Issued'}</p>}
-      {!issued.cancelledReason && uid && issued.filingStatus === 'draft' && <div className="flex flex-wrap items-end gap-3">
-        <label>Saved signature<select className={fieldClass} value={signatureLanguage}
+        issued.revision?.status === 'signed' ? 'Signed · Drive replacement pending' : issued.revision?.status === 'draft' ? 'Updated report · Awaiting signature' : issued.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : 'Issued'}</p>}
+      {!issued.cancelledReason && uid && (issued.filingStatus === 'draft' || (issued.driveArchive?.url && issued.revision?.status !== 'signed')) && <div className="flex flex-wrap items-end gap-3">
+        {(issued.filingStatus === 'draft' || issued.revision?.status === 'draft') && <><label>Saved signature<select className={fieldClass} value={signatureLanguage}
           onChange={event => setSignatureChoice(event.target.value as LetterDraft['language'])}>
           <option value="en">English</option><option value="or">Odia</option>
         </select></label>
-        <button type="button" className={buttonClass} disabled={busy || !signature} onClick={() => void finalize(issued, 'saved')}>Save with saved signature</button>
+        <button type="button" className={buttonClass} disabled={busy || !signature} onClick={() => void finalize(issued, 'saved')}>{issued.revision ? 'Sign updated report and replace Drive PDF' : 'Save with saved signature'}</button></>}
         <label>Physically signed PDF<input className={fieldClass} type="file" accept=".pdf,application/pdf"
           key={issued.id} onChange={event => { const file = event.target.files?.[0]; setSignedScan(file ? { entryId: issued.id, file } : undefined); }} /></label>
         {signedScan && <button type="button" className={buttonClass} onClick={() => void openReportPdf(async () => signedScan).catch(error => setNotice(error.message))}>Preview scan</button>}
-        <button type="button" className={buttonClass} disabled={busy || !signedScan} onClick={() => void finalize(issued, 'scan')}>Upload physically signed copy</button>
+        <button type="button" className={buttonClass} disabled={busy || !signedScan} onClick={() => void finalize(issued, 'scan')}>{issued.driveArchive?.url ? 'Replace Drive PDF with signed copy' : 'Upload physically signed copy'}</button>
       </div>}
-      {!issued.cancelledReason && uid && issued.filingStatus === 'signed-pending' && <button type="button" className={buttonClass}
+      {!issued.cancelledReason && uid && (issued.filingStatus === 'signed-pending' || issued.revision?.status === 'signed') && <button type="button" className={buttonClass}
         disabled={busy} onClick={() => void finalize(issued, 'retry')}>Retry Drive upload</button>}
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <div className="flex flex-wrap gap-3">
         {archiveAction(issued)}
+        {issued.revision && issued.driveArchive?.url && <a className={buttonClass} href={issued.driveArchive.url} target="_blank" rel="noreferrer">Open current Drive PDF</a>}
         {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button type="button" className={buttonClass}
           onClick={() => void openReportPdf(() => readDispatchPdf(uid, issued)).catch(error => setNotice(error.message))}>
           {t('Preview / Print issued PDF', 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
@@ -630,7 +631,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
         {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
       </details>}
-      {!issued.cancelledReason && uid && issued.filingStatus !== 'signed-pending' && <form className="flex flex-wrap gap-2" onSubmit={event => {
+      {!issued.cancelledReason && uid && issued.filingStatus !== 'signed-pending' && issued.revision?.status !== 'signed' && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
         if (!cancelReason.trim() || busy) return;
         setBusy(true);
@@ -670,7 +671,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ') : entry.filingStatus === 'draft' ? 'Draft · Awaiting signature' : entry.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
+            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ') : entry.filingStatus === 'draft' ? 'Draft · Awaiting signature' : entry.revision?.status === 'signed' ? 'Signed · Drive replacement pending' : entry.revision?.status === 'draft' ? 'Updated report · Awaiting signature' : entry.filingStatus === 'signed-pending' ? 'Signed · Drive upload pending' : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
             <td className="space-y-1 p-2">{archiveAction(entry)}
               {entry.incoming && <a className="block text-emerald-900 underline" href={entry.incoming.url} target="_blank" rel="noreferrer">
                 {t('Incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର')}
