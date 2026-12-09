@@ -5,9 +5,28 @@ const api = 'https://www.googleapis.com/drive/v3';
 const uploads = 'https://www.googleapis.com/upload/drive/v3';
 const folderMime = 'application/vnd.google-apps.folder';
 
+type DriveGrant = { token: string; accountId: string; account: string; expiresAt: number };
+
+const driveSessionKey = (uid: string) => `ri-google-drive-session:${uid}`;
+
+export function clearGoogleDriveSession(uid: string) {
+  try { sessionStorage.removeItem(driveSessionKey(uid)); } catch { /* Storage may be blocked. */ }
+}
+
+function readDriveGrant(uid: string): DriveGrant | undefined {
+  try {
+    const stored = sessionStorage.getItem(driveSessionKey(uid));
+    if (!stored) return undefined;
+    const grant = JSON.parse(stored) as Partial<DriveGrant> | null;
+    if (grant?.token && grant.account && grant.accountId && typeof grant.expiresAt === 'number' && grant.expiresAt > Date.now()) {
+      return grant as DriveGrant;
+    }
+    clearGoogleDriveSession(uid);
+  } catch { clearGoogleDriveSession(uid); }
+}
+
 export function createGoogleDriveConnection(uid: string, onExpired: () => void) {
-  let token = '';
-  let accountId = '';
+  let grant = readDriveGrant(uid);
   const folders = new Map<string, string>();
 
   function signedInUser() {
@@ -19,15 +38,21 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
   async function driveFetch(url: string, options: RequestInit = {}) {
     signedInUser();
     const headers = new Headers(options.headers);
-    headers.set('Authorization', `Bearer ${token}`);
+    const active = grant;
+    if (!active || active.expiresAt <= Date.now()) expire(active);
+    headers.set('Authorization', `Bearer ${active.token}`);
     return fetch(url, { ...options, headers });
   }
 
+  function expire(active = grant): never {
+    if (active && readDriveGrant(uid)?.token === active.token) clearGoogleDriveSession(uid);
+    grant = undefined;
+    onExpired();
+    throw new Error('Google Drive access expired. Reconnect in Profile Settings and retry.');
+  }
+
   async function read<T>(response: Response): Promise<T> {
-    if (response.status === 401) {
-      onExpired();
-      throw new Error('Google Drive access expired. Reconnect in Profile Settings and retry.');
-    }
+    if (response.status === 401) expire();
     if (!response.ok) {
       const body = await response.json().catch(() => undefined);
       throw new Error(body?.error?.message || `Google Drive request failed (${response.status}).`);
@@ -52,7 +77,8 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
   }
 
   return {
-    get accountId() { return accountId; },
+    get accountId() { return grant?.accountId ?? ''; },
+    get account() { return grant?.account; },
     async connect() {
       const user = signedInUser();
       const provider = new GoogleAuthProvider();
@@ -63,9 +89,15 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
       if (!credential?.accessToken) throw new Error('Google did not provide a Drive access token.');
       const googleId = result.user.providerData.find(identity => identity.providerId === 'google.com')?.uid;
       if (!googleId) throw new Error('Could not identify the signed-in Google account.');
-      token = credential.accessToken;
-      accountId = `google:${googleId}`;
-      return result.user.email ?? 'Google Drive connected';
+      signedInUser();
+      grant = {
+        token: credential.accessToken, accountId: `google:${googleId}`,
+        account: result.user.email ?? 'Google Drive connected',
+        // Firebase exposes Google's short-lived token without its expiry timestamp.
+        expiresAt: Date.now() + 55 * 60_000,
+      };
+      try { sessionStorage.setItem(driveSessionKey(uid), JSON.stringify(grant)); } catch { /* Keep the in-memory grant. */ }
+      return grant.account;
     },
     async allocateFileId() {
       const result = await read<{ ids: string[] }>(await driveFetch(`${api}/files/generateIds?count=1&space=drive&type=files`));
@@ -110,7 +142,7 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
       if (stored.id !== id || stored.trashed) throw new Error('The saved Drive file is unavailable.');
       return {
         id, name: stored.name, url: stored.webViewLink || `https://drive.google.com/open?id=${encodeURIComponent(id)}`,
-        driveId: '', account: accountId, provider: 'google-drive' as const,
+        driveId: '', account: grant?.accountId ?? '', provider: 'google-drive' as const,
       };
     },
   };

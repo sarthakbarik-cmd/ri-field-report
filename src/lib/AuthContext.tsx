@@ -1,4 +1,4 @@
-import { createGoogleDriveConnection } from '../services/googleDrive';
+import { clearGoogleDriveSession, createGoogleDriveConnection } from '../services/googleDrive';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
@@ -47,12 +47,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [driveSession, setDriveSession] = useState<DriveSession>();
 
-  async function connectDrive() {
-    const uid = auth.currentUser?.uid;
-    if (!uid) throw new Error('Sign in before connecting Google Drive.');
+  function driveConnection(uid: string) {
     const connection = createGoogleDriveConnection(uid, () => {
       setDriveSession(previous => previous?.connection === connection ? undefined : previous);
     });
+    return connection;
+  }
+
+  async function connectDrive() {
+    const uid = auth.currentUser?.uid;
+    if (!uid) throw new Error('Sign in before connecting Google Drive.');
+    const connection = driveConnection(uid);
     const account = await connection.connect();
     if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
     setDriveSession({ uid, account, connection });
@@ -82,7 +87,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       const request = ++revision;
       setUser(currentUser);
-      setDriveSession(previous => previous?.uid === currentUser?.uid ? previous : undefined);
+      const uid = currentUser?.uid;
+      const connection = uid ? driveConnection(uid) : undefined;
+      const account = connection?.account;
+      setDriveSession(previous => {
+        if (previous?.uid === uid) return previous;
+        return uid && connection && account ? { uid, account, connection } : undefined;
+      });
       setUserProfile(null);
       setLoading(!!currentUser);
       if (!currentUser) return;
@@ -114,7 +125,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const logout = async () => {
     setLoading(true);
     try {
+      const uid = auth.currentUser?.uid;
       await logoutUser();
+      if (uid) clearGoogleDriveSession(uid);
+      setDriveSession(undefined);
       setUser(null);
       setUserProfile(null);
     } finally {
