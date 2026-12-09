@@ -617,7 +617,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
     newCase.recordedTenants = record.bhulekhTenants?.map(tenant => {
       const deceased = recordedTenants.find(row => row.id === tenant.id);
-      return deceased ? { ...tenant, name: deceased.name, fatherOrHusbandName: deceased.fatherOrHusbandName } : tenant;
+      return deceased ? { ...tenant, name: deceased.name, fatherOrHusbandName: deceased.fatherOrHusbandName, status: deceased.status } : tenant;
     }) ?? recordedTenants;
     newCase.plots = record.bhulekhPlots ?? [];
     newCase.selectedRTIds = recordedTenants.map((rt) => rt.id);

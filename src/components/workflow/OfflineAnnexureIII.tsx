@@ -47,11 +47,14 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
   const rows = recordedTenants.flatMap<Row>(tenant => {
     const selected = selectedRTIds.includes(tenant.id);
     const recordedStatus = tenant.status?.trim() ?? '';
-    const living = /^(alive|living|ଜୀବିତ)$/i.test(recordedStatus);
+    const correction = caseData.offlineCorrections?.find(item => item.recordedTenantId === tenant.id);
+    // Older cases could retain the Bhulekh status when copied from a deceased camp family.
+    const deceasedCampTenant = selected && Boolean(correction?.sourceCampFamily);
+    const living = !deceasedCampTenant && /^(alive|living|ଜୀବିତ)$/i.test(recordedStatus);
     const deceased = !living && (selected || /^(dead|deceased|ମୃତ)$/i.test(recordedStatus));
     const status = deceased ? 'ମୃତ' : living ? 'ଜୀବିତ' : '';
     const heirs = deceased && selected ? getLivingHeirs(tenant.id) : [];
-    const family = caseData.offlineCorrections?.find(correction => correction.recordedTenantId === tenant.id)?.legalHeirs ?? [];
+    const family = correction?.legalHeirs ?? [];
     return heirs.length
       ? heirs.map((heir, index) => ({
         tenant, status, heir, treeNumber: index + 1,
