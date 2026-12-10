@@ -15,11 +15,15 @@ export interface LetterDraft {
   deadline: string;
   body: string;
   enclosure: string;
+  fullText?: string;
+  scanPlacement?: ScanPlacement;
+  scanCaption?: string;
 }
+export type ScanPlacement = 'left' | 'center' | 'right';
 export type IncomingDispatchLink = { id: string; reference: string; url: string };
 export type DriveDispatchArchive = { id: string; account: string; url?: string };
 export interface DispatchEntry extends LetterDraft {
-  incoming?: IncomingDispatchLink;
+  incoming?: IncomingDispatchLink | null;
   driveArchive?: DriveDispatchArchive;
   id: string;
   number: number;
@@ -32,6 +36,7 @@ export interface DispatchEntry extends LetterDraft {
   sourceCase?: { kind: CaseDispatchKind; id: string };
   layout?: { header: string; footer: string; stationeryLanguage?: 'or' };
   pdfParts?: number;
+  scanParts?: number;
   signedBy?: string;
   signedAt?: string;
 }
@@ -100,7 +105,7 @@ function dispatchTask(uid: string, entry: DispatchEntry) {
 
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
   buildPdf?: (number: number, date: string) => Promise<Uint8Array>,
-  archive?: { drive?: DriveDispatchArchive; incoming?: IncomingDispatchLink; reserveDraft?: boolean }) {
+  archive?: { drive?: DriveDispatchArchive; incoming?: IncomingDispatchLink; reserveDraft?: boolean; scan?: Uint8Array }) {
   const date = dispatchDate();
   const year = register(uid, date.slice(0, 4));
   const entry = doc(year, 'entries', id);
@@ -119,7 +124,12 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       if (archive.reserveDraft) issued.filingStatus = 'draft';
       if (archive.incoming) issued.incoming = archive.incoming;
     }
-    if (buildPdf) issued.pdfParts = writePdfParts(transaction, entry, await buildPdf(issued.number, date));
+    if (buildPdf) {
+      const pdf = await buildPdf(issued.number, date);
+      checkScanSize(pdf, archive?.scan);
+      issued.pdfParts = writePdfParts(transaction, entry, pdf);
+      if (archive?.scan) issued.scanParts = writePdfParts(transaction, entry, archive.scan, 'scan');
+    }
     if (signature) {
       issued.signedBy = uid;
       issued.signedAt = new Date().toISOString();
@@ -251,6 +261,38 @@ export async function updateCaseDispatchReport(uid: string, entry: DispatchEntry
   });
 }
 
+function checkScanSize(pdf: Uint8Array, scan?: Uint8Array) {
+  if (scan && pdf.length + scan.length > 8 * 1024 * 1024) {
+    throw new Error('Compress the scanned PDF before saving so both the source and numbered copy fit in the archive.');
+  }
+}
+
+export async function updateComposedDispatch(uid: string, entry: DispatchEntry, draft: LetterDraft,
+  pdf: Uint8Array, incoming?: IncomingDispatchLink, scan?: Uint8Array) {
+  checkScanSize(pdf, scan);
+  const ref = entryRef(uid, entry);
+  const revision = { id: crypto.randomUUID(), status: 'draft' as const };
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const current = (await transaction.get(ref)).data() as DispatchEntry | undefined;
+    if (!current || current.cancelledReason || current.sourceCase ||
+      ['Annexure III', 'Legal Heir Enquiry'].includes(current.type) ||
+      current.filingStatus === 'signed-pending' || current.revision?.status === 'signed' ||
+      (current.filingStatus !== 'draft' && !current.driveArchive?.url)) {
+      throw new Error('This letter is unavailable for editing.');
+    }
+    const pdfParts = writePdfParts(transaction, ref, pdf);
+    const scanParts = scan ? writePdfParts(transaction, ref, scan, 'scan') : 0;
+    for (const [prefix, count, previous] of [['pdf', pdfParts, current.pdfParts], ['scan', scanParts, current.scanParts]] as const) {
+      for (let i = count; i < (previous ?? 0); i++) transaction.delete(doc(ref, 'files', `${prefix}-${i}`));
+    }
+    const fields = { ...draft, fullText: draft.fullText ?? '', scanPlacement: draft.scanPlacement ?? 'center', scanCaption: draft.scanCaption ?? '',
+      incoming: incoming ?? null, pdfParts, scanParts, ...(current.driveArchive?.url ? { revision } : {}) };
+    transaction.update(ref, { ...fields, pdfSavedAt: serverTimestamp() });
+    return { ...current, ...fields };
+  });
+}
+
 export async function stageSignedDispatch(uid: string, entry: DispatchEntry, pdf: Uint8Array, signature?: string) {
   if (new TextDecoder().decode(pdf.subarray(0, 5)) !== '%PDF-') throw new Error('Choose a readable PDF.');
   const ref = entryRef(uid, entry);
@@ -371,12 +413,12 @@ export async function saveArchivedPdf(ref: DocumentReference, pdf: Uint8Array) {
   });
 }
 
-export function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array) {
+export function writePdfParts(transaction: Transaction, ref: DocumentReference, pdf: Uint8Array, prefix = 'pdf') {
   if (!pdf.length || pdf.length > maxPdfSize) throw new Error('The PDF is empty or exceeds the 6 MB archive limit.');
   const count = Math.ceil(pdf.length / partSize);
   for (let index = 0; index < count; index++) {
     const bytes = Bytes.fromUint8Array(pdf.subarray(index * partSize, (index + 1) * partSize));
-    transaction.set(doc(ref, 'files', `pdf-${index}`), { bytes });
+    transaction.set(doc(ref, 'files', `${prefix}-${index}`), { bytes });
   }
   return count;
 }
@@ -393,10 +435,14 @@ export async function downloadArchivedPdf(ref: DocumentReference, count: number 
   downloadFile(await readArchivedPdf(ref, count), filename);
 }
 
-export async function readArchivedPdf(ref: DocumentReference, count: number | undefined) {
+export function readDispatchScan(uid: string, entry: DispatchEntry) {
+  return readArchivedPdf(entryRef(uid, entry), entry.scanParts, 'scan');
+}
+
+export async function readArchivedPdf(ref: DocumentReference, count: number | undefined, prefix = 'pdf') {
   if (!count) throw new Error('The PDF is pending.');
   const parts = await Promise.all(Array.from({ length: count }, async (_, index) => {
-    const snapshot = await getDoc(doc(ref, 'files', `pdf-${index}`));
+    const snapshot = await getDoc(doc(ref, 'files', `${prefix}-${index}`));
     const bytes = snapshot.get('bytes') as Bytes | undefined;
     if (!bytes) throw new Error('The archived PDF is incomplete.');
     return new Uint8Array(bytes.toUint8Array());

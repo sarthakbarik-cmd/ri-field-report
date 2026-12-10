@@ -5,7 +5,7 @@ import type { DispatchEntry, LetterDraft } from '../services/dispatchRegister';
 const labels = {
   recipient: /^(?:to|ପ୍ରାପ୍ତେଷୁ)(?:\s*[:,：–-]\s*(.*)|\s+((?:the\s+)?tahasildar\b.*))?$/iu,
   subject: /^(?:sub(?:ject)?\.?|ବିଷୟ)\s*[:：–-]\s*(.*)$/iu,
-  reference: /^(?:ref(?:erence)?\.?|ସୂତ୍ର)\s*[:：–-]\s*(.*)$/iu,
+  reference: /^(?:ref(?:erence)?\.?|ସୂତ୍ର|ସନ୍ଦର୍ଭ)\s*[:：–-]\s*(.*)$/iu,
   enclosure: /^(?:encl(?:osure)?s?\.?|ସଂଲଗ୍ନ)\s*[:：–-]\s*(.*)$/iu,
 };
 const officeHeader = /^(?:(?:office of (?:the )?revenue inspector|କାର୍ଯ୍ୟାଳୟ(?:ର)?\s*ରାଜସ୍ୱ ନିରୀକ୍ଷକ)|(?:tahasil|ତହସିଲ)\s*[:–-].*(?:district|ଜିଲ୍ଲା))/iu;
@@ -36,6 +36,7 @@ export function parsePastedLetter(text: string): Partial<LetterDraft> {
   const result: Partial<LetterDraft> = {};
   const lines = text.trim().split(/\r?\n/).map(line => line.replace(/\\\s*$/u, ''));
   const body: string[] = [];
+  const hasRecipientHeading = lines.some(line => labels.recipient.test(plainLine(line).trim()));
   let inPreamble = true;
   let seenGreeting = false;
   let collectingRecipient = false;
@@ -87,12 +88,34 @@ export function parsePastedLetter(text: string): Partial<LetterDraft> {
       if (recipient.length) finishRecipient();
       continue;
     }
-    if (value) inPreamble = false;
+    if (value && (!hasRecipientHeading || result.recipient || result.subject || result.reference)) inPreamble = false;
     body.push(line);
   }
   finishRecipient();
   result.body = body.join('\n').trim();
   return result;
+}
+
+export function numberedFullLetter(text: string, language: LetterDraft['language'], number: string, date: string) {
+  const lines = text.split(/\r?\n/u);
+  const numberLabel = /^\s*((?:letter\s*(?:no\.?|number)|ପତ୍ର\s*ସଂଖ୍ୟା)\s*[:：–-]?\s*)(?:[0-9୦-୯]+(?:[/-][0-9୦-୯]+)*|[_—-]+)?/iu;
+  const dateLabel = /(^\s*|\s+)(?:date|dated|ତାରିଖ)(?=\s*[:：–-]|\s+[0-9୦-୯_—-])\s*[:：–-]?\s*(?:[0-9୦-୯]+(?:[./-][0-9୦-୯]+)*|[_—-]+)?/iu;
+  const preamble = lines.findIndex(line => ['recipient', 'subject', 'reference'].some(key =>
+    labels[key as 'recipient' | 'subject' | 'reference'].test(plainLine(line).trim())));
+  const end = preamble < 0 ? Math.min(lines.length, 8) : preamble;
+  const [numberField, dateField] = letterNumberLine(language, number, date).split('     ');
+  let hasNumber = false;
+  let hasDate = false;
+  for (let i = 0; i < end; i++) {
+    lines[i] = lines[i].replace(numberLabel, (match, _label: string, offset: number, line: string) => {
+      hasNumber = true;
+      return numberField + (line.slice(offset + match.length).match(/^\s/u) ? '    ' : '');
+    });
+    lines[i] = lines[i].replace(dateLabel, (_, spacing: string) => { hasDate = true; return spacing + dateField; });
+  }
+  const missing = [!hasNumber && numberField, !hasDate && dateField].filter(Boolean).join('     ');
+  if (missing) lines.splice(end, 0, missing);
+  return lines.join('\n');
 }
 
 export const dispatchEmblem = import.meta.env.BASE_URL + 'assets/dispatch-emblem.png';

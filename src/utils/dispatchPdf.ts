@@ -1,7 +1,7 @@
 import pdfMake from 'pdfmake/build/pdfmake';
 import type { DispatchEntry } from '../services/dispatchRegister';
 import { dispatchBlocks, dispatchTable } from './dispatchBlocks';
-import { dispatchEmblem, issuedLetterLayout, letterNumberLine, letterParagraphs } from './dispatchLetter';
+import { dispatchEmblem, issuedLetterLayout, letterNumberLine, letterParagraphs, numberedFullLetter } from './dispatchLetter';
 
 const fontFiles = ['NotoSansOriya-Regular.ttf', 'NotoSansOriya-Bold.ttf', 'NotoSans-Regular.ttf', 'NotoSans-Bold.ttf'];
 const legalReportFonts = ['LegalReportOriya-Regular.ttf', 'LegalReportOriya-Bold.ttf'];
@@ -49,6 +49,15 @@ export function runs(text: string) {
 }
 
 export function dispatchDocument(entry: DispatchEntry, emblem: string, signature?: string) {
+  if (entry.fullText) return {
+    pageSize: 'A4', pageMargins: [48, 42, 48, 46],
+    defaultStyle: { font: 'Odia', fontSize: 10.5, lineHeight: 1.15, color: '#17242c' },
+    info: { title: entry.subject || 'Dispatch letter' },
+    content: [
+      { text: runs(numberedFullLetter(entry.fullText, entry.language, entry.number ? String(entry.number) : '—', entry.date)) },
+      ...(signature ? [{ image: signature, fit: [125, 70], alignment: 'right', margin: [0, 8, 0, 0] }] : []),
+    ],
+  };
   const layout = issuedLetterLayout(entry);
   const stationeryLanguage = layout.stationeryLanguage ?? entry.language;
   const paragraphs = letterParagraphs(entry, layout.stationeryLanguage === 'or');
