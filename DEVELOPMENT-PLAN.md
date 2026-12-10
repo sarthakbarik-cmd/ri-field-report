@@ -147,3 +147,13 @@ publishing an app update.
   feed changes for G Form and House Damage require the Firebase function deploy.
 - Defer Farmer Verification / PPAS, LRMS Mutation, and eDistrict Certificate
   Forwarding activity integration.
+
+## Work to do · 10 December 2026
+
+- **Dispatch → Compose → Paste full letter.** Remove manual letter-type
+  selection from the pasted-letter tab. Keep this item for later review.
+- **Genealogy Vault duplicate saves.** Save each verified family once. When
+  another case reuses an existing Vault entry, keep the link to that entry and
+  skip creating a duplicate. Check the existing case and family links before
+  saving. Use verified identity details to distinguish families with the same
+  name. Review existing duplicates separately before merging any records.
