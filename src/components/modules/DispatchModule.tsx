@@ -3,14 +3,14 @@ import { signArchivedDispatch } from '../../utils/signArchivedDispatch';
 import { renderDispatchPdf } from '../../utils/dispatchPdf';
 import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
-import { openReportPdf } from '../common/PrintReport';
+import { printReport, printReportPdf } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { prepareSignature, watchProfileSignature } from '../../services/profileSignatures';
 import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, fileSignedDispatch, stageSignedDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readDispatchScan, updateComposedDispatch, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
+import { cancelDispatch, fileSignedDispatch, stageSignedDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readDispatchScan, readFiledDispatchPdf, updateComposedDispatch, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft, ScanPlacement } from '../../services/dispatchRegister';
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
@@ -435,12 +435,18 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
 
   function letterPreview(letter: LetterDraft, targetId: string, stationery: ReturnType<typeof issuedLetterLayout>, name: string, number: string, date: string, image?: string) {
     const stationeryLanguage = stationery.stationeryLanguage ?? letter.language;
-    return <article id={targetId} className="my-3 space-y-4 rounded border bg-white p-5" lang={letter.language}>
+    const letterhead = (
           <header lang={stationeryLanguage} className="border-b pb-3 text-center text-lg font-semibold">
             <img src={dispatchEmblem} alt="Odisha government emblem" className="mx-auto mb-2 h-16 w-auto" />
             {stationery.header}
             {stationery.footer && <p className="mt-1 text-sm font-normal">{stationery.footer}</p>}
-          </header>
+          </header>);
+    return <article id={targetId} className="dispatch-letter-paper my-3 space-y-4 rounded border bg-white p-5" lang={letter.language}>
+          {letterhead}
+          {letter.fullText ? <>
+            <div className="whitespace-pre-wrap break-words">{numberedFullLetter(letter.fullText, letter.language, number, date)}</div>
+            {image && <img className="ml-auto mt-2 max-h-24 max-w-44 object-contain" src={image} alt="Saved RI signature" />}
+          </> : <>
           <p lang={stationeryLanguage} className="whitespace-pre-wrap text-center">{letterNumberLine(stationeryLanguage, number, date)}</p>
           {letterParagraphs({ ...letter, enclosure: '' }, stationery.stationeryLanguage === 'or').map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
           {dispatchBlocks(letter.body).map((block, index) => {
@@ -475,6 +481,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             <p>{name}</p>
             {stationery.stationeryLanguage && name !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
           </div>
+          </>}
           {stationery.footer && <footer lang="or" className="border-t pt-3 text-center">{stationery.footer}</footer>}
         </article>;
   }
@@ -499,12 +506,13 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   function archiveAction(row: DispatchEntry) {
     if ((row.filingStatus === 'draft' || row.filingStatus === 'signed-pending' || row.revision) && row.pdfParts) return <button type="button"
       className="text-emerald-900 underline" disabled={busy}
-      onClick={() => void openReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
+      onClick={() => void printReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
       {row.revision?.status === 'draft' ? 'Preview updated report' : row.filingStatus === 'draft' ? 'Print numbered draft' : 'Preview signed copy'}
     </button>;
-    if (row.driveArchive?.url) return <a className="whitespace-nowrap text-emerald-900 underline" href={row.driveArchive.url} target="_blank" rel="noreferrer">
-      {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
-    </a>;
+    if (row.driveArchive?.url) return <button type="button" className="text-emerald-900 underline" disabled={busy}
+      onClick={() => void printReportPdf(() => readFiledDispatchPdf(row, driveSession?.connection)).catch(error => setNotice(error.message))}>
+      {t('Print filed PDF', 'ଜାରି PDF ପ୍ରିଣ୍ଟ')}
+    </button>;
     return <button type="button" className="whitespace-nowrap text-emerald-900 underline disabled:opacity-50"
       disabled={busy || Boolean(row.driveArchive && !driveAccount)} onClick={() => void openPdf(row)}>
       {row.driveArchive ? t('Retry Drive upload', 'Drive ଅପଲୋଡ୍ ପୁଣି କରନ୍ତୁ') :
@@ -591,10 +599,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             if (file) void import('../../utils/scannedDispatchPdf').then(({replaceScannedPage}) => replaceScannedPage(scanFile, file, replacePage))
               .then(readScan).catch(error => setScanNotice(error.message));
           }} /></label>
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void openReportPdf(async () => {
+          <button type="button" className={buttonClass} disabled={busy} onClick={() => void printReportPdf(async () => {
             const pdf = await scanPdf(scanFile, composeNumber, composeDate);
             return printSigned && signature ? signArchivedDispatch(new Blob([pdf], { type: 'application/pdf' }), signature) : pdf;
-          }).catch(error => setScanNotice(error.message))}>Preview / print PDF</button>
+          }).catch(error => setScanNotice(error.message))}>Print / Save as PDF</button>
         </div>}
         {scanText && <details><summary>Recognized text</summary>
           <pre className="max-h-52 overflow-auto whitespace-pre-wrap">{scanText}</pre>
@@ -664,13 +672,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       /></div>}
 
         </div>
-        <div className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 print:block print:p-0 print:bg-transparent`}>
+        <div data-dispatch-preview className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 print:block print:p-0 print:bg-transparent`}>
           <h2 className="font-semibold text-emerald-950">{t('Live letter preview', 'ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ')}</h2>
-          {fullText ? <article className="my-3 rounded border bg-white p-5" lang={draft.language}>
-            <div className="whitespace-pre-wrap break-words">{numberedFullLetter(fullText, draft.language, composeNumber ? String(composeNumber) : '—', composeDate)}</div>
-            {printSigned && signature && <img className="ml-auto mt-2 max-h-24 max-w-44 object-contain" src={signature} alt="Saved RI signature" />}
-          </article>
-            : letterPreview(draft, 'dispatch-draft-letter', editing?.layout ?? layout, officer, composeNumber ? String(composeNumber) : '—', composeDate, printSigned ? signature : undefined)}
+          {letterPreview({ ...draft, ...(fullText ? { fullText } : {}) }, 'dispatch-draft-letter', editing?.layout ?? layout,
+            officer, composeNumber ? String(composeNumber) : '—', composeDate, printSigned ? signature : undefined)}
           {fullText ? <label> Edit full letter<textarea className={fieldClass} rows={10} value={pasted} onChange={event => applyFullLetter(event.target.value)} /></label> :
             <label>Edit letter body<textarea className={fieldClass} rows={7} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -683,10 +688,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       <div className="flex flex-wrap items-end gap-3 border-t border-emerald-900/15 pt-4">
         <button type="button" className={buttonClass}
           disabled={busy || !(fullText || draft.body.trim())}
-          onClick={() => void openReportPdf(() => renderDispatchPdf({
-            ...draft, ...(fullText ? { fullText } : {}), id, number: composeNumber, date: composeDate, office, officer, layout: editing?.layout ?? layout,
-          }, printSigned ? signature : undefined)).catch(error => setNotice(error.message))}>
-          {t('Preview / Print draft PDF', 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
+          onClick={() => void printReport('dispatch-draft-letter').catch(error => setNotice(error.message))}>
+          {t('Print / Save as PDF', 'ପ୍ରିଣ୍ଟ / PDF ଭାବେ ସଂରକ୍ଷଣ')}
         </button>
       {uid ? <>
         {!editing && paperField}
@@ -731,7 +734,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <button type="button" className={buttonClass} disabled={busy || !signature} onClick={() => void finalize(issued, 'saved', false)}>Save signed copy</button></>}
         <label>Physically signed PDF<input className={fieldClass} type="file" accept=".pdf,application/pdf"
           key={issued.id} onChange={event => { const file = event.target.files?.[0]; setSignedScan(file ? { entryId: issued.id, file } : undefined); }} /></label>
-        {signedScan && <button type="button" className={buttonClass} onClick={() => void openReportPdf(async () => signedScan).catch(error => setNotice(error.message))}>Preview scan</button>}
+        {signedScan && <button type="button" className={buttonClass} onClick={() => void printReportPdf(async () => signedScan).catch(error => setNotice(error.message))}>Print selected scan</button>}
         <button type="button" className={buttonClass} disabled={busy || !signedScan} onClick={() => void finalize(issued, 'scan', false)}>Save physically signed copy</button>
       </div>}
       {!issued.cancelledReason && uid && (issued.filingStatus === 'signed-pending' || issued.revision?.status === 'signed') && <button type="button" className={buttonClass}
@@ -742,8 +745,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         {archiveAction(issued)}
         {issued.revision && issued.driveArchive?.url && <a className={buttonClass} href={issued.driveArchive.url} target="_blank" rel="noreferrer">Open current Drive PDF</a>}
         {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button type="button" className={buttonClass}
-          onClick={() => void openReportPdf(() => readDispatchPdf(uid, issued)).catch(error => setNotice(error.message))}>
-          {t('Preview / Print issued PDF', 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
+          onClick={() => void printReportPdf(() => readDispatchPdf(uid, issued)).catch(error => setNotice(error.message))}>
+          {t('Print issued PDF', 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ')}
         </button>}
         {issued.incoming && <a className="text-emerald-900 underline" href={issued.incoming.url} target="_blank" rel="noreferrer">
           {t('Open original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.reference}
@@ -751,8 +754,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       </div>}
       {(issued.fullText || issued.body) && issued.layout && <details>
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
-        {issued.fullText ? <pre className="whitespace-pre-wrap break-words rounded border bg-white p-5">{numberedFullLetter(issued.fullText, issued.language, String(issued.number), issued.date)}</pre> :
-          letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
+        {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date, archivedSignature?.entry === issued ? archivedSignature?.image : undefined)}
       </details>}
       {!issued.cancelledReason && uid && issued.filingStatus !== 'signed-pending' && issued.revision?.status !== 'signed' && <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();

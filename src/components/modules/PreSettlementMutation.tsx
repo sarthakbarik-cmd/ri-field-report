@@ -9,7 +9,7 @@ import { getRIProfile } from '../../utils/storage';
 import { prepareReportPdf } from '../../utils/reportPdf';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { LrmsGenealogy } from './LrmsGenealogy';
-import { openReportPdf } from '../common/PrintReport';
+import { printReportPdf } from '../common/PrintReport';
 import { correlationKeys, emptyPreSettlement, matchKey, parsePreSettlement, plotKey, plotLabel, preSettlementForwarding, reviewLand, type PreSettlementCase, type Row } from '../../utils/preSettlementMutation';
 import { PreSettlementReport } from './PreSettlementReport';
 
@@ -306,7 +306,7 @@ export function PreSettlementMutation({ language }: { language: 'or' | 'en' }) {
         I have reviewed the findings, limitations and RI’s views for submission.</label>
       {errors.map(error => <p key={error} className="text-sm">{error}</p>)}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className={button} disabled={busy} onClick={() => void perform(() => openReportPdf(render))}>Preview PDF</button>
+        <button type="button" className={button} disabled={busy} onClick={() => void perform(() => printReportPdf(render))}>Print / Save as PDF</button>
         <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => {
           downloadFile(new Blob([new Uint8Array(await render())], { type: 'application/pdf' }),
             `Annexure-A-${(record.details.caseNumber || 'case').replace(/[^\w-]/g, '-')}${submission ? '' : '-Draft'}.pdf`);

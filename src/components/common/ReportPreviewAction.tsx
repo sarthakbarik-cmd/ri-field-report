@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import { issueWorkspaceReport, readWorkspaceReport, watchIssuedReport, type ReportWorkspace } from '../../services/workspaceReports';
 import { prepareReportPdf } from '../../utils/reportPdf';
-import { openReportPdf, PrintReportButton } from './PrintReport';
+import { printReportPdf, PrintReportButton } from './PrintReport';
 
 export function ReportPreviewAction({ targetId, language = 'or', workspace, caseId }: {
   targetId: string; language?: 'or' | 'en'; workspace?: ReportWorkspace; caseId?: string;
@@ -47,7 +47,7 @@ export function ReportPreviewAction({ targetId, language = 'or', workspace, case
   }
 
   const showPdf = (load: () => Promise<Blob | Uint8Array>) =>
-    void openReportPdf(load).catch(failure => setNotice(failure.message));
+    void printReportPdf(load).catch(failure => setNotice(failure.message));
 
   return <div className="space-y-2 print:hidden">
     <div className="flex flex-wrap items-center gap-2">
@@ -55,13 +55,10 @@ export function ReportPreviewAction({ targetId, language = 'or', workspace, case
         <span>{odia ? 'କ୍ରମିକ ସଂଖ୍ୟା' : 'Sl. No.'} {issued.serial}/{issued.year} · {issued.date}</span>
         <button type="button" className="rounded border px-3 py-2"
           onClick={() => showPdf(() => readWorkspaceReport(uid, workspace, caseId, issued))}>
-          {odia ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF'}
+          {odia ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Print issued PDF'}
         </button>
       </> : <>
-        <button type="button" className="rounded border px-3 py-2" disabled={busy}
-          onClick={() => showPdf(() => draftRenderer()())}>
-          {odia ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}
-        </button>
+        <PrintReportButton targetId={targetId} language={language} disabled={busy} />
         {uid && <button type="button" className="rounded bg-indigo-700 px-3 py-2 text-white disabled:opacity-50"
           disabled={busy || !currentArchive || Boolean(currentArchive.error)} onClick={() => void issue()}>
           {odia ? 'ଜାରି କରି PDF ସଂରକ୍ଷଣ' : 'Save numbered copy for physical signature'}

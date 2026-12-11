@@ -1,5 +1,5 @@
 import { renderGForm } from '../../utils/encroachmentPdf';
-import { openReportPdf, PrintReportButton } from '../common/PrintReport';
+import { printReportPdf, PrintReportButton } from '../common/PrintReport';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -248,12 +248,7 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
         </button>
       </div>}
       {showDraft && <Suspense fallback={<p>Loading report…</p>}>
-        <button type="button" className={outline} disabled={busy}
-          onClick={() => void perform(() => openReportPdf(() => renderGForm({
-            ...finalizedForm, id, year: currentYear, serial: 0, reportDate: today, followUp: {}, pdfParts: 0,
-          })))}>
-          {language === 'or' ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}
-        </button>
+        <PrintReportButton targetId="g-form-draft" language={language} disabled={busy} />
         <EncroachmentReportPreview targetId="g-form-draft" entry={{ ...finalizedForm, id, year: currentYear, serial: 0,
           reportDate: today, followUp: {}, pdfParts: 0 }} />
       </Suspense>}
@@ -280,8 +275,8 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
         <summary>View report</summary>
         <Suspense fallback={<p>Loading report…</p>}>
           {Boolean(active.pdfParts) && <button type="button" className={outline} disabled={busy}
-            onClick={() => void perform(() => openReportPdf(() => readGFormPdf(uid, active)))}>
-            {language === 'or' ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF'}
+            onClick={() => void perform(() => printReportPdf(() => readGFormPdf(uid, active)))}>
+            {language === 'or' ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Print issued PDF'}
           </button>}
           <EncroachmentReportPreview targetId="g-form-issued" entry={active}
             signature={issuedSignature?.id === active.id ? issuedSignature?.image : undefined} />

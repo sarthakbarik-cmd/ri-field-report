@@ -49,16 +49,21 @@ export function runs(text: string) {
 }
 
 export function dispatchDocument(entry: DispatchEntry, emblem: string, signature?: string) {
+  const layout = issuedLetterLayout(entry);
   if (entry.fullText) return {
     pageSize: 'A4', pageMargins: [48, 42, 48, 46],
     defaultStyle: { font: 'Odia', fontSize: 10.5, lineHeight: 1.15, color: '#17242c' },
     info: { title: entry.subject || 'Dispatch letter' },
+    footer: layout.footer ? { text: runs(layout.footer), alignment: 'center', fontSize: 8, margin: [48, 10, 48, 0] } : undefined,
     content: [
+      { image: emblem, fit: [42, 46], alignment: 'center', margin: [0, 0, 0, 4] },
+      { text: runs(layout.header), bold: true, fontSize: 16, alignment: 'center', margin: [0, 0, 0, 3] },
+      ...(layout.footer ? [{ text: runs(layout.footer), alignment: 'center', margin: [0, 0, 0, 3] }] : []),
+      { canvas: [{ type: 'line', x1: 0, y1: 0, x2: 499, y2: 0, lineWidth: 0.6, lineColor: '#81919a' }], margin: [0, 5, 0, 11] },
       { text: runs(numberedFullLetter(entry.fullText, entry.language, entry.number ? String(entry.number) : '—', entry.date)) },
       ...(signature ? [{ image: signature, fit: [125, 70], alignment: 'right', margin: [0, 8, 0, 0] }] : []),
     ],
   };
-  const layout = issuedLetterLayout(entry);
   const stationeryLanguage = layout.stationeryLanguage ?? entry.language;
   const paragraphs = letterParagraphs(entry, layout.stationeryLanguage === 'or');
   const enclosure = entry.enclosure ? paragraphs.pop() : undefined;

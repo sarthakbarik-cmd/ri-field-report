@@ -1,15 +1,23 @@
 import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
+function printTarget(target: HTMLElement, dispose = () => {}) {
+  target.setAttribute('data-print-target', '');
+  const cleanup = () => {
+    window.removeEventListener('afterprint', cleanup);
+    target.removeAttribute('data-print-target');
+    dispose();
+  };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  try { window.print(); } catch (error) { cleanup(); throw error; }
+}
+
 export async function printReport(targetId: string) {
   const target = document.getElementById(targetId);
   if (!target) return;
   await document.fonts.ready;
   await Promise.all(Array.from(target.querySelectorAll('img'), image => image.decode().catch(() => undefined)));
-  target.setAttribute('data-print-target', '');
-  const cleanup = () => target.removeAttribute('data-print-target');
-  window.addEventListener('afterprint', cleanup, { once: true });
-  window.print();
+  if (target.isConnected) printTarget(target);
 }
 
 export function PrintReportButton({ targetId, language = 'or', disabled, label }: {
@@ -31,18 +39,26 @@ export function ReportSignature({ targetId, signature }: { targetId: string; sig
   )) : null;
 }
 
-export async function openReportPdf(load: () => Promise<Blob | Uint8Array>) {
-  const tab = window.open('about:blank', '_blank');
-  if (!tab) throw new Error('Allow pop-ups to open the PDF preview.');
-  tab.opener = null;
+let preparingPdfPrint = false;
+
+// Print the archived pages from this document, preserving the filed number and signature.
+export async function printReportPdf(load: () => Promise<Blob | Uint8Array>) {
+  if (preparingPdfPrint) return;
+  preparingPdfPrint = true;
+  const target = document.createElement('section');
+  target.className = 'pdf-print-sheet';
+  target.setAttribute('aria-hidden', 'true');
+  const dispose = () => {
+    target.remove();
+    preparingPdfPrint = false;
+  };
   try {
-    const pdf = await load();
-    const url = URL.createObjectURL(pdf instanceof Blob ? pdf :
-      new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }));
-    tab.location.replace(url);
-    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    const [{ appendPdfPrintPages }, pdf] = await Promise.all([import('../../utils/rorPdf'), load()]);
+    await appendPdfPrintPages(target, pdf);
+    document.body.append(target);
+    printTarget(target, dispose);
   } catch (error) {
-    tab.close();
+    dispose();
     throw error;
   }
 }

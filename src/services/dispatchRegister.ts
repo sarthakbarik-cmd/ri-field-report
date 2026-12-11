@@ -435,6 +435,15 @@ export async function downloadArchivedPdf(ref: DocumentReference, count: number 
   downloadFile(await readArchivedPdf(ref, count), filename);
 }
 
+export async function readFiledDispatchPdf(entry: DispatchEntry, connection?: ReturnType<typeof createGoogleDriveConnection>) {
+  const archive = entry.driveArchive;
+  if (!archive?.url) throw new Error('The filed PDF is unavailable.');
+  if (!connection || connection.accountId !== archive.account) {
+    throw new Error('Reconnect the Google Drive account used to file this report.');
+  }
+  return connection.downloadPdf(archive.id);
+}
+
 export function readDispatchScan(uid: string, entry: DispatchEntry) {
   return readArchivedPdf(entryRef(uid, entry), entry.scanParts, 'scan');
 }

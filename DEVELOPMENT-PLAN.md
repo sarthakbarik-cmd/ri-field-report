@@ -157,3 +157,14 @@ publishing an app update.
   skip creating a duplicate. Check the existing case and family links before
   saving. Use verified identity details to distinguish families with the same
   name. Review existing duplicates separately before merging any records.
+
+## Dispatch storage and signing · for discussion
+
+- Remove the portal signature panel and saved-signature application after review.
+  The portal assigns numbers and dates, and officers sign the printed copies by hand.
+- Replace new Google Drive uploads with private cloud storage for the project.
+  Compare Firebase and Supabase free-plan storage, bandwidth, and download limits
+  against the expected PDF volume before choosing. Review access controls and the
+  treatment of existing Drive archives as part of the migration plan.
+- Add an annual backup option for the dispatch register and associated PDFs.
+  Review the export format, verification, and restore process before implementation.

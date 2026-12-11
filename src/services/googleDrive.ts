@@ -104,6 +104,11 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
       if (!result.ids[0]) throw new Error('Google Drive did not reserve a file ID.');
       return result.ids[0];
     },
+    async downloadPdf(id: string) {
+      const response = await driveFetch(`${api}/files/${encodeURIComponent(id)}?alt=media`);
+      if (!response.ok) await read(response);
+      return response.blob();
+    },
     async replacePdf(id: string, file: File) {
       const stored = await read<{ id: string; trashed?: boolean }>(await driveFetch(
         `${uploads}/files/${encodeURIComponent(id)}?uploadType=media&fields=id,trashed`,

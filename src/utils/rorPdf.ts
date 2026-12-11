@@ -69,3 +69,28 @@ export async function previewPdfFirstPage(file: File) {
     await loading.destroy();
   }
 }
+
+
+export async function appendPdfPrintPages(target: HTMLElement, source: Blob | Uint8Array) {
+  const data = source instanceof Blob ? await source.arrayBuffer() : new Uint8Array(source);
+  const loading = getDocument({ data, isEvalSupported: false, useWasm: false });
+  try {
+    const pdf = await loading.promise;
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number);
+      const size = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(3, 2400 / Math.max(size.width, size.height)) });
+      const sheet = document.createElement('div');
+      if (size.width > size.height) sheet.setAttribute('data-landscape-print-page', '');
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      await page.render({ canvas, viewport }).promise;
+      sheet.append(canvas);
+      target.append(sheet);
+      page.cleanup();
+    }
+  } finally {
+    await loading.destroy();
+  }
+}

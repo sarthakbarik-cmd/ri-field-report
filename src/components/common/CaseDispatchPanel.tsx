@@ -2,10 +2,10 @@ import { odiaProfileLabels } from '../../utils/profileOdia';
 import { renderOfflineReportPdf } from '../../utils/offlineReportPdf';
 import { prepareReportPdf } from '../../utils/reportPdf';
 import type { LegalHeirEnquiryCase } from '../../types';
-import { openReportPdf, PrintReportButton } from './PrintReport';
+import { printReport, printReportPdf, PrintReportButton } from './PrintReport';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readDispatchPdf, readLegalDispatchPreview, updateCaseDispatchReport, uploadDispatchPdf } from '../../services/dispatchRegister';
+import { downloadDispatchPdf, issueCaseDispatch, parseDispatchStart, readCaseDispatch, readDispatchPdf, readFiledDispatchPdf, readLegalDispatchPreview, updateCaseDispatchReport, uploadDispatchPdf } from '../../services/dispatchRegister';
 import type { CaseDispatchKind, DispatchEntry, LetterDraft } from '../../services/dispatchRegister';
 import type { SignatureLanguage } from '../../services/profileSignatures';
 import { toOdiaNumber } from '../../utils/successionCalculator';
@@ -147,7 +147,11 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     setBusy(true);
     setNotice('');
     try {
-      await openReportPdf(async () => {
+      if (kind !== 'offline-correction' && (currentCase || !issued)) {
+        await printReport(targetId);
+        return;
+      }
+      await printReportPdf(async () => {
         if (issued && !currentCase && !editableLegalDraft) return readDispatchPdf(uid, issued);
 
         const target = document.getElementById(targetId);
@@ -243,14 +247,15 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
       </a>}
       {issued.reference && <p>{labels.reference} {issued.reference}</p>}
       <div className="flex flex-wrap gap-2">
-        {issued.driveArchive?.url ? <a className={button} href={issued.driveArchive.url} target="_blank" rel="noreferrer">
-          {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print issued PDF in Drive'}
-        </a> : !editableLegalDraft && <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
+        {issued.driveArchive?.url ? <button className={button} type="button" disabled={busy}
+          onClick={() => void printReportPdf(() => readFiledDispatchPdf(issued, driveSession?.connection)).catch(error => setNotice(error.message))}>
+          {odiaUi ? 'ଜାରି PDF ପ୍ରିଣ୍ଟ' : 'Print filed PDF'}
+        </button> : !editableLegalDraft && <button className={button} type="button" disabled={busy} onClick={() => void downloadArchive()}>
           {odiaUi ? 'ସଂରକ୍ଷିତ PDF ଡାଉନଲୋଡ୍ କରନ୍ତୁ' : 'Download archived PDF'}
         </button>}
         {!issued.driveArchive?.url && Boolean(issued.pdfParts) && <button
           className={button} type="button" disabled={busy} onClick={() => void previewPdf()}>
-          {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : (issued.filingStatus === 'draft' ? 'Preview / Print numbered draft' : 'Preview / Print issued PDF')}
+          {odiaUi ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : (issued.filingStatus === 'draft' ? 'Print numbered draft' : 'Print issued PDF')}
         </button>}
         {!issued.cancelledReason && (issued.filingStatus === 'draft' || issued.driveArchive?.url) &&
           issued.revision?.status !== 'signed' && <button className={button} type="button" disabled={busy || Boolean(blocked)}
@@ -258,7 +263,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
         {issued.revision?.status === 'signed' && <p>Drive replacement pending. Open Dispatch to retry.</p>}
         {!editableLegalDraft && <button className={button} type="button" disabled={busy}
           onClick={() => void previewPdf(true)}>
-          {odiaUi ? 'ବର୍ତ୍ତମାନ ଖସଡ଼ା ଦେଖନ୍ତୁ' : 'Preview current case edits'}
+          {odiaUi ? 'ବର୍ତ୍ତମାନ ଖସଡ଼ା ଦେଖନ୍ତୁ' : 'Print current case edits'}
         </button>}
         {editableLegalDraft && <p className="basis-full">
           {odiaUi ? 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ କଲେ ସଂଶୋଧନ ସଂରକ୍ଷିତ ହେବ ।' : 'Opening the numbered draft saves the latest case details under the same number.'}
@@ -274,7 +279,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
             placeholder={odiaUi ? '୦' : '0'} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>}
         <button type="button" className={button} disabled={busy}
-          onClick={() => void previewPdf()}>{odiaUi ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Preview / Print draft PDF'}</button>
+          onClick={() => void previewPdf()}>{odiaUi ? 'ଖସଡ଼ା PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Print draft PDF'}</button>
         <button type="button" className={button} disabled={busy || Boolean(blocked)} onClick={() => void generate()}>
           {odiaUi ? 'ସଂଖ୍ୟା ସହ ଖସଡ଼ା ସଂରକ୍ଷଣ' : 'Save numbered draft to Dispatch'}
         </button>
