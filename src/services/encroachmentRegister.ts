@@ -1,6 +1,7 @@
-import { collection, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { dispatchDate, downloadArchivedPdf, readArchivedPdf, saveArchivedPdf } from './dispatchRegister';
+import { dispatchDate, downloadArchivedPdf, readArchivedPdf } from './dispatchRegister';
+import { writeSnapshotParts } from './snapshotParts';
 
 export const followUpFields = [
   ['caseNo', 'Encroachment case no.'],
@@ -73,7 +74,10 @@ export interface GEntry extends GForm {
   year: string;
   serial: number;
   reportDate: string;
+  /** G-forms issued before saved pages kept a PDF (pdfParts > 0). */
   pdfParts: number;
+  /** The page as issued, saved as files/snapshot-0-<n>. */
+  pageParts?: number;
   followUp: FollowUp;
 }
 
@@ -137,9 +141,26 @@ export function saveGFollowUp(uid: string, entry: GEntry, followUp: FollowUp) {
   return updateDoc(entryRef(uid, entry), { followUp });
 }
 
-export async function archiveGForm(uid: string, entry: GEntry) {
-  const { renderGForm } = await import('../utils/encroachmentPdf');
-  return saveArchivedPdf(entryRef(uid, entry), await renderGForm(entry));
+/** Saves the issued G-form page once; a saved page is never replaced. Returns the number of parts. */
+export function saveGFormPage(uid: string, entry: GEntry, html: string) {
+  const ref = entryRef(uid, entry);
+  return runTransaction(db, async transaction => {
+    const current = await transaction.get(ref);
+    if (!current.exists()) throw new Error('This G Form entry is missing.');
+    const saved = current.get('pageParts');
+    if (typeof saved === 'number' && saved > 0) return saved;
+    const parts = writeSnapshotParts(transaction, ref, 0, html);
+    transaction.update(ref, { pageParts: parts });
+    return parts;
+  });
+}
+
+export async function readGFormPage(uid: string, entry: GEntry) {
+  if (!entry.pageParts) throw new Error('This G Form page was not saved.');
+  const ref = entryRef(uid, entry);
+  const parts = await Promise.all(Array.from({ length: entry.pageParts }, (_, index) => getDoc(doc(ref, 'files', `snapshot-0-${index}`))));
+  if (parts.some(part => typeof part.get('text') !== 'string')) throw new Error('Part of the saved G Form page is missing.');
+  return parts.map(part => part.get('text') as string).join('');
 }
 
 export function readGFormPdf(uid: string, entry: GEntry) {

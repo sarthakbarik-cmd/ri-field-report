@@ -1,5 +1,5 @@
-import { renderGForm } from '../../utils/encroachmentPdf';
 import { printReportPdf, PrintReportButton } from '../common/PrintReport';
+import { captureReportPage, printSnapshot } from '../../utils/reportSnapshot';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
 import { lazy, Suspense, useEffect, useState } from 'react';
@@ -8,7 +8,7 @@ import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  archiveGForm, changeGStart, downloadGForm, readGFormPdf, financialYear, followUpFields, gSerial, issueGForm,
+  changeGStart, downloadGForm, readGFormPage, readGFormPdf, saveGFormPage, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
 import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
@@ -100,6 +100,8 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [busy, setBusy] = useState(false);
   const [lookingUpPlot, setLookingUpPlot] = useState(false);
   const [notice, setNotice] = useState('');
+  // The G-form issued in this visit prints without a "Reprint" label.
+  const [justIssued, setJustIssued] = useState('');
 
   useEffect(() => {
     if (!uid) return;
@@ -111,6 +113,17 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     setRows([]);
     if (uid) return watchGEntries(uid, year, setRows, error => setNotice(error.message));
   }, [uid, year]);
+
+  /** Saves the issued G-form page as shown in "View report" (the preview renders it from the entry). */
+  async function saveIssuedPage(entry: GEntry) {
+    if (!uid) throw new Error('Sign in to save the page.');
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const page = document.querySelector<HTMLElement>(`#g-form-issued[data-entry-id="${entry.id}"]`);
+      if (page) return saveGFormPage(uid, entry, await captureReportPage(page));
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    throw new Error('The G Form page did not open. Use "Save page now" on the entry.');
+  }
 
   async function perform(action: () => Promise<void>) {
     if (busy) return;
@@ -178,12 +191,13 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       setForm(emptyForm(profile));
       setOtherLandClass('');
       setId(crypto.randomUUID());
+      setJustIssued(entry.id);
       try {
-        const pdfParts = entry.pdfParts || await archiveGForm(uid, entry);
-        setActive({ ...entry, pdfParts });
-        setNotice(`${formName} ${gSerial(entry)} issued and archived.`);
+        const pageParts = entry.pageParts || await saveIssuedPage(entry);
+        setActive({ ...entry, pageParts });
+        setNotice(`${formName} ${gSerial(entry)} issued and saved. Print it and sign in ink.`);
       } catch (error) {
-        setNotice(`${formName} ${gSerial(entry)} was issued. Retry the PDF archive from its entry. ${error instanceof Error ? error.message : ''}`);
+        setNotice(`${formName} ${gSerial(entry)} was issued. Save its page from the entry. ${error instanceof Error ? error.message : ''}`);
       }
     });
   }
@@ -254,20 +268,23 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     }}>
       <h2 className="text-xl font-semibold">{formName} {gSerial(active)}</h2>
       <p>{active.name} · {active.village} · Plot {active.plot}</p>
-      <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
-        if (active.pdfParts) await downloadGForm(uid, active);
-        else {
-          setActive({ ...active, pdfParts: await archiveGForm(uid, active) });
-          setNotice(`PDF archived for ${gSerial(active)}.`);
-        }
-      })}>{active.pdfParts ? 'Download archived PDF' : 'Retry PDF archive'}</button>
+      <div className="flex flex-wrap gap-2">
+        {active.pageParts ? <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => {
+          await printSnapshot(await readGFormPage(uid, active), justIssued === active.id ? '' : `Reprint · ${formName} ${gSerial(active)}`);
+        })}>{justIssued === active.id ? `Print ${formName}` : `Reprint ${formName}`}</button>
+          : active.pdfParts ? <>
+            <button type="button" className={outline} disabled={busy}
+              onClick={() => void perform(() => printReportPdf(() => readGFormPdf(uid, active)))}>Print archived PDF</button>
+            <button type="button" className={outline} disabled={busy} onClick={() => void perform(() => downloadGForm(uid, active))}>Download archived PDF</button>
+          </>
+          : <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
+            setActive({ ...active, pageParts: await saveIssuedPage(active) });
+            setNotice(`Page saved for ${gSerial(active)}.`);
+          })}>Save page now</button>}
+      </div>
       <details>
         <summary>View report</summary>
         <Suspense fallback={<p>Loading report…</p>}>
-          {Boolean(active.pdfParts) && <button type="button" className={outline} disabled={busy}
-            onClick={() => void perform(() => printReportPdf(() => readGFormPdf(uid, active)))}>
-            {language === 'or' ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Print issued PDF'}
-          </button>}
           {/* Signed in ink on the printed form; saved signature images are no longer shown. */}
           <EncroachmentReportPreview targetId="g-form-issued" entry={active} />
         </Suspense>
@@ -319,7 +336,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
             <tbody>{rows.map(entry => <tr className="border-t border-slate-200" key={entry.id}>
               <td className="p-2"><button type="button" className="text-indigo-800 underline" onClick={() => {
                 setActive(entry); setFollowUp(entry.followUp ?? {});
-              }}>{gSerial(entry)}</button>{!entry.pdfParts && <div>PDF pending</div>}</td>
+              }}>{gSerial(entry)}</button>{!entry.pdfParts && !entry.pageParts && <div>Page not saved</div>}</td>
               {[entry.reportDate, entry.village, entry.khata, entry.plot, entry.occupiedArea, [entry.name, entry.father, entry.address].filter(Boolean).join(' / '), entry.followUp?.caseNo,
                 entry.followUp?.backRent, entry.followUp?.penalty, entry.followUp?.jForm].map((value, index) =>
                 <td className="p-2" key={index}>{value}</td>)}

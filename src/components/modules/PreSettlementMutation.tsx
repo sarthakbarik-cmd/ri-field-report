@@ -4,9 +4,7 @@ import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../lib/AuthContext';
 import { db } from '../../lib/firebase';
 import { saveRtGenealogy } from '../../services/rtGenealogyRegistryService';
-import { downloadFile } from '../../services/dispatchRegister';
 import { getRIProfile } from '../../utils/storage';
-import { prepareReportPdf } from '../../utils/reportPdf';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { LrmsGenealogy } from './LrmsGenealogy';
 import { printReport } from '../common/PrintReport';
@@ -162,11 +160,6 @@ export function PreSettlementMutation({ language }: { language: 'or' | 'en' }) {
     ...(checks.some(([key]) => ['Not required','Required but unavailable'].includes(f[key]) && !f[`${key}Note`]?.trim()) ? ['Record the reason for unavailable or inapplicable findings.'] : []),
   ];
   const submission = record.reviewed && !errors.length;
-  const render = () => {
-    const report = document.getElementById(targetId);
-    if (!report) throw new Error('Open the Annexure-A preview.');
-    return prepareReportPdf(report, undefined, 'or')();
-  };
   const villageMatches = profile.jurisdiction?.villages.filter(village => matchKey(village.name) === matchKey(record.plots[0]?.village)) ?? [];
   const names = ['Paste & review','Hal / Sabik','Deed, family & title','RI field enquiry','Annexure-A & forwarding'];
   return <section className="mx-auto max-w-6xl space-y-4 p-4">
@@ -307,10 +300,6 @@ export function PreSettlementMutation({ language }: { language: 'or' | 'en' }) {
       {errors.map(error => <p key={error} className="text-sm">{error}</p>)}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={button} disabled={busy} onClick={() => void perform(() => printReport(targetId))}>Print / Save as PDF</button>
-        <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => {
-          downloadFile(new Blob([new Uint8Array(await render())], { type: 'application/pdf' }),
-            `Annexure-A-${(record.details.caseNumber || 'case').replace(/[^\w-]/g, '-')}${submission ? '' : '-Draft'}.pdf`);
-        })}>{submission ? 'Download submission PDF' : 'Download draft PDF'}</button>
         <button type="button" className={button} onClick={() => setNote(preSettlementForwarding(record, submission))}>Preview forwarding text</button>
       </div>
       {note && <><label>Editable English forwarding note<textarea className={input} rows={12} value={note} onChange={event => setNote(event.target.value)} /></label>

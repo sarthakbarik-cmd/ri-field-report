@@ -1,6 +1,17 @@
 import type { GEntry } from '../services/encroachmentRegister';
 import { gSerial, occupationOdia, registerColumns } from '../services/encroachmentRegister';
-import { renderTextPdf, runs } from './dispatchPdf';
+
+/** Splits text into Odia and Latin runs; **text** is bold. The preview shows the runs as one paragraph. */
+function runs(text: string) {
+  return text.split(/(\*\*[^*]+\*\*)/u).flatMap(fragment => {
+    const bold = fragment.startsWith('**') && fragment.endsWith('**');
+    const value = bold ? fragment.slice(2, -2) : fragment;
+    return value.split(/([A-Za-z@$%&+·\-]+)/u).filter(Boolean).map(part => ({
+      text: part, font: /^[A-Za-z@$%&+·\-]+$/u.test(part) ? 'Latin' : 'Odia',
+      ...(bold ? { bold: true } : {}),
+    }));
+  });
+}
 
 const tableLayout = { hLineColor: () => '#83939d', vLineColor: () => '#83939d' };
 const defaultStyle = { font: 'Latin', fontSize: 9.5, color: '#18252e', lineHeight: 1.08 };
@@ -131,9 +142,6 @@ export function gFormDocument(entry: GEntry, signature?: string) {
   };
 }
 
-export function renderGForm(entry: GEntry, signature?: string) {
-  return renderTextPdf(gFormDocument(entry, signature));
-}
 
 export function registerIvDocument(entries: GEntry[], year: string) {
   const { headers, rows } = registerColumns(entries);
@@ -165,6 +173,3 @@ export function registerIvDocument(entries: GEntry[], year: string) {
 }
 
 
-export function renderRegisterIv(entries: GEntry[], year: string) {
-  return renderTextPdf(registerIvDocument(entries, year));
-}

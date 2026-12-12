@@ -3,7 +3,7 @@
 This repository is a complete full-stack web application ready for continued development in ChatGPT / Codex and self-hosting on a custom domain.
 
 ## Tech Stack
-- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Lucide Icons, `jspdf`, `html2canvas`
+- **Frontend:** React 19, TypeScript, Vite 6, Tailwind CSS v4 (`@tailwindcss/vite`), Lucide Icons; reports print from the browser
 - **Backend:** Node.js + Express (`server.ts`)
   - Serves the Vite SPA in development and `dist/` static build in production
   - Exposes `/api/health`, `/api/extract-ror` (PDF extraction via `@google/genai`), and `/api/sample-ror-pdf`

@@ -1,5 +1,5 @@
 import type { GEntry } from '../../services/encroachmentRegister';
-import { gFormDocument, registerIvDocument } from '../../utils/encroachmentPdf';
+import { gFormDocument, registerIvDocument } from '../../utils/encroachmentDocument';
 
 type TextRun = { text: string; bold?: boolean };
 type ReportBlock = {
@@ -45,7 +45,7 @@ export default function EncroachmentReportPreview({ targetId, entry, signature, 
 }) {
   const blocks: ReportBlock[] = entry ? gFormDocument(entry, signature).content :
     register ? registerIvDocument(register.rows, register.year).content : [];
-  return <article id={targetId} data-landscape-report={register ? true : undefined} className="space-y-2 rounded border bg-white p-4 text-sm print:border-none print:p-0">
+  return <article id={targetId} data-entry-id={entry?.id} data-landscape-report={register ? true : undefined} className="space-y-2 rounded border bg-white p-4 text-sm print:border-none print:p-0">
     <ReportBlocks blocks={blocks} />
   </article>;
 }
