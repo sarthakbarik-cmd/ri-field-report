@@ -1,4 +1,3 @@
-import { clearGoogleDriveSession, createGoogleDriveConnection } from '../services/googleDrive';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User as FirebaseUser, onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase';
@@ -15,12 +14,6 @@ import { clearUserLocalData, removeLegacySharedLocalData, saveRIProfile } from '
 removeLegacySharedLocalData();
 import { UserProfile } from '../types';
 
-type DriveSession = {
-  uid: string;
-  account: string;
-  connection: ReturnType<typeof createGoogleDriveConnection>;
-};
-
 interface AuthContextType {
   user: FirebaseUser | null;
   userProfile: UserProfile | null;
@@ -29,8 +22,6 @@ interface AuthContextType {
   logout: () => Promise<void>;
   updateProfile: (data: Partial<UserProfile>) => Promise<void>;
   isCloudSynced: boolean;
-  driveSession?: DriveSession;
-  connectDrive: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -41,31 +32,12 @@ const AuthContext = createContext<AuthContextType>({
   logout: async () => {},
   updateProfile: async () => {},
   isCloudSynced: false,
-  connectDrive: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<FirebaseUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-
-  const [driveSession, setDriveSession] = useState<DriveSession>();
-
-  function driveConnection(uid: string) {
-    const connection = createGoogleDriveConnection(uid, () => {
-      setDriveSession(previous => previous?.connection === connection ? undefined : previous);
-    });
-    return connection;
-  }
-
-  async function connectDrive() {
-    const uid = auth.currentUser?.uid;
-    if (!uid) throw new Error('Sign in before connecting Google Drive.');
-    const connection = driveConnection(uid);
-    const account = await connection.connect();
-    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
-    setDriveSession({ uid, account, connection });
-  }
 
   function applyCloudProfile(profile: UserProfile, uid: string) {
     saveRIProfile({
@@ -91,13 +63,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       const request = ++revision;
       setUser(currentUser);
-      const uid = currentUser?.uid;
-      const connection = uid ? driveConnection(uid) : undefined;
-      const account = connection?.account;
-      setDriveSession(previous => {
-        if (previous?.uid === uid) return previous;
-        return uid && connection && account ? { uid, account, connection } : undefined;
-      });
       setUserProfile(null);
       setLoading(!!currentUser);
       if (!currentUser) return;
@@ -131,11 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const uid = auth.currentUser?.uid;
       await logoutUser();
-      if (uid) {
-        clearGoogleDriveSession(uid);
-        clearUserLocalData(uid);
-      }
-      setDriveSession(undefined);
+      if (uid) clearUserLocalData(uid);
       setUser(null);
       setUserProfile(null);
     } finally {
@@ -155,8 +116,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         userProfile,
-        driveSession: driveSession?.uid === user?.uid ? driveSession : undefined,
-        connectDrive,
         loading,
         login,
         logout,

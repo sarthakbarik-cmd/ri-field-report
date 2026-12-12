@@ -1,6 +1,7 @@
 import type { RIProfile } from '../../types';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { IncomingLetters } from './IncomingLetters';
+import { IncomingLetterLink } from '../common/IncomingLetterLink';
 import { watchWorkHistory } from '../../services/workDeskHistory';
 import type { WorkHistoryItem, WorkSource } from '../../services/workDeskHistory';
 import { downloadDispatchPdf } from '../../services/dispatchRegister';
@@ -22,6 +23,7 @@ type Work = {
   mobile?: string;
   outcome: string;
   incomingFileUrl?: string;
+  incomingLetterId?: string;
   dispatchNumber?: number;
   dispatchYear?: string;
   dispatchCancelled?: boolean;
@@ -351,9 +353,10 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
                     onClick={() => onOpenDispatch(row.dispatchYear!, row.dispatchNumber!)}>
                     {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}
                   </button>}
-                  {row.incomingFileUrl && <a href={row.incomingFileUrl} target="_blank" rel="noreferrer" className="text-sm text-emerald-900 underline">
+                  {(row.incomingFileUrl || row.incomingLetterId) && <IncomingLetterLink uid={uid} id={row.incomingLetterId} url={row.incomingFileUrl}
+                    className="text-sm text-emerald-900 underline">
                     {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')}
-                  </a>}
+                  </IncomingLetterLink>}
                   {row.outcome && <p className="mt-1 whitespace-pre-wrap text-sm">{row.outcome}</p>}
                 </div>
                 <div className="flex flex-wrap gap-2">

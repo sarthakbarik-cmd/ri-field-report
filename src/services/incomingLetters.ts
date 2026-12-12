@@ -1,5 +1,6 @@
-import { collection, doc, onSnapshot, runTransaction } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { collection, doc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { app, auth, db } from '../lib/firebase';
 
 export type IncomingDetails = {
   sender: string;
@@ -9,68 +10,151 @@ export type IncomingDetails = {
   received: string;
   due: string;
   nextStep: string;
-  filename: string;
+};
+
+/** What Gemini read from a letter: register fields plus a transcription. */
+export type IncomingReading = Omit<IncomingDetails, 'received'> & {
+  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean; text: string;
 };
 
 export type IncomingLetter = IncomingDetails & {
   id: string;
-  fileHash: string;
-  account: string;
+  /** Inward number in the yearly incoming series, written on the paper letter. */
+  inward?: { year: string; number: number };
+  savedAt?: string;
+  summary?: string;
+  /** How the text copy was made; absent for letters filed before text copies. */
+  textSource?: 'gemini' | 'typed' | 'none';
+  textLength?: number;
+  unclear?: boolean;
+  // Letters filed in Google Drive before text copies.
+  filename?: string;
+  fileHash?: string;
+  account?: string;
   driveFileId?: string;
   file?: { id: string; name: string; url: string; driveId: string; account: string; provider?: 'google-drive' };
 };
 
+export const MAX_INCOMING_TEXT = 60_000;
 const incoming = (uid: string) => collection(db, 'users', uid, 'incomingLetters');
+const textRef = (uid: string, id: string) => doc(incoming(uid), id, 'files', 'text');
+const inwardYear = (uid: string, year: string) => doc(db, 'users', uid, 'incomingYears', year);
 const checkAccount = (uid: string) => {
   if (auth.currentUser?.uid !== uid) throw new Error('The signed-in RI account changed.');
 };
 
 export function watchIncoming(uid: string, onRows: (rows: IncomingLetter[]) => void, onError: (error: Error) => void) {
   return onSnapshot(incoming(uid), snapshot => onRows(snapshot.docs.map(item => ({ ...item.data(), id: item.id } as IncomingLetter))
-    .sort((a, b) => b.received.localeCompare(a.received))), onError);
+    .sort((a, b) => b.received.localeCompare(a.received) || (b.inward?.number ?? 0) - (a.inward?.number ?? 0))), onError);
 }
 
-export async function queueIncoming(uid: string, record: IncomingLetter) {
-  const ref = doc(incoming(uid), record.id);
+export const isFiled = (row: IncomingLetter) => Boolean(row.inward || row.file);
+export const inwardLabel = (row: Pick<IncomingLetter, 'inward'>) => row.inward ? `${row.inward.number}/${row.inward.year}` : '';
+
+/** Whether the first letter of this year still needs the last number of the paper inward register. */
+export async function needsPaperInward(uid: string, year: string) {
+  return !(await getDoc(inwardYear(uid, year))).exists();
+}
+
+/**
+ * Saves a received letter with the next inward number and its text copy (the letter file itself is not kept).
+ * Saving twice with the same id returns the first save.
+ */
+export async function saveIncoming(uid: string, id: string, details: IncomingDetails, copy: { text: string; source: 'gemini' | 'typed' | 'none'; summary?: string; unclear?: boolean },
+  lastPaperNumber: number | null) {
+  const text = copy.text.trim();
+  if (text.length > MAX_INCOMING_TEXT) throw new Error('The text copy is too long to save.');
+  if (!details.sender.trim() || !details.subject.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(details.received)) {
+    throw new Error('Enter the sender, subject and received date.');
+  }
+  const year = details.received.slice(0, 4);
+  const ref = doc(incoming(uid), id);
+  const counterRef = inwardYear(uid, year);
   return runTransaction(db, async transaction => {
     checkAccount(uid);
     const stored = await transaction.get(ref);
-    if (stored.exists()) {
-      const previous = stored.data() as IncomingLetter;
-      if (previous.fileHash !== record.fileHash || previous.account !== record.account) {
-        throw new Error('Select the original PDF and the same storage account to retry.');
-      }
-      return previous;
-    }
+    if (stored.exists()) return { ...stored.data(), id } as IncomingLetter;
+    const counter = await transaction.get(counterRef);
+    const last = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
+    if (!Number.isSafeInteger(last) || last < 0) throw new Error('Enter the last number in the paper inward register, or 0 for a new series.');
+    const clean = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
+    const record: IncomingLetter = {
+      ...clean, id, inward: { year, number: last + 1 }, savedAt: new Date().toISOString(),
+      summary: copy.summary?.trim() ?? '', textSource: text ? copy.source : 'none', textLength: text.length,
+      unclear: Boolean(copy.unclear) || text.includes('[unclear]'),
+    };
+    transaction.set(counterRef, { lastNumber: last + 1 });
     transaction.set(ref, record);
+    if (text) transaction.set(textRef(uid, id), { text });
+    if (clean.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}`), {
+      kind: 'task', title: clean.subject, citizen: '', village: '', outcome: clean.nextStep,
+      visit: '', scheduled: '', due: clean.due, completed: '', incomingLetterId: id,
+    });
     return record;
   });
 }
 
-export async function finishIncoming(uid: string, record: IncomingLetter, file: NonNullable<IncomingLetter['file']>) {
-  const ref = doc(incoming(uid), record.id);
-  await runTransaction(db, async transaction => {
+/** Corrects the text copy later; the register keeps a note that it was edited. */
+export async function updateIncomingText(uid: string, row: IncomingLetter, text: string) {
+  const clean = text.trim();
+  if (clean.length > MAX_INCOMING_TEXT) throw new Error('The text copy is too long to save.');
+  const ref = doc(incoming(uid), row.id);
+  return runTransaction(db, async transaction => {
     checkAccount(uid);
-    const item = await transaction.get(ref);
-    if (!item.exists() || item.get('account') !== file.account) throw new Error('The pending letter could not be matched to this storage account.');
-    if (item.get('file')) return;
-    if (item.get('driveFileId') && item.get('driveFileId') !== file.id) throw new Error('The uploaded file does not match the reserved Drive ID.');
-    transaction.update(ref, { file, filedAt: new Date().toISOString() });
-    if (record.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${record.id}`), {
-      kind: 'task', title: record.subject, citizen: '', village: '', outcome: record.nextStep,
-      visit: '', scheduled: '', due: record.due, completed: '', incomingLetterId: record.id, incomingFileUrl: file.url,
-    });
+    if (!(await transaction.get(ref)).exists()) throw new Error('This letter is unavailable.');
+    transaction.set(textRef(uid, row.id), { text: clean, editedAt: new Date().toISOString() });
+    transaction.update(ref, { textLength: clean.length, unclear: clean.includes('[unclear]'), textEditedAt: new Date().toISOString() });
   });
 }
 
-export async function incomingFileHash(file: File) {
-  const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer()));
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+export async function readIncomingText(uid: string, id: string) {
+  const snapshot = await getDoc(textRef(uid, id));
+  return (snapshot.get('text') as string | undefined) ?? '';
 }
 
-export function incomingFilename(value: string) {
-  const title = value.trim().replace(/\.pdf$/i, '').replace(/["*:<>?\/\\|\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').slice(0, 100);
-  return `${title || 'Incoming letter'}.pdf`;
+export async function readIncomingLetter(uid: string, id: string) {
+  const snapshot = await getDoc(doc(incoming(uid), id));
+  return snapshot.exists() ? { ...snapshot.data(), id } as IncomingLetter : undefined;
+}
+
+/** A Drive upload started before text copies that never finished: close it with an inward number and no copy. */
+export function closePendingDriveLetter(uid: string, row: IncomingLetter, lastPaperNumber: number | null) {
+  const ref = doc(incoming(uid), row.id);
+  const year = row.received.slice(0, 4);
+  const counterRef = inwardYear(uid, year);
+  return runTransaction(db, async transaction => {
+    checkAccount(uid);
+    const stored = await transaction.get(ref);
+    if (!stored.exists()) throw new Error('This letter is unavailable.');
+    if (stored.get('inward') || stored.get('file')) return;
+    const counter = await transaction.get(counterRef);
+    const last = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
+    if (!Number.isSafeInteger(last) || last < 0) throw new Error('Enter the last number in the paper inward register, or 0 for a new series.');
+    transaction.set(counterRef, { lastNumber: last + 1 });
+    transaction.update(ref, { inward: { year, number: last + 1 }, textSource: 'none', textLength: 0, savedAt: new Date().toISOString() });
+  });
+}
+
+const readLetter = httpsCallable<{ mimeType: string; base64: string }, IncomingReading>(
+  getFunctions(app, 'asia-south1'), 'readIncomingLetter', { timeout: 130_000 },
+);
+
+/** Asks Gemini (through the app's Cloud Function) to read a letter. The file is not stored. */
+export async function readIncomingWithGemini(file: Blob, mimeType: string) {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  try {
+    return (await readLetter({ mimeType, base64: btoa(binary) })).data;
+  } catch (error) {
+    const code = String((error as { code?: string }).code ?? '');
+    const message = error instanceof Error ? error.message : String(error);
+    // A missing function (not deployed yet) or a server fault: the form still works by hand.
+    if (code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test(message))) {
+      throw new Error('Letter reading is not available yet. Fill in the details by hand.');
+    }
+    throw new Error(message || 'The letter could not be read. Fill in the details by hand.');
+  }
 }
 
 export function matchIncomingReference(reference: string, rows: IncomingLetter[]) {
@@ -83,6 +167,6 @@ export function matchIncomingReference(reference: string, rows: IncomingLetter[]
   const wanted = key(reference);
   const dated = /(?:dated\b|date\s*:|dt\.?\s|ତାରିଖ|ତା\.)\s*(?:(\d{4})[-./](\d{1,2})[-./](\d{1,2})|(\d{1,2})[-./](\d{1,2})[-./](\d{4}))/u.exec(digits(reference));
   const letterDate = dated ? [dated[1] || dated[6], (dated[2] || dated[5]).padStart(2, '0'), (dated[3] || dated[4]).padStart(2, '0')].join('-') : '';
-  return wanted ? rows.filter(row => row.file && key(row.reference) === wanted &&
+  return wanted ? rows.filter(row => isFiled(row) && key(row.reference) === wanted &&
     (!letterDate || !row.letterDate || row.letterDate === letterDate)) : [];
 }

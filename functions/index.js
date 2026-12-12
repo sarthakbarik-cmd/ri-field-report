@@ -1,4 +1,5 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import { defineSecret, defineString } from 'firebase-functions/params';
 import { bhunakshaLocations, bhunakshaPlot } from './bhunaksha.js';
 
 import { verifyPlotRoR } from './ror-lookup.js';
@@ -42,6 +43,34 @@ export const bhunakshaLookup = onCall({
 });
 
 export { revenueCalendar } from './revenue-calendar.js';
+
+const geminiKey = defineSecret('GEMINI_API_KEY');
+const geminiModel = defineString('GEMINI_MODEL', { default: 'gemini-flash-latest' });
+
+/** Reads a received letter with Gemini: register fields plus a text transcription. Nothing is stored here. */
+export const readIncomingLetter = onCall({
+  region: 'asia-south1',
+  cors: ['https://revenue.shopodisha.in', 'https://osrfoa-b23ae.web.app'],
+  secrets: [geminiKey],
+  memory: '512MiB',
+  concurrency: 4,
+  maxInstances: 2,
+  timeoutSeconds: 120,
+}, async ({ auth, data }) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Sign in to read a letter.');
+  const letter = await import('./incoming-letter.js');
+  try {
+    const request = letter.checkRequest(data);
+    const { usageDb } = await import('./usage-db.js');
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    await letter.countReading(usageDb(), auth.uid, day);
+    return await letter.readLetter(request, { apiKey: geminiKey.value(), model: geminiModel.value() });
+  } catch (error) {
+    if (error instanceof letter.LetterError) throw new HttpsError(error.code, error.message);
+    console.error('Letter reading failed', { uid: auth.uid, reason: error?.message });
+    throw new HttpsError('internal', 'The letter could not be read. Fill in the details by hand.');
+  }
+});
 
 export const renderReportPdf = onCall({
   region: 'asia-south1',

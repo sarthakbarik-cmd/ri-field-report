@@ -1,73 +1,114 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { dispatchDate } from '../../services/dispatchRegister';
-import { finishIncoming, incomingFilename, incomingFileHash, queueIncoming, watchIncoming } from '../../services/incomingLetters';
-import type { IncomingDetails, IncomingLetter } from '../../services/incomingLetters';
-import { useAuth } from '../../lib/AuthContext';
+import { dispatchDate, parseDispatchStart } from '../../services/dispatchRegister';
+import {
+  closePendingDriveLetter, inwardLabel, isFiled, MAX_INCOMING_TEXT, needsPaperInward, readIncomingText, readIncomingWithGemini,
+  saveIncoming, updateIncomingText, watchIncoming,
+} from '../../services/incomingLetters';
+import type { IncomingDetails, IncomingLetter, IncomingReading } from '../../services/incomingLetters';
+import { printIncomingText } from '../../utils/incomingPrint';
+import { displayDate } from '../../utils/reportSnapshot';
 
 const blank = (): IncomingDetails => ({
-  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '', filename: '',
+  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '',
 });
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
 const field = 'mt-1 block w-full rounded-lg border border-emerald-900/25 bg-white px-3 py-2 text-sm';
 const button = 'rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
+const plain = 'rounded-lg border border-emerald-900/30 px-3 py-2 text-sm disabled:opacity-50';
+const unclearCount = (text: string) => text.split('[unclear]').length - 1;
+
+/** Shows [unclear] marks highlighted, so they are easy to check against the paper. */
+function MarkedText({ text }: { text: string }) {
+  return <div className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-lg border bg-white p-3 text-sm">
+    {text.split(/(\[unclear\])/).map((part, index) => part === '[unclear]'
+      ? <mark key={index} className="bg-amber-200">[unclear]</mark> : part)}
+  </div>;
+}
 
 export function IncomingLetters({ uid, language }: { uid: string; language: 'or' | 'en' }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const [rows, setRows] = useState<IncomingLetter[]>([]);
   const [details, setDetails] = useState(blank);
-  const [file, setFile] = useState<File>();
-  const [preview, setPreview] = useState<{ file: File; image?: string; error?: string }>();
   const [id, setId] = useState(() => crypto.randomUUID());
-  const [pending, setPending] = useState<IncomingLetter>();
-  const { driveSession } = useAuth();
+  const [file, setFile] = useState<File>();
+  const [reading, setReading] = useState<IncomingReading>();
+  const [text, setText] = useState('');
+  const [readState, setReadState] = useState<{ busy?: boolean; message?: string }>({});
+  const [paper, setPaper] = useState('');
+  const [needsPaper, setNeedsPaper] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
-
+  const [saved, setSaved] = useState<IncomingLetter>();
+  const [open, setOpen] = useState<{ id: string; text: string; editing?: string }>();
+  const readToken = useRef(0);
 
   useEffect(() => watchIncoming(uid, setRows, error => setNotice(error.message)), [uid]);
+  const year = details.received.slice(0, 4);
   useEffect(() => {
-    if (!file) return;
+    if (!/^\d{4}$/.test(year)) return;
     let current = true;
-    if (file.size === 0 || file.size > 20 * 1024 * 1024) {
-      setPreview({ file, error: 'Choose a non-empty PDF up to 20 MB.' });
-    } else {
-      void import('../../utils/rorPdf').then(module => module.previewPdfFirstPage(file))
-        .then(image => { if (current) setPreview({ file, image }); })
-        .catch(error => { if (current) setPreview({ file, error: String(error) }); });
-    }
+    void needsPaperInward(uid, year).then(value => { if (current) setNeedsPaper(value); }).catch(() => {});
     return () => { current = false; };
-  }, [file]);
+  }, [uid, year, saved]);
 
-  function reset(record?: IncomingLetter) {
-    setId(record?.id ?? crypto.randomUUID());
-    setPending(record);
-    setDetails(record ? Object.fromEntries(Object.keys(blank()).map(key => [key, record[key as keyof IncomingDetails]])) as IncomingDetails : blank());
+  function reset() {
+    readToken.current++;
+    setId(crypto.randomUUID());
+    setDetails(blank());
     setFile(undefined);
-    setPreview(undefined);
+    setReading(undefined);
+    setText('');
+    setReadState({});
   }
 
-  async function fileLetter(event: FormEvent) {
+  async function read(selected: File) {
+    const token = ++readToken.current;
+    setReadState({ busy: true, message: t('Reading the letter with Gemini…', 'Gemini ଦ୍ୱାରା ପତ୍ର ପଢ଼ାଯାଉଛି…') });
+    try {
+      const { prepareLetterForReading } = await import('../../utils/letterCopy');
+      const ready = await prepareLetterForReading(selected, message => token === readToken.current && setReadState({ busy: true, message }));
+      if (token !== readToken.current) return;
+      setReadState({ busy: true, message: t('Reading the letter with Gemini…', 'Gemini ଦ୍ୱାରା ପତ୍ର ପଢ଼ାଯାଉଛି…') });
+      const result = await readIncomingWithGemini(ready.blob, ready.mimeType);
+      if (token !== readToken.current) return;
+      setReading(result);
+      setText(result.text);
+      setDetails(previous => ({
+        ...previous, sender: result.sender, reference: result.reference, subject: result.subject,
+        letterDate: result.letterDate, due: result.due, nextStep: result.nextStep,
+      }));
+      setReadState({ message: result.unclear
+        ? t('Read. Some words are marked [unclear]: check them against the paper.', 'ପଢ଼ାଗଲା। କିଛି ଶବ୍ଦ [unclear] ଚିହ୍ନିତ: କାଗଜ ସହ ମିଳାନ୍ତୁ।')
+        : t('Read. Check every detail against the paper letter before saving.', 'ପଢ଼ାଗଲା। ସଂରକ୍ଷଣ ପୂର୍ବରୁ କାଗଜ ପତ୍ର ସହ ସମସ୍ତ ବିବରଣୀ ମିଳାନ୍ତୁ।') });
+    } catch (error) {
+      if (token === readToken.current) setReadState({ message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+
+  async function save(event: FormEvent) {
     event.preventDefault();
-    const linked = driveSession?.connection;
-    if (busy || !linked?.accountId || !file || preview?.file !== file || !preview.image) return;
-    if (!details.sender.trim() || !details.subject.trim() || !details.received || !details.filename.trim()) return;
+    if (busy || readState.busy) return;
     setBusy(true);
     setNotice('');
     try {
-      const clean = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
-      const driveFileId = pending?.driveFileId ?? await linked.allocateFileId();
-      const record = await queueIncoming(uid, { ...clean, id, fileHash: await incomingFileHash(file), account: linked.accountId, driveFileId });
-      if (!record.file) {
-        setPending(record);
-        if (!record.driveFileId) throw new Error('This pending letter was started with OneDrive.');
-        const item = await linked.upload('incoming', record.driveFileId, incomingFilename(record.filename), file);
-        await finishIncoming(uid, record, item);
-      }
+      const source = reading ? 'gemini' : text.trim() ? 'typed' : 'none';
+      const record = await saveIncoming(uid, id, details, { text, source, summary: reading?.summary, unclear: reading?.unclear },
+        needsPaper ? parseDispatchStart(paper) : null);
+      setSaved(record);
+      setPaper('');
       reset();
-      setNotice(t('Letter filed in Google Drive.', 'ପତ୍ର Google Drive ରେ ସଂରକ୍ଷିତ ହେଲା।'));
     } catch (error) {
-      setNotice(String(error));
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally { setBusy(false); }
+  }
+
+  async function run(task: () => Promise<void>) {
+    if (busy) return;
+    setBusy(true);
+    setNotice('');
+    try { await task(); } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
     } finally { setBusy(false); }
   }
 
@@ -75,7 +116,6 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
     ['sender', t('Sender / office', 'ପ୍ରେରକ / କାର୍ଯ୍ୟାଳୟ'), 'text', true],
     ['reference', t('Incoming reference', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା'), 'text', false],
     ['subject', t('Subject', 'ବିଷୟ'), 'text', true],
-    ['filename', t('File name', 'ଫାଇଲ୍ ନାମ'), 'text', true],
     ['letterDate', t('Letter date', 'ପତ୍ର ତାରିଖ'), 'date', false],
     ['received', t('Received date', 'ପ୍ରାପ୍ତି ତାରିଖ'), 'date', true],
     ['due', t('Follow-up deadline', 'ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟର ଶେଷ ତାରିଖ'), 'date', false],
@@ -84,34 +124,49 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
 
   return <div className="space-y-4">
     <section className={panel}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
-      </div>
-      {!driveSession && <p className="text-sm">{t('Connect Google Drive in Profile Settings to file PDFs.', 'PDF ସଂରକ୍ଷଣ ପାଇଁ ପ୍ରୋଫାଇଲରେ Google Drive ଯୋଡ଼ନ୍ତୁ।')}</p>}
-      {notice && <p role="status" className="text-sm">{notice}</p>}
-      <form className="grid gap-3 sm:grid-cols-2" onSubmit={fileLetter}>
-        {pending && <p className="sm:col-span-2 text-sm">{t('Retry with the original PDF and the same Google Drive account.', 'ମୂଳ PDF ଓ ସେହି Google Drive ଆକାଉଣ୍ଟ ବାଛନ୍ତୁ।')}</p>}
-        <label className="sm:col-span-2">PDF
-          <input key={id} type="file" accept=".pdf,application/pdf" className={field} disabled={busy} onChange={event => {
-            const selected = event.target.files?.[0];
-            setFile(selected);
-            if (selected && !pending && !details.filename) setDetails(previous => ({ ...previous, filename: selected.name }));
-          }} />
+      <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
+      <p className="text-sm text-slate-700">{t('Choose a PDF or photo. Gemini reads the details and a text copy; only the text is kept, not the file. Each letter gets an inward number to write on the paper letter.',
+        'PDF ବା ଫଟୋ ବାଛନ୍ତୁ। Gemini ବିବରଣୀ ଓ ପାଠ୍ୟ ପଢ଼ିବ; କେବଳ ପାଠ୍ୟ ରଖାଯିବ, ଫାଇଲ୍ ନୁହେଁ। ପ୍ରତି ପତ୍ରକୁ ଏକ ଆଗମ ସଂଖ୍ୟା ମିଳିବ, ତାହା କାଗଜ ପତ୍ରରେ ଲେଖନ୍ତୁ।')}</p>
+      {saved?.inward && <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-950">
+        {t(`Saved as Inward No. ${inwardLabel(saved)}. Write this number on the paper letter and file it.`,
+          `ଆଗମ ସଂଖ୍ୟା ${inwardLabel(saved)} ରେ ସଂରକ୍ଷିତ। ଏହି ସଂଖ୍ୟା କାଗଜ ପତ୍ରରେ ଲେଖି ଫାଇଲ କରନ୍ତୁ।`)}
+      </p>}
+      {notice && <p role="alert" className="text-sm text-rose-800">{notice}</p>}
+      <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
+        <label className="sm:col-span-2">{t('Letter (PDF or photo, up to 10 pages)', 'ପତ୍ର (PDF ବା ଫଟୋ, ୧୦ ପୃଷ୍ଠା ପର୍ଯ୍ୟନ୍ତ)')}
+          <input key={id} type="file" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" className={field} disabled={busy}
+            onChange={event => {
+              const selected = event.target.files?.[0];
+              setFile(selected);
+              setSaved(undefined);
+              if (selected) void read(selected);
+            }} />
         </label>
-        {file && (preview?.file !== file ? <p role="status">{t('Loading preview…', 'ପୂର୍ବଦୃଶ୍ୟ ଲୋଡ୍ ହେଉଛି…')}</p> :
-          preview.image ? <img src={preview.image} alt={t('First page of the PDF', 'PDFର ପ୍ରଥମ ପୃଷ୍ଠା')} className="mx-auto max-h-96 max-w-full rounded border sm:col-span-2" /> :
-            <p role="alert" className="text-rose-800">{preview.error}</p>)}
+        {readState.message && <p role="status" className="text-sm sm:col-span-2">{readState.message}</p>}
+        {file && !readState.busy && <div className="flex flex-wrap gap-2 sm:col-span-2">
+          <button type="button" className={plain} disabled={busy} onClick={() => void read(file)}>{t('Read again', 'ପୁଣି ପଢ଼ନ୍ତୁ')}</button>
+        </div>}
+        {reading?.summary && <p className="rounded-lg bg-slate-50 p-3 text-sm sm:col-span-2"><strong>{t('Summary', 'ସାରାଂଶ')}:</strong> {reading.summary}</p>}
         {fields.map(([key, label, type, required]) => <label key={key}>{label}
-          <input type={type} required={required} disabled={busy || Boolean(pending)} className={field}
+          <input type={type} required={required} disabled={busy || readState.busy} className={field}
             value={details[key]} onChange={event => setDetails(previous => ({ ...previous, [key]: event.target.value }))} />
         </label>)}
+        <label className="sm:col-span-2">{reading
+          ? t('Text copy (machine transcription: correct anything misread)', 'ପାଠ୍ୟ ପ୍ରତି (ଯନ୍ତ୍ର ଲିପ୍ୟନ୍ତର: ଭୁଲ ପଢ଼ାଯାଇଥିଲେ ସଂଶୋଧନ କରନ୍ତୁ)')
+          : t('Text copy (optional: type or paste the letter)', 'ପାଠ୍ୟ ପ୍ରତି (ଇଚ୍ଛାଧୀନ: ପତ୍ର ଟାଇପ୍ ବା ପେଷ୍ଟ କରନ୍ତୁ)')}
+          <textarea className={field} rows={reading ? 12 : 4} maxLength={MAX_INCOMING_TEXT} value={text} disabled={busy || readState.busy}
+            onChange={event => setText(event.target.value)} />
+        </label>
+        {unclearCount(text) > 0 && <div className="sm:col-span-2">
+          <p className="text-sm text-amber-900">{t(`${unclearCount(text)} part(s) marked [unclear]:`, `${unclearCount(text)}ଟି ଅଂଶ [unclear] ଚିହ୍ନିତ:`)}</p>
+          <MarkedText text={text} />
+        </div>}
+        {needsPaper && <label>{t(`Last paper inward number for ${year}, or 0 for a new series`, `${year} ପାଇଁ କାଗଜ ଆଗମ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ବା ନୂଆ କ୍ରମ ପାଇଁ ୦`)}
+          <input className={field} inputMode="numeric" required value={paper} disabled={busy} onChange={event => setPaper(event.target.value)} />
+        </label>}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
-          <button type="submit" className={button} disabled={busy || !driveSession || !file || preview?.file !== file || !preview.image}>
-            {t('Save PDF to Google Drive', 'PDF Google Drive ରେ ସଂରକ୍ଷଣ କରନ୍ତୁ')}
-          </button>
-          {pending && <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset()}>
-            {t('New letter', 'ନୂଆ ପତ୍ର')}
-          </button>}
+          <button type="submit" className={button} disabled={busy || readState.busy}>{t('Save with inward number', 'ଆଗମ ସଂଖ୍ୟା ସହ ସଂରକ୍ଷଣ')}</button>
+          {(file || text || details.subject) && <button type="button" className={plain} disabled={busy} onClick={reset}>{t('Clear', 'ସଫା କରନ୍ତୁ')}</button>}
         </div>
       </form>
     </section>
@@ -119,14 +174,51 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
       <h2 className="text-lg font-bold">{t('Incoming register', 'ପ୍ରାପ୍ତ ପତ୍ର ପଞ୍ଜି')}</h2>
       {!rows.length && <p>{t('No incoming letters yet.', 'ଏପର୍ଯ୍ୟନ୍ତ ପ୍ରାପ୍ତ ପତ୍ର ନାହିଁ।')}</p>}
       <ul className="divide-y divide-emerald-900/10">
-        {rows.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
-          <div className="min-w-0 break-words"><strong>{row.subject}</strong>
-            <p className="text-sm text-slate-600">{[row.sender, row.reference, row.received].filter(Boolean).join(' · ')}</p>
+        {rows.map(row => <li key={row.id} className="space-y-2 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0 break-words">
+              <strong>{row.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(row)} · ` : ''}{row.subject}</strong>
+              <p className="text-sm text-slate-600">{[row.sender, row.reference, displayDate(row.received)].filter(Boolean).join(' · ')}
+                {row.unclear ? ` · ${t('has [unclear] parts', '[unclear] ଅଂଶ ଅଛି')}` : ''}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy}
+                onClick={() => open?.id === row.id ? setOpen(undefined) : void run(async () => setOpen({ id: row.id, text: await readIncomingText(uid, row.id) }))}>
+                {open?.id === row.id ? t('Hide text', 'ପାଠ୍ୟ ଲୁଚାନ୍ତୁ') : t('View text', 'ପାଠ୍ୟ ଦେଖନ୍ତୁ')}
+              </button>}
+              {row.inward && <button type="button" className={plain} disabled={busy}
+                onClick={() => void run(() => printIncomingText(uid, row, open?.id === row.id ? open.text : undefined))}>
+                {t('Print text copy', 'ପାଠ୍ୟ ପ୍ରତି ପ୍ରିଣ୍ଟ')}
+              </button>}
+              {!row.inward && row.file && <a href={row.file.url} target="_blank" rel="noreferrer" className="text-emerald-900 underline">
+                {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
+              </a>}
+              {!isFiled(row) && <button type="button" className={plain} disabled={busy}
+                title={t('This Drive upload never finished. It is given an inward number with no copy.', 'ଏହି Drive ଅପଲୋଡ୍ ଶେଷ ହୋଇନଥିଲା। କପି ବିନା ଆଗମ ସଂଖ୍ୟା ଦିଆଯିବ।')}
+                onClick={() => void run(() => closePendingDriveLetter(uid, row, paper.trim() ? parseDispatchStart(paper) : null))}>
+                {t('Mark as filed without copy', 'କପି ବିନା ସଂରକ୍ଷିତ ଚିହ୍ନିତ')}
+              </button>}
+            </div>
           </div>
-          {row.file ? <a href={row.file.url} target="_blank" rel="noreferrer" className="text-emerald-900 underline">{row.file.provider === 'google-drive' ? t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ') : t('Open in OneDrive', 'OneDrive ରେ ଖୋଲନ୍ତୁ')}</a> :
-            row.driveFileId ? <button type="button" disabled={busy} className="rounded-lg border px-3 py-2 text-sm" onClick={() => reset(row)}>
-              {t('Resume pending upload', 'ବାକି ଅପଲୋଡ୍ ଚାଲୁ କରନ୍ତୁ')}
-            </button> : <span className="text-sm text-slate-600">{t('Pending OneDrive upload', 'OneDrive ଅପଲୋଡ୍ ବାକି')}</span>}
+          {open?.id === row.id && <div className="space-y-2">
+            <p className="text-xs text-slate-600">{row.textSource === 'gemini'
+              ? t('Machine transcription — check against the paper letter.', 'ଯନ୍ତ୍ର ଲିପ୍ୟନ୍ତର — କାଗଜ ପତ୍ର ସହ ମିଳାନ୍ତୁ।')
+              : t('Typed text copy.', 'ଟାଇପ୍ କରାଯାଇଥିବା ପାଠ୍ୟ।')}</p>
+            {open.editing === undefined ? <>
+              <MarkedText text={open.text || t('(empty)', '(ଖାଲି)')} />
+              <button type="button" className={plain} disabled={busy} onClick={() => setOpen({ ...open, editing: open.text })}>{t('Correct text', 'ପାଠ୍ୟ ସଂଶୋଧନ')}</button>
+            </> : <>
+              <textarea className={field} rows={12} maxLength={MAX_INCOMING_TEXT} value={open.editing} disabled={busy}
+                onChange={event => setOpen({ ...open, editing: event.target.value })} />
+              <div className="flex gap-2">
+                <button type="button" className={button} disabled={busy} onClick={() => void run(async () => {
+                  await updateIncomingText(uid, row, open.editing ?? '');
+                  setOpen({ id: row.id, text: (open.editing ?? '').trim() });
+                })}>{t('Save text', 'ପାଠ୍ୟ ସଂରକ୍ଷଣ')}</button>
+                <button type="button" className={plain} disabled={busy} onClick={() => setOpen({ id: open.id, text: open.text })}>{t('Cancel', 'ବାତିଲ')}</button>
+              </div>
+            </>}
+          </div>}
         </li>)}
       </ul>
     </section>

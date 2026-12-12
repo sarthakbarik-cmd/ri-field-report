@@ -1,5 +1,6 @@
 import type { WorkSource } from '../../services/workDeskHistory';
-import { matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
+import { inwardLabel, matchIncomingReference, watchIncoming } from '../../services/incomingLetters';
+import { IncomingLetterLink } from '../common/IncomingLetterLink';
 import type { IncomingLetter } from '../../services/incomingLetters';
 import { printReport, printReportPdf } from '../common/PrintReport';
 import { odiaProfileLabels } from '../../utils/profileOdia';
@@ -178,7 +179,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const matches = matchIncomingReference(quotedReference, incomingRows);
   const linkChoice = incomingChoice?.reference === quotedReference ? incomingChoice.id : matches.length === 1 ? matches[0].id : '';
   const match = matches.find(item => item.id === linkChoice);
-  const incomingLink = match?.file ? { id: match.id, reference: match.reference, url: match.file.url } : undefined;
+  const incomingLink = match ? { id: match.id, reference: match.reference,
+    ...(match.file && !match.inward ? { url: match.file.url } : {}), ...(match.inward ? { inward: inwardLabel(match) } : {}) } : undefined;
 
   function issueBlocker() {
     if (!profile.tahasil?.trim()) return 'Select your Tahasil in RI Profile.';
@@ -206,7 +208,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       const row = editing
         ? await saveSnapshotRevision(uid, editing, (rev, date) => (saved = fillLetterTokens(page, { number: editing.number, date, rev, language: lineLanguage })),
           { ...letter, fullText: letter.fullText ?? '', incoming: incomingLink ?? null })
-        : await issueDispatch(uid, id, letter, office, officer, parseDispatchStart(paper), layout, undefined, undefined,
+        : await issueDispatch(uid, id, letter, office, officer, parseDispatchStart(paper), layout,
           { incoming: incomingLink, snapshot: (number, date) => (saved = fillLetterTokens(page, { number, date, language: lineLanguage })) });
       showSavedLetter(row);
       setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) });
@@ -242,7 +244,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     try {
       const letter = { ...blank, type: scanType, language: interfaceLanguage,
         subject: scanSubject.trim(), recipient: scanRecipient.trim(), reference: scanReference.trim(), deadline: scanDeadline };
-      const row = await issueDispatch(uid, manualId, letter, office, officer, parseDispatchStart(paper), layout, undefined, undefined,
+      const row = await issueDispatch(uid, manualId, letter, office, officer, parseDispatchStart(paper), layout,
         { manual: true, incoming: incomingLink });
       showSavedLetter(row);
       setManualId(crypto.randomUUID());
@@ -376,12 +378,12 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       <select className={fieldClass} value={linkChoice} onChange={event => setIncomingChoice({ reference: quotedReference, id: event.target.value })}>
         <option value="">{t('No link', 'ଲିଙ୍କ ନାହିଁ')}</option>
         {matches.map(item => <option value={item.id} key={item.id}>
-          {[item.reference, item.sender, item.letterDate || item.received, item.subject].filter(Boolean).join(' · ')}
+          {[item.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(item)}` : '', item.reference, item.sender, item.letterDate || item.received, item.subject].filter(Boolean).join(' · ')}
         </option>)}
       </select>
-      {match?.file && <a className="mt-1 inline-block underline" href={match.file.url} target="_blank" rel="noreferrer">
+      {incomingLink && <IncomingLetterLink uid={uid} id={incomingLink.id} url={incomingLink.url} className="mt-1 inline-block underline">
         {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')}
-      </a>}
+      </IncomingLetterLink>}
       {matches.length > 1 && !match && <p>{t('Several letters have this reference. Choose the original if known.', 'ଏହି ସଂଖ୍ୟାର ଏକାଧିକ ପତ୍ର ଅଛି। ସଠିକ ପତ୍ର ବାଛନ୍ତୁ।')}</p>}
     </label> : <p>{t('No filed incoming letter matches this reference.', 'ଏହି ସଂଖ୍ୟାର ପ୍ରାପ୍ତ ପତ୍ର ମିଳିଲା ନାହିଁ।')}</p>}
   </div>;
@@ -612,9 +614,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       {uid && <div className="flex flex-wrap gap-3">
         {archiveAction(issued)}
         {issued.driveArchive?.url && <a className={buttonClass} href={issued.driveArchive.url} target="_blank" rel="noreferrer">{t('Open in Drive', 'Driveରେ ଖୋଲନ୍ତୁ')}</a>}
-        {issued.incoming && <a className="text-emerald-900 underline" href={issued.incoming.url} target="_blank" rel="noreferrer">
-          {t('Open original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.reference}
-        </a>}
+        {issued.incoming && <IncomingLetterLink uid={uid} id={issued.incoming.id} url={issued.incoming.url} className="text-emerald-900 underline">
+          {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.inward ? `${t('Inward', 'ଆଗମ')} ${issued.incoming.inward} · ` : ''}{issued.incoming.reference}
+        </IncomingLetterLink>}
       </div>}
       {(issued.fullText || issued.body) && issued.layout && <details>
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
@@ -668,9 +670,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
                 : entry.revisionOpen ? t('Revision open', 'ସଂଶୋଧନ ଖୋଲା')
                 : latestRevision(entry)?.rev ? `${t('Issued', 'ଜାରି')} · Rev. ${latestRevision(entry)!.rev}` : t('Issued', 'ଜାରି')}</td>
             <td className="space-y-1 p-2">{archiveAction(entry)}
-              {entry.incoming && <a className="block text-emerald-900 underline" href={entry.incoming.url} target="_blank" rel="noreferrer">
+              {entry.incoming && <IncomingLetterLink uid={uid} id={entry.incoming.id} url={entry.incoming.url} className="block text-emerald-900 underline">
                 {t('Incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର')}
-              </a>}</td></tr>)}</tbody>
+              </IncomingLetterLink>}</td></tr>)}</tbody>
       </table></div>
       {!entries.length && <p>{uid ? t('No letters in this year’s register.', 'ଏହି ବର୍ଷର ପଞ୍ଜିରେ ପତ୍ର ନାହିଁ।') : t('Sign in to view your register.', 'ପଞ୍ଜି ଦେଖିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>}
       {entries.length > 0 && !matchingEntries.length && <p>{t('No letters match the current filters.', 'ବର୍ତ୍ତମାନର ଚୟନ ସହ କୌଣସି ପତ୍ର ମେଳ ଖାଉନାହିଁ।')}</p>}
