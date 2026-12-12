@@ -1,5 +1,5 @@
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
-import { defineSecret, defineString } from 'firebase-functions/params';
+import { defineSecret } from 'firebase-functions/params';
 import { bhunakshaLocations, bhunakshaPlot } from './bhunaksha.js';
 
 import { verifyPlotRoR } from './ror-lookup.js';
@@ -45,7 +45,8 @@ export const bhunakshaLookup = onCall({
 export { revenueCalendar } from './revenue-calendar.js';
 
 const geminiKey = defineSecret('GEMINI_API_KEY');
-const geminiModel = defineString('GEMINI_MODEL', { default: 'gemini-flash-latest' });
+/** Gemini model; set GEMINI_MODEL in functions/.env to pin a specific version. */
+const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-flash-latest';
 
 /** Reads a received letter with Gemini: register fields plus a text transcription. Nothing is stored here. */
 export const readIncomingLetter = onCall({
@@ -64,7 +65,7 @@ export const readIncomingLetter = onCall({
     const { usageDb } = await import('./usage-db.js');
     const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     await letter.countReading(usageDb(), auth.uid, day);
-    return await letter.readLetter(request, { apiKey: geminiKey.value(), model: geminiModel.value() });
+    return await letter.readLetter(request, { apiKey: geminiKey.value(), model: geminiModel() });
   } catch (error) {
     if (error instanceof letter.LetterError) throw new HttpsError(error.code, error.message);
     console.error('Letter reading failed', { uid: auth.uid, reason: error?.message });
