@@ -13,6 +13,7 @@ import { DispatchModule } from './components/modules/DispatchModule';
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
+import { CampCorrectionReports } from './components/workflow/CampCorrectionReports';
 import { NewCaseWorkflow } from './components/workflow/NewCaseWorkflow';
 import { ReportPDFView } from './components/ReportPDFView';
 import { AIExtractionLogModal } from './components/AIExtractionLogModal';
@@ -56,6 +57,8 @@ export default function App() {
   }, [connectExtension]);
   const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
   const [workSource, setWorkSource] = useState<WorkSource>();
+  // The Column 2 tab to open with a record sent from another screen (the reports page returns to the route tab).
+  const [column2Tab, setColumn2Tab] = useState<'print' | 'annexure3'>('print');
   const [cases, setCases] = useState<CaseData[]>([]);
   const [activeCase, setActiveCase] = useState<CaseData | null>(null);
   const [currentView, setCurrentView] = useState<'dashboard' | 'workflow' | 'report'>('dashboard');
@@ -229,6 +232,7 @@ export default function App() {
   const openWorkSource = (source: WorkSource) => {
     handleSelectModule(source.module);
     setWorkSource(source);
+    setColumn2Tab('print');
     if (source.module === 'KHANA_2') {
       setActiveModule('KHANA_2');
       setActiveCase(source.case);
@@ -307,7 +311,24 @@ export default function App() {
         )}
         {activeModule === 'KHANA_2' && user && (
           <>
-            {currentView === 'workflow' && activeCase && (
+            {/* A Column 2 case goes straight to its reports, built from the Column 2 record. */}
+            {(currentView === 'workflow' || currentView === 'report') && activeCase?.sourceCampRecordId && (
+              <div key={activeCase.id}><CampCorrectionReports
+                caseData={activeCase}
+                language={language}
+                onSave={async (updated) => { setActiveCase(updated); return persistCase(updated); }}
+                onEditInColumn2={(record) => {
+                  setWorkSource({ module: 'COLUMN_2_CAMP', case: record });
+                  setColumn2Tab('annexure3');
+                  setActiveCase(null);
+                  setCurrentView('dashboard');
+                  setActiveModule('COLUMN_2_CAMP');
+                  window.scrollTo(0, 0);
+                }}
+              /></div>
+            )}
+
+            {currentView === 'workflow' && activeCase && !activeCase.sourceCampRecordId && (
               <NewCaseWorkflow
                 caseData={activeCase}
                 onUpdateCase={(updated) => {
@@ -320,7 +341,7 @@ export default function App() {
               />
             )}
 
-            {currentView === 'report' && activeCase && (
+            {currentView === 'report' && activeCase && !activeCase.sourceCampRecordId && (
               <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 print:p-0 print:m-0 print:space-y-0 print:max-w-none">
                 <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
                   <button
@@ -407,6 +428,7 @@ export default function App() {
             onViewOfflineReport={(id) => { setActiveModule('KHANA_2'); handleViewReport(id); }}
             onDeleteOfflineCase={handleDeleteCase}
             initialReport={workSource?.module === 'COLUMN_2_CAMP' ? workSource.case : undefined}
+            initialTab={column2Tab}
             onBackToDashboard={() => setActiveModule('HOME')}
             onOpenInKhana2={(correction) => {
               setActiveModule('KHANA_2');

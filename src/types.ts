@@ -240,6 +240,8 @@ export interface FieldVerification {
 export type CaseStatus = 'Draft' | 'Verification Pending' | 'Completed';
 
 export interface CaseData {
+  /** When the RI settled differences between this case and its Column 2 record (cases made before reports were built from Column 2). */
+  campSyncedAt?: string;
   completedAt?: string;
   sourceCampRecordId?: string;
   sourceAnnexureII?: Pick<Column2CampRecord, 'enquiryPlace' | 'enquiryDate' | 'recordedTenantsText' | 'heirSignatures' | 'witnessSignatures' | 'riSignatureDataUrl'>;
@@ -645,6 +647,8 @@ export interface Column2CampDeceasedRtGroup {
 }
 
 export interface Column2CampRecord {
+  /** The offline correction case of this record when it is not camp-correction-<id> (a converted old case). */
+  offlineCaseId?: string;
   correctionRoute?: 'portal' | 'offline' | 'comma';
   portalEntryDate?: string;
   commaIntimationDate?: string;

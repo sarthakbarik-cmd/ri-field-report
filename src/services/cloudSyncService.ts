@@ -529,3 +529,37 @@ export const deleteCloudColumn2CampRecord = async (
   }
 };
 
+
+/** One Column 2 record, or undefined if it was deleted. */
+export async function fetchColumn2Record(uid: string, id: string): Promise<Column2CampRecord | undefined> {
+  assertOnline();
+  const snapshot = await getDoc(doc(db, 'users', uid, 'cases', id));
+  const data = snapshot.data();
+  return snapshot.exists() && data?.moduleType === 'COLUMN_2_CAMP' ? data as Column2CampRecord : undefined;
+}
+
+/**
+ * Convert to Column 2: saves the new record and links the old offline case to it in one step.
+ * Refused if the case is already linked to an existing Column 2 record. Nothing is deleted.
+ */
+export function convertOfflineCaseToColumn2(uid: string, caseId: string, record: Column2CampRecord): Promise<Column2CampRecord> {
+  assertOnline();
+  if (auth.currentUser?.uid !== uid) throw new Error('Sign in again to continue.');
+  const caseRef = doc(db, 'users', uid, 'cases', caseId);
+  const recordRef = doc(db, 'users', uid, 'cases', record.id);
+  return runTransaction(db, async transaction => {
+    if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.');
+    const current = await transaction.get(caseRef);
+    if (!current.exists()) throw new Error('This offline correction case no longer exists.');
+    const linkedTo = current.get('sourceCampRecordId') as string | undefined;
+    if (linkedTo) {
+      const linked = await transaction.get(doc(db, 'users', uid, 'cases', linkedTo));
+      if (linked.exists()) throw new Error('This case is already linked to a Column 2 record.');
+    }
+    const now = new Date().toISOString();
+    const saved = JSON.parse(JSON.stringify({ ...record, offlineCaseId: caseId, userId: uid, moduleType: 'COLUMN_2_CAMP', createdAt: record.createdAt || now, updatedAt: now }));
+    transaction.set(recordRef, saved);
+    transaction.update(caseRef, { sourceCampRecordId: record.id, campSyncedAt: now, updatedAt: now });
+    return saved as Column2CampRecord;
+  });
+}

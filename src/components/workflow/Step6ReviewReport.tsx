@@ -24,6 +24,8 @@ interface Step6ReviewReportProps {
   language: 'en' | 'or';
   /** Issued and not open for revision: the earlier steps cannot be edited. */
   locked?: boolean;
+  /** A Column 2 case: its details are edited in the Column 2 record, not in earlier steps. */
+  onEditInColumn2?: () => void;
 }
 
 export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
@@ -33,6 +35,7 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
   completing = false,
   language,
   locked = false,
+  onEditInColumn2,
 }) => {
 
   const doc = caseData.rorDocument;
@@ -67,17 +70,17 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
       <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
           <button
-            onClick={() => onEditStep(5)}
-            disabled={locked}
+            onClick={() => onEditInColumn2 ? onEditInColumn2() : onEditStep(5)}
+            disabled={locked && !onEditInColumn2}
             className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-            title="Back to Step 5"
+            title={onEditInColumn2 ? 'Back to the Column 2 record' : 'Back to Step 5'}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
             <div className="flex items-center space-x-2">
               <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">
-                Step 6
+                {onEditInColumn2 ? 'Column 2 · Offline correction reports' : 'Step 6'}
               </span>
               <span className="text-xs text-slate-500 font-mono">Case ID: {caseData.id}</span>
             </div>
@@ -92,11 +95,11 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
           {!locked && <button
-            onClick={() => onEditStep(4)}
+            onClick={() => onEditInColumn2 ? onEditInColumn2() : onEditStep(4)}
             className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition flex items-center space-x-1.5"
           >
             <Edit3 className="w-4 h-4 text-blue-600" />
-            <span>Edit Genealogy / Data</span>
+            <span>{onEditInColumn2 ? 'Edit in Column 2' : 'Edit Genealogy / Data'}</span>
           </button>}
 
           {caseData.status !== 'Completed' && (

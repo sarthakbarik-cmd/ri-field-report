@@ -1,4 +1,5 @@
 import type { CaseData, Column2CampRecord } from '../types';
+import { offlineCaseIdFor } from './campCorrection';
 
 /**
  * The Column 2 list: Annexure-II camp records plus old offline-correction (Khana-2) cases that have no
@@ -34,7 +35,6 @@ export type Column2Item = {
   caseData?: CaseData;
 };
 
-export const campCorrectionId = (recordId: string) => `camp-correction-${recordId}`;
 
 export function routeOf(record: Column2CampRecord): Column2Route {
   if (record.correctionRoute) return record.correctionRoute;
@@ -46,7 +46,7 @@ const lower = (values: (string | undefined)[]) => values.filter(Boolean).join(' 
 
 function campItem(record: Column2CampRecord, offline: Map<string, CaseData>, letters: Map<string, IssuedLetter>): Column2Item {
   const route = routeOf(record);
-  const offlineCaseId = offline.has(campCorrectionId(record.id)) ? campCorrectionId(record.id) : undefined;
+  const offlineCaseId = offline.has(offlineCaseIdFor(record)) ? offlineCaseIdFor(record) : undefined;
   const groups = record.deceasedRtEntries?.length ? record.deceasedRtEntries : [];
   const heirs = groups.length ? groups.flatMap(group => group.heirs) : record.heirs ?? [];
   const rtNames = groups.map(group => group.deceasedRtName.trim()).filter(Boolean).join(', ') || record.deceasedRtName || '';
@@ -60,7 +60,7 @@ function campItem(record: Column2CampRecord, offline: Map<string, CaseData>, let
     portalDate: record.portalEntryDate || record.annexure3EnteredAt?.slice(0, 10),
     commaIntimation: [record.commaIntimationNumber, displayDay(record.commaIntimationDate)].filter(Boolean).join(' · ') || undefined,
     offlineCaseId,
-    letter: route === 'offline' ? letters.get(campCorrectionId(record.id)) : undefined,
+    letter: route === 'offline' ? letters.get(offlineCaseIdFor(record)) : undefined,
     updatedAt: record.updatedAt ?? '', enquiryDate: record.enquiryDate ?? '', recordNo: record.recordNo ?? '',
     search: lower([record.recordNo, record.mouza, record.khataNo, record.deceasedRtName, record.recordedTenantsText,
       ...groups.map(group => group.deceasedRtName), ...heirs.flatMap(heir => [heir.name, heir.mobileNumber, heir.aadhaarNumber])]),
@@ -86,7 +86,9 @@ function oldOfflineItem(caseData: CaseData, letters: Map<string, IssuedLetter>):
 export function column2Items(records: Column2CampRecord[], cases: CaseData[], letters: Map<string, IssuedLetter>) {
   const offline = new Map(cases.map(item => [item.id, item]));
   const campIds = new Set(records.map(record => record.id));
+  const claimed = new Set(records.map(record => offlineCaseIdFor(record)));
   const linked = (item: CaseData) => {
+    if (claimed.has(item.id)) return true;
     const source = item.sourceCampRecordId ?? (item.id.startsWith('camp-correction-') ? item.id.slice('camp-correction-'.length) : undefined);
     return Boolean(source && campIds.has(source));
   };

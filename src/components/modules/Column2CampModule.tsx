@@ -8,6 +8,7 @@ import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, hei
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
+import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, offlineCaseIdFor, recordFromOldCase } from '../../utils/campCorrection';
 import { watchOfflineLetters } from '../../services/issuedReports';
 import {
   column2Counts, column2Items, defaultColumn2View, filterColumn2, villagesOf,
@@ -51,12 +52,12 @@ import {
   setColumn2CampRecordsFromCloud,
   createNewEmptyColumn2CampRecord,
   getRIProfile,
-  getAllCases,
   createNewEmptyCase,
 } from '../../utils/storage';
 import {
   saveCloudColumn2CampRecord,
   fetchCloudColumn2CampRecords,
+  convertOfflineCaseToColumn2,
   deleteCloudColumn2CampRecord,
   openOrCreateCloudCorrection,
 } from '../../services/cloudSyncService';
@@ -71,6 +72,8 @@ import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 
 interface Column2CampModuleProps {
   initialReport?: Column2CampRecord;
+  /** The tab to open initialReport on (default: the Annexure-II printout). */
+  initialTab?: 'print' | 'annexure3';
   /** Offline correction (Khana-2) cases; those with no camp record are listed as old offline cases. */
   offlineCases?: CaseData[];
   onOpenOfflineCase?: (id: string) => void;
@@ -125,58 +128,10 @@ const getGenerationLevel = (heir: Column2CampHeir, allHeirs: Column2CampHeir[], 
   return getGenerationLevel(parent, allHeirs, depth + 1);
 };
 
-const getNormalizedRtGroups = (rec: Column2CampRecord): Column2CampDeceasedRtGroup[] => {
-  if (rec.deceasedRtEntries?.length || rec.bhulekhTenants) {
-    return (rec.deceasedRtEntries ?? []).map((g, idx) => ({
-      ...g,
-      slNo: idx + 1,
-      heirs: g.heirs || [],
-    }));
-  }
-  return [
-    {
-      id: 'rtg-legacy-1',
-      slNo: 1,
-      deceasedRtName: rec.deceasedRtName || '',
-      deceasedRtFatherName: rec.deceasedRtFatherName || '',
-      heirs: rec.heirs || [],
-    },
-  ];
-};
-
-const applyRtEntriesToRecord = (
-  prev: Column2CampRecord,
-  nextEntries: Column2CampDeceasedRtGroup[]
-): Column2CampRecord => {
-  const normalized = (nextEntries.length > 0 || prev.bhulekhTenants
-    ? nextEntries
-    : [
-        {
-          id: `rtg-${Date.now()}`,
-          slNo: 1,
-          deceasedRtName: '',
-          deceasedRtFatherName: '',
-          heirs: [],
-        },
-      ]
-  ).map((g, idx) => ({ ...g, slNo: idx + 1 }));
-
-  const combinedNames = normalized
-    .map((g) => g.deceasedRtName.trim())
-    .filter(Boolean)
-    .join(', ');
-
-  return {
-    ...prev,
-    deceasedRtEntries: normalized,
-    deceasedRtName: combinedNames || normalized[0]?.deceasedRtName || '',
-    deceasedRtFatherName: normalized[0]?.deceasedRtFatherName || '',
-    heirs: normalized.flatMap((g) => g.heirs),
-  };
-};
 
 export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   initialReport,
+  initialTab = 'print',
   onBackToDashboard,
   onOpenInKhana2,
   offlineCases = [],
@@ -202,8 +157,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
   // Modals & helpers
   const [vaultTargetRtId, setVaultTargetRtId] = useState<string | null>(null);
-  const [showKhana2ImportModal, setShowKhana2ImportModal] = useState(false);
-  const [khana2SearchQuery, setKhana2SearchQuery] = useState('');
+  const [convertTarget, setConvertTarget] = useState<Column2Item | null>(null);
+  const [converting, setConverting] = useState(false);
   const [foundVaultMatches, setFoundVaultMatches] = useState<Record<string, SavedRtGenealogy>>({});
   const [isExtractingPdf, setIsExtractingPdf] = useState(false);
   const [copiedFieldKey, setCopiedFieldKey] = useState<string | null>(null);
@@ -217,6 +172,17 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   };
 
   const rtGroups = useMemo(() => getNormalizedRtGroups(record), [record]);
+  // Heirs are entered one deceased RT at a time, in tabs (like Annexure-III entry).
+  const [activeRtGroupId, setActiveRtGroupId] = useState('');
+  const activeRtGroup = rtGroups.find(group => group.id === activeRtGroupId) ?? rtGroups[0];
+  const rtGroupCount = useRef({ recordId: record.id, count: rtGroups.length });
+  useEffect(() => {
+    const seen = rtGroupCount.current;
+    // A deceased RT added to the same record opens its own tab.
+    if (seen.recordId === record.id && rtGroups.length > seen.count) setActiveRtGroupId(rtGroups[rtGroups.length - 1].id);
+    if (seen.recordId !== record.id) setActiveRtGroupId('');
+    rtGroupCount.current = { recordId: record.id, count: rtGroups.length };
+  }, [record.id, rtGroups]);
   const campTenantsReviewed = !record.bhulekhTenants || allTenantStatusesSet(record.bhulekhTenants.map(tenant => tenant.status));
   const hasExistingGenealogy = rtGroups.some(group => group.deceasedRtName.trim() || group.heirs.length);
 
@@ -355,7 +321,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   };
 
   useEffect(() => {
-    if (initialReport && user) handleOpenRecord(initialReport, 'print');
+    if (initialReport && user) handleOpenRecord(initialReport, initialTab === 'annexure3' ? 'annexure3' : 'print');
   }, [initialReport, user?.uid]);
 
   const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false): Promise<boolean> => {
@@ -497,191 +463,34 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     }
   };
 
-  const khana2Cases = useMemo(() => getAllCases(), [showKhana2ImportModal]);
-  const filteredKhana2 = useMemo(() => {
-    const q = khana2SearchQuery.trim().toLowerCase();
-    if (!q) return khana2Cases;
-    return khana2Cases.filter(
-      (c) =>
-        (c.rorDocument?.mouza || '').toLowerCase().includes(q) ||
-        (c.rorDocument?.khataNumber || '').toLowerCase().includes(q) ||
-        (c.recordedTenants || []).some((rt) => rt.name.toLowerCase().includes(q))
-    );
-  }, [khana2Cases, khana2SearchQuery]);
-
-  const handleImportFromKhana2 = (kCase: CaseData) => {
-    const docInfo = kCase.rorDocument;
-    const corrections = kCase.offlineCorrections || [];
-    const numericAcres = (docInfo.totalRakba || '').replace(/[^0-9.]/g, '');
-    const hectares = numericAcres && !isNaN(Number(numericAcres))
-      ? (Number(numericAcres) * 0.404686).toFixed(4)
-      : '';
-
-    const importedGroups: Column2CampDeceasedRtGroup[] =
-      corrections.length > 0
-        ? corrections.map((corr, cIdx) => {
-            const matchedRt = kCase.recordedTenants.find((r) => r.id === corr.recordedTenantId);
-            const rtName = corr.recordedTenantName || matchedRt?.name || '';
-            const rtFather = corr.recordedTenantFatherName || matchedRt?.fatherOrHusbandName || '';
-            return {
-              id: `rtg-k2-${Date.now()}-${cIdx}`,
-              slNo: cIdx + 1,
-              deceasedRtName: rtName,
-              deceasedRtFatherName: rtFather,
-              heirs: (corr.legalHeirs || []).map((h, idx) => ({
-                id: h.id || `cheir_${Date.now()}_${cIdx}_${idx}`,
-                slNo: idx + 1,
-                name: h.name,
-                fatherOrHusbandName: h.fatherOrHusbandName || rtName,
-                relationship: h.relationship,
-                parentHeirId: h.parentHeirId || null,
-                isDeceased: Boolean(h.isDeceased),
-                isApplicant: h.isApplicant ?? false,
-                isPrimaryContact: h.isPrimaryContact,
-                maritalStatus: h.maritalStatus,
-                mobileNumber: h.phone || (cIdx === 0 && idx === 0 ? kCase.applicantPhone || '' : ''),
-                aadhaarNumber: h.aadhaarNo || '',
-                address: h.address || '',
-                age: h.age || '',
-              })),
-            };
-          })
-        : (kCase.recordedTenants.length > 0 ? kCase.recordedTenants : [undefined]).map((rt, idx) => ({
-            id: `rtg-k2-${Date.now()}-${idx}`,
-            slNo: idx + 1,
-            deceasedRtName: rt?.name || '',
-            deceasedRtFatherName: rt?.fatherOrHusbandName || '',
-            heirs: [],
-          }));
-
-    setRecord((prev) =>
-      applyRtEntriesToRecord(
-        {
-          ...prev,
-          district: docInfo.district || prev.district || 'Kendujhar',
-          tahasil: docInfo.tahasil || prev.tahasil || 'Champua',
-          mouza: docInfo.mouza || prev.mouza,
-          khataNo: docInfo.khataNumber || prev.khataNo,
-          areaAcres: numericAcres || docInfo.totalRakba || prev.areaAcres,
-          areaHectares: hectares || prev.areaHectares,
-          recordedTenantsText: kCase.recordedTenants
-            .map((r) => `${r.name}${r.fatherOrHusbandName ? ` (${r.fatherOrHusbandName})` : ''}`)
-            .join(', '),
-        },
-        importedGroups
-      )
-    );
-
-    setShowKhana2ImportModal(false);
-    showNotice(
-      'success',
-      `Imported Khata ${docInfo.khataNumber} (${docInfo.mouza}) · ${importedGroups.length} Deceased RT(s) from Khana-2.`
-    );
+  /** Convert to Column 2: a new record made from an old offline case, linked to it. The case is kept. */
+  const handleConvertOldCase = async (item: Column2Item) => {
+    if (!user || !item.caseData || converting) return;
+    setConverting(true);
+    try {
+      const fresh = recordFromOldCase(item.caseData, createNewEmptyColumn2CampRecord());
+      const saved = await convertOfflineCaseToColumn2(user.uid, item.caseData.id, fresh);
+      setConvertTarget(null);
+      await loadRecords();
+      showNotice('success', `Converted to Column 2 · ${saved.mouza || 'Unnamed Mouza'} · Khata ${saved.khataNo || '—'}. Check the details, then prepare the reports.`);
+      handleOpenRecord(saved, 'collect');
+    } catch (error) {
+      showNotice('error', error instanceof Error ? error.message : 'Could not convert this case.');
+    } finally {
+      setConverting(false);
+    }
   };
 
   const [continuingCorrection, setContinuingCorrection] = useState(false);
   const handleSendToKhana2 = async () => {
     if (continuingCorrection || record.correctionRoute !== 'offline') return;
-    if (!campTenantsReviewed) {
-      showNotice('error', 'Mark each Bhulekh tenant as alive or deceased first.');
+    const problems = campReadiness(record);
+    if (problems.length) {
+      showNotice('error', problems[0]);
       return;
     }
-    if (!livingHeirs.some(heir => heir.isApplicant)) {
-      showNotice('error', 'Select at least one applicant in Annexure II before continuing.');
-      return;
-    }
-    if (!record.mouza.trim() || !record.khataNo.trim() || !rtGroups.some(group => group.deceasedRtName.trim())) {
-      showNotice('error', 'Enter the mouza, khata and deceased recorded tenant before continuing.');
-      return;
-    }
-    const newCase = createNewEmptyCase();
-    newCase.id = `camp-correction-${record.id}`;
-    newCase.sourceCampRecordId = record.id;
-    // Names only: signatures are taken in ink on the printed sheets, so no signature images are copied.
-    const withoutImage = (rows: CampSignatureEntry[]) => rows.map(row => ({ ...row, signatureDataUrl: '' }));
-    const { enquiryPlace, enquiryDate, recordedTenantsText } = record;
-    newCase.sourceAnnexureII = { enquiryPlace, enquiryDate, recordedTenantsText,
-      heirSignatures: withoutImage(record.heirSignatures), witnessSignatures: withoutImage(record.witnessSignatures), riSignatureDataUrl: '' };
-    const applicantHeir = livingHeirs.find((h) => h.isApplicant);
-
-    newCase.rorDocument = {
-      ...newCase.rorDocument,
-      district: record.district,
-      tahasil: record.tahasil,
-      mouza: record.mouza,
-      village: record.mouza,
-      khataNumber: record.khataNo,
-      totalRakba: record.areaAcres ? `Ac. ${record.areaAcres}` : '',
-      bhulekhSource: record.bhulekhSource,
-      sourceTenantsText: record.recordedTenantsText,
-    };
-
-    const recordedTenants = rtGroups.map((g, idx) => ({
-      id: record.bhulekhTenants ? g.id : `rt_${Date.now()}_${idx}`,
-      serialNo: idx + 1,
-      name: g.deceasedRtName || record.recordedTenantsText || `Deceased RT ${idx + 1}`,
-      fatherOrHusbandName: g.deceasedRtFatherName || '',
-      status: 'Deceased',
-      sourcePage: 1,
-      confidence: 1,
-    }));
-
-    newCase.recordedTenants = record.bhulekhTenants?.map(tenant => {
-      const deceased = recordedTenants.find(row => row.id === tenant.id);
-      return deceased ? { ...tenant, name: deceased.name, fatherOrHusbandName: deceased.fatherOrHusbandName, status: deceased.status } : tenant;
-    }) ?? recordedTenants;
-    newCase.plots = record.bhulekhPlots ?? [];
-    newCase.selectedRTIds = recordedTenants.map((rt) => rt.id);
-    newCase.applicantName = applicantHeir?.name || '';
-    newCase.applicantFather = applicantHeir?.fatherOrHusbandName || '';
-    newCase.applicantRelation = applicantHeir?.relationship || 'Son';
-    newCase.applicantPhone = livingHeirs.find(heir => heir.isPrimaryContact)?.mobileNumber || applicantHeir?.mobileNumber || '';
-    newCase.applicantAddress = applicantHeir?.address || record.mouza;
-    newCase.offlineCorrections = rtGroups.map((g, idx) => ({
-      sourceCampFamily: { caseId: record.id, tenantId: g.id },
-      // A camp family imported from the Vault keeps pointing at that Vault family in Khana-2.
-      ...(g.vaultFamilyId ? { vaultFamilyId: g.vaultFamilyId } : {}),
-      recordedTenantId: recordedTenants[idx].id,
-      recordedTenantName: recordedTenants[idx].name,
-      recordedTenantFatherName: recordedTenants[idx].fatherOrHusbandName,
-      legalHeirs: g.heirs.map((h, i) => ({
-        id: h.id,
-        slNo: i + 1,
-        name: h.name,
-        fatherOrHusbandName: h.fatherOrHusbandName,
-        relationship: h.relationship,
-        parentHeirId: h.parentHeirId || undefined,
-        isDeceased: h.isDeceased,
-        isClaimantLegalHeir: !h.isDeceased,
-        isApplicant: h.isApplicant,
-        isPrimaryContact: h.isPrimaryContact,
-        maritalStatus: h.maritalStatus,
-        phone: h.mobileNumber,
-        aadhaarNo: h.aadhaarNumber,
-        address: h.address || record.mouza || '',
-        age: h.age,
-      })),
-    }));
-    newCase.verification = {
-      ...newCase.verification,
-      place: record.enquiryPlace || record.mouza,
-      date: record.enquiryDate,
-      riName: record.riName,
-      riCircle: record.riCircle,
-      riRemarks: record.remarks || '',
-      witnesses: record.witnessSignatures
-        .filter((w) => w.signerName.trim().length > 0)
-        .map((w, idx) => ({
-          id: w.id,
-          slNo: idx + 1,
-          name: w.signerName,
-          fatherName: w.fatherOrHusbandName || '',
-          phone: w.mobileNumber,
-          address: w.address,
-          signatureStatus: 'Pending',
-        })),
-    };
-
+    // The reports page rebuilds the case from this record each time until it is issued.
+    const newCase = buildCampCorrection(record, { ...createNewEmptyCase(), id: offlineCaseIdFor(record) });
     setContinuingCorrection(true);
     try {
       if (!(await handleSaveRecord(record.status === 'Draft' ? undefined : record.status))) return;
@@ -1164,6 +973,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                     </div>
                     <RouteTag item={item} />
                     <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">Updated {shortDate(item.updatedAt)}</p>
+                    <button type="button" onClick={() => setConvertTarget(item)}
+                      className="w-full rounded-lg border border-indigo-300 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-900 hover:bg-indigo-100">
+                      Convert to Column 2</button>
                   </div>
                   <div className="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
                     <button type="button" onClick={() => onViewOfflineReport?.(item.id)}
@@ -1279,6 +1091,25 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {convertTarget && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+              <div role="dialog" aria-label="Convert to Column 2" className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 space-y-3 shadow-xl text-sm text-slate-700">
+                <h4 className="text-base font-bold text-slate-900">Convert to Column 2?</h4>
+                <p>{convertTarget.village || 'Unnamed Mouza'} · Khata {convertTarget.khata || '—'}</p>
+                <p>A new Column 2 record is made from this case: land, tenants, deceased RTs and heirs, enquiry place and date, witnesses and remarks.
+                  The case is linked to it and kept; nothing is deleted.</p>
+                <p>{convertTarget.letter
+                  ? `Its issued letter (${letterText(convertTarget.letter)}) and saved pages stay as issued. Later changes go through Revise.`
+                  : 'From then on its reports are made from the Column 2 record.'}</p>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button type="button" className="rounded-lg border px-3 py-2 text-xs" disabled={converting} onClick={() => setConvertTarget(null)}>Cancel</button>
+                  <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50" disabled={converting}
+                    onClick={() => void handleConvertOldCase(convertTarget)}>{converting ? 'Converting…' : 'Convert'}</button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1520,16 +1351,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
                 <button
                   type="button"
-                  disabled={Boolean(record.bhulekhTenants)}
-                  onClick={() => setShowKhana2ImportModal(true)}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
-                >
-                  <FileDown className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>Import from Khana-2</span>
-                </button>
-
-                <button
-                  type="button"
                   disabled={!campTenantsReviewed || !rtGroups.length}
                   onClick={() => setVaultTargetRtId(rtGroups[0]?.id || null)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 transition"
@@ -1749,9 +1570,23 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 )}
               </div>
 
-              {/* Per-Deceased RT Branch Cards */}
+              {rtGroups.length > 1 && <div role="tablist" aria-label="Deceased recorded tenants" className="flex items-center gap-2 overflow-x-auto border-b border-slate-200 pb-1">
+                {rtGroups.map((rtGroup, rtIdx) => {
+                  const active = rtGroup.id === activeRtGroup?.id;
+                  const living = rtGroup.heirs.filter(heir => !heir.isDeceased && heir.name.trim()).length;
+                  return <button key={rtGroup.id} type="button" role="tab" aria-selected={active} onClick={() => setActiveRtGroupId(rtGroup.id)}
+                    className={`flex items-center gap-2 whitespace-nowrap rounded-t-xl border-x border-t px-4 py-2.5 text-xs font-bold transition ${
+                      active ? 'border-slate-300 border-b-2 border-b-blue-600 bg-white text-blue-900 shadow-sm' : 'border-transparent bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                    <span>RT {rtIdx + 1}: {rtGroup.deceasedRtName.trim() || 'Unnamed'}</span>
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] text-blue-800">{living} Living Heir(s)</span>
+                  </button>;
+                })}
+              </div>}
+
+              {/* Per-Deceased RT Branch Cards (the chosen tab only) */}
               <div className="space-y-6">
                 {rtGroups.map((rtGroup, rtIdx) => {
+                  if (rtGroups.length > 1 && rtGroup.id !== activeRtGroup?.id) return null;
 
                   const groupMatch = foundVaultMatches[rtGroup.id];
 
@@ -1971,14 +1806,15 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block font-bold text-slate-800 uppercase tracking-wider">
-                    Camp Field Notes / Remarks (ମନ୍ତବ୍ୟ)
+                  <label htmlFor="column2-ri-remarks" className="block font-bold text-slate-800 uppercase tracking-wider">
+                    RI remarks / recommendation (ମନ୍ତବ୍ୟ)
                   </label>
-                  <input
-                    type="text"
+                  <textarea
+                    id="column2-ri-remarks"
+                    rows={3}
                     value={record.remarks || ''}
                     onChange={(e) => setRecord({ ...record, remarks: e.target.value })}
-                    placeholder="Optional field notes for Annexure-III entry..."
+                    placeholder="Printed in the field enquiry report of an offline correction."
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
                   />
                 </div>
@@ -2254,7 +2090,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   </label>
                   {record.correctionRoute === 'offline' && <button type="button" onClick={handleSendToKhana2}
                     disabled={continuingCorrection} className="rounded border px-3 py-2">
-                    {continuingCorrection ? 'Opening Offline Correction…' : 'Continue to Offline Correction'}
+                    {continuingCorrection ? 'Opening reports…' : 'Prepare offline correction reports'}
                   </button>}
                   {(record.correctionRoute === 'portal' || (!record.correctionRoute && record.annexure3Entered)) &&
                     <label>Official portal entry date
@@ -2441,60 +2277,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         onSelectGenealogy={(saved) => handleApplyVaultGenealogy(saved, vaultTargetRtId || undefined)}
       />
 
-      {/* Import from Khana-2 Modal */}
-      {showKhana2ImportModal && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-slate-200 max-w-2xl w-full max-h-[80vh] flex flex-col overflow-hidden shadow-2xl">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">Import from Khana-2 Cases</h4>
-                <p className="text-xs text-slate-500">Pull Mouza, Khata, Recorded Tenant & Heirs into Annexure-II</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowKhana2ImportModal(false)}
-                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 border-b border-slate-200">
-              <input
-                type="text"
-                value={khana2SearchQuery}
-                onChange={(e) => setKhana2SearchQuery(e.target.value)}
-                placeholder="Search Khana-2 cases by Mouza, Khata, or Tenant..."
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {filteredKhana2.length === 0 ? (
-                <p className="text-center text-xs text-slate-500 py-8">No Khana-2 cases found.</p>
-              ) : (
-                filteredKhana2.map((c) => (
-                  <div
-                    key={c.id}
-                    onClick={() => handleImportFromKhana2(c)}
-                    className="p-3.5 rounded-xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 cursor-pointer flex items-center justify-between gap-3 transition"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-slate-900 truncate">
-                        {c.rorDocument?.mouza || '—'} · Khata {c.rorDocument?.khataNumber || '—'}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        RTs: {(c.recordedTenants || []).map((r) => r.name).join(', ') || '—'}
-                      </div>
-                    </div>
-                    <span className="text-xs font-bold text-blue-700 shrink-0">Import →</span>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };
