@@ -88,18 +88,10 @@ export default function App() {
   const riProfile = user ? getRIProfile(user.uid) : guestProfile;
   const [workflowInitialStep, setWorkflowInitialStep] = useState(1);
 
-  // Real-time Firestore Sync subscription + LocalStorage initial migration
+  // Real-time Firestore sync. Browser copies are per account (see utils/storage),
+  // and nothing stored in the browser is uploaded automatically on sign-in.
   useEffect(() => {
     if (user) {
-      // 1. Initial push of any local offline cases to cloud if not already synced
-      const localCases = getAllCases();
-      if (localCases.length > 0) {
-        localCases.forEach((c) => {
-          saveCloudCase(user.uid, c).catch((e) => console.warn('Syncing existing case:', e));
-        });
-      }
-
-      // 2. Real-time Firestore Listener
       const unsubscribe = subscribeToCloudCases(user.uid, (cloudCases) => {
         if (cloudCases.length > 0) {
           setCases(cloudCases);

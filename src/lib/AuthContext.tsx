@@ -8,7 +8,11 @@ import {
   syncUserProfile,
   getUserProfile,
 } from '../services/cloudSyncService';
-import { saveRIProfile } from '../utils/storage';
+import { clearUserLocalData, removeLegacySharedLocalData, saveRIProfile } from '../utils/storage';
+
+// Old builds kept case data in device-wide browser storage and uploaded it into
+// whichever account signed in. Remove those shared copies once per page load.
+removeLegacySharedLocalData();
 import { UserProfile } from '../types';
 
 type DriveSession = {
@@ -127,7 +131,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const uid = auth.currentUser?.uid;
       await logoutUser();
-      if (uid) clearGoogleDriveSession(uid);
+      if (uid) {
+        clearGoogleDriveSession(uid);
+        clearUserLocalData(uid);
+      }
       setDriveSession(undefined);
       setUser(null);
       setUserProfile(null);

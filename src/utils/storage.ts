@@ -25,7 +25,49 @@ const DISASTER_DELETED_IDS_KEY = 'disaster_relief_deleted_ids_v1';
 const DISASTER_EVENT_CONFIG_KEY = 'disaster_event_config_v1';
 const COLUMN_2_CAMP_STORAGE_KEY = 'column_2_camp_annexure2_records_v1';
 const RI_SAVED_SIGNATURE_KEY = 'ri_saved_pencil_signature_v1';
+const RT_VAULT_KEY = 'offline_rt_genealogies_vault_v2';
 
+// Browser copies of case data belong to one account. Keys carry the signed-in
+// uid (or "guest" when signed out) so one officer's cases never appear in, or
+// get uploaded to, another account on a shared device.
+const USER_SCOPED_KEYS = [
+  STORAGE_KEY,
+  FARMER_STORAGE_KEY,
+  LEGAL_HEIR_STORAGE_KEY,
+  OLR_STORAGE_KEY,
+  DISASTER_STORAGE_KEY,
+  DISASTER_DELETED_IDS_KEY,
+  DISASTER_EVENT_CONFIG_KEY,
+  COLUMN_2_CAMP_STORAGE_KEY,
+  RI_SAVED_SIGNATURE_KEY,
+] as const;
+
+function userKey(base: string, uid: string | null = auth.currentUser?.uid ?? null) {
+  return `${base}:${uid ?? 'guest'}`;
+}
+
+/** Removes the browser copies of one account's case data (cloud data is untouched). */
+export function clearUserLocalData(uid: string): void {
+  try {
+    for (const base of USER_SCOPED_KEYS) localStorage.removeItem(userKey(base, uid));
+    localStorage.removeItem(riProfileKey(uid));
+    localStorage.removeItem(`${RT_VAULT_KEY}:${uid}`);
+  } catch (err) {
+    console.error('Failed to clear local case data:', err);
+  }
+}
+
+/**
+ * Removes the old device-wide case stores. They were shared by every account on
+ * the browser, and earlier versions uploaded them into whichever account signed in.
+ */
+export function removeLegacySharedLocalData(): void {
+  try {
+    for (const base of USER_SCOPED_KEYS) localStorage.removeItem(base);
+  } catch (err) {
+    console.error('Failed to remove legacy local case data:', err);
+  }
+}
 
 function riProfileKey(uid: string | null) {
   return uid ? `${RI_PROFILE_KEY}:${uid}` : RI_PROFILE_KEY;
@@ -78,7 +120,7 @@ export function generateCaseId(tahasil: string, mouza: string, khataNo: string):
 
 export function getAllCases(): CaseData[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(STORAGE_KEY));
     if (!raw) return [];
     return JSON.parse(raw);
   } catch (err) {
@@ -107,7 +149,7 @@ export function saveCase(caseData: CaseData): CaseData {
   }
 
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to save case to localStorage:', err);
     // If quota exceeded due to large PDF base64, save without pdfBase64
@@ -115,7 +157,7 @@ export function saveCase(caseData: CaseData): CaseData {
       const lightweightData = { ...updatedData, pdfBase64: undefined };
       if (existingIndex >= 0) cases[existingIndex] = lightweightData;
       else cases[0] = lightweightData;
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
+      localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
     }
   }
 
@@ -124,7 +166,7 @@ export function saveCase(caseData: CaseData): CaseData {
 
 export function deleteCase(id: string): void {
   const cases = getAllCases().filter((c) => c.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(cases));
+  localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
 }
 
 export function createNewEmptyCase(): CaseData {
@@ -177,7 +219,7 @@ export function createNewEmptyCase(): CaseData {
 // ==================== FARMER VERIFICATION STORAGE HELPERS ====================
 export function getAllFarmerCases(): FarmerVerificationCase[] {
   try {
-    const raw = localStorage.getItem(FARMER_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(FARMER_STORAGE_KEY));
     if (!raw) return [];
     return JSON.parse(raw);
   } catch (err) {
@@ -206,7 +248,7 @@ export function saveFarmerCase(caseData: FarmerVerificationCase): FarmerVerifica
   }
 
   try {
-    localStorage.setItem(FARMER_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(FARMER_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to save farmer case to localStorage:', err);
   }
@@ -217,7 +259,7 @@ export function saveFarmerCase(caseData: FarmerVerificationCase): FarmerVerifica
 export function deleteFarmerCase(id: string): void {
   try {
     const cases = getAllFarmerCases().filter((c) => c.id !== id);
-    localStorage.setItem(FARMER_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(FARMER_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to delete farmer case from localStorage:', err);
   }
@@ -356,7 +398,7 @@ export function createNewEmptyDisasterCase(): DisasterCaseData {
 
 export function getAllOLRCases(): OLRCaseData[] {
   try {
-    const raw = localStorage.getItem(OLR_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(OLR_STORAGE_KEY));
     if (!raw) return [];
     return JSON.parse(raw);
   } catch (err) {
@@ -385,7 +427,7 @@ export function saveOLRCase(caseData: OLRCaseData): OLRCaseData {
   }
 
   try {
-    localStorage.setItem(OLR_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(OLR_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to save OLR case to localStorage:', err);
   }
@@ -396,7 +438,7 @@ export function saveOLRCase(caseData: OLRCaseData): OLRCaseData {
 export function deleteOLRCase(id: string): void {
   try {
     const cases = getAllOLRCases().filter((c) => c.id !== id);
-    localStorage.setItem(OLR_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(OLR_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to delete OLR case from localStorage:', err);
   }
@@ -406,7 +448,7 @@ export function deleteOLRCase(id: string): void {
 
 export function getAllDisasterCases(): DisasterCaseData[] {
   try {
-    const raw = localStorage.getItem(DISASTER_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(DISASTER_STORAGE_KEY));
     if (!raw) return [];
     return JSON.parse(raw);
   } catch (err) {
@@ -435,7 +477,7 @@ export function saveDisasterCase(caseData: DisasterCaseData): DisasterCaseData {
   }
 
   try {
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to save Disaster case to localStorage:', err);
   }
@@ -446,7 +488,7 @@ export function saveDisasterCase(caseData: DisasterCaseData): DisasterCaseData {
 export function deleteDisasterCase(id: string): void {
   try {
     const cases = getAllDisasterCases().filter((c) => c.id !== id);
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to delete Disaster case from localStorage:', err);
   }
@@ -456,7 +498,7 @@ export function deleteDisasterCase(id: string): void {
 
 export function getAllLegalHeirCases(): LegalHeirEnquiryCase[] {
   try {
-    const raw = localStorage.getItem(LEGAL_HEIR_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(LEGAL_HEIR_STORAGE_KEY));
     if (!raw) return [];
     return JSON.parse(raw);
   } catch (err) {
@@ -485,7 +527,7 @@ export function saveLegalHeirCase(caseData: LegalHeirEnquiryCase): LegalHeirEnqu
   }
 
   try {
-    localStorage.setItem(LEGAL_HEIR_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(LEGAL_HEIR_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to save Legal Heir case to localStorage:', err);
   }
@@ -496,7 +538,7 @@ export function saveLegalHeirCase(caseData: LegalHeirEnquiryCase): LegalHeirEnqu
 export function deleteLegalHeirCase(id: string): void {
   try {
     const cases = getAllLegalHeirCases().filter((c) => c.id !== id);
-    localStorage.setItem(LEGAL_HEIR_STORAGE_KEY, JSON.stringify(cases));
+    localStorage.setItem(userKey(LEGAL_HEIR_STORAGE_KEY), JSON.stringify(cases));
   } catch (err) {
     console.error('Failed to delete Legal Heir case from localStorage:', err);
   }
@@ -578,7 +620,7 @@ export function isLegacyDisasterDemoId(id?: string): boolean {
 
 export function getDeletedDisasterIds(): string[] {
   try {
-    const raw = localStorage.getItem(DISASTER_DELETED_IDS_KEY);
+    const raw = localStorage.getItem(userKey(DISASTER_DELETED_IDS_KEY));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -596,7 +638,7 @@ export function markDisasterIdsDeleted(ids: string[]): void {
     });
     // Cap list to most recent 500 IDs to avoid unbounded growth
     const trimmed = Array.from(existing).slice(-500);
-    localStorage.setItem(DISASTER_DELETED_IDS_KEY, JSON.stringify(trimmed));
+    localStorage.setItem(userKey(DISASTER_DELETED_IDS_KEY), JSON.stringify(trimmed));
   } catch (err) {
     console.error('Failed to persist deleted disaster IDs:', err);
   }
@@ -606,7 +648,7 @@ export function unmarkDisasterIdDeleted(id: string): void {
   if (!id) return;
   try {
     const filtered = getDeletedDisasterIds().filter((x) => x !== id);
-    localStorage.setItem(DISASTER_DELETED_IDS_KEY, JSON.stringify(filtered));
+    localStorage.setItem(userKey(DISASTER_DELETED_IDS_KEY), JSON.stringify(filtered));
   } catch {
     // Ignore storage errors
   }
@@ -614,7 +656,7 @@ export function unmarkDisasterIdDeleted(id: string): void {
 
 export function getAllDisasterRecords(): DisasterDamageRecord[] {
   try {
-    const raw = localStorage.getItem(DISASTER_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(DISASTER_STORAGE_KEY));
     if (!raw) {
       return [];
     }
@@ -628,7 +670,7 @@ export function getAllDisasterRecords(): DisasterDamageRecord[] {
       cleanRecords.forEach((r, i) => {
         r.slNo = i + 1;
       });
-      localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(cleanRecords));
+      localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cleanRecords));
     }
     return cleanRecords;
   } catch (err) {
@@ -647,7 +689,7 @@ export function replaceAllDisasterRecords(records: DisasterDamageRecord[]): Disa
     }));
 
   try {
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(cleaned));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cleaned));
   } catch (err) {
     console.error('Failed to replace disaster records in localStorage:', err);
   }
@@ -660,7 +702,7 @@ export function clearAllDisasterRecords(): void {
     if (current.length > 0) {
       markDisasterIdsDeleted(current.map((r) => r.id));
     }
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify([]));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify([]));
   } catch (err) {
     console.error('Failed to clear disaster records:', err);
   }
@@ -693,7 +735,7 @@ export function saveDisasterRecord(record: DisasterDamageRecord): DisasterDamage
   });
 
   try {
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(records));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(records));
   } catch (err) {
     console.error('Failed to save disaster record in localStorage:', err);
   }
@@ -714,7 +756,7 @@ export function saveBulkDisasterRecords(newRecords: DisasterDamageRecord[]): Dis
   });
 
   try {
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(combined));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(combined));
   } catch (err) {
     console.error('Failed to save bulk disaster records:', err);
   }
@@ -730,7 +772,7 @@ export function deleteDisasterRecord(id: string): boolean {
   });
 
   try {
-    localStorage.setItem(DISASTER_STORAGE_KEY, JSON.stringify(filtered));
+    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(filtered));
     return true;
   } catch (err) {
     console.error('Failed to delete disaster record:', err);
@@ -768,7 +810,7 @@ export function createNewEmptyDisasterRecord(slNo: number = 1): DisasterDamageRe
 export function getDisasterEventConfig(): DisasterEventConfig {
   const profile = getRIProfile();
   try {
-    const raw = localStorage.getItem(DISASTER_EVENT_CONFIG_KEY);
+    const raw = localStorage.getItem(userKey(DISASTER_EVENT_CONFIG_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
@@ -795,7 +837,7 @@ export function getDisasterEventConfig(): DisasterEventConfig {
 
 export function saveDisasterEventConfig(config: DisasterEventConfig): DisasterEventConfig {
   try {
-    localStorage.setItem(DISASTER_EVENT_CONFIG_KEY, JSON.stringify(config));
+    localStorage.setItem(userKey(DISASTER_EVENT_CONFIG_KEY), JSON.stringify(config));
   } catch (err) {
     console.error('Failed to save disaster event config:', err);
   }
@@ -806,7 +848,7 @@ export function saveDisasterEventConfig(config: DisasterEventConfig): DisasterEv
 
 export function getAllColumn2CampRecords(): Column2CampRecord[] {
   try {
-    const raw = localStorage.getItem(COLUMN_2_CAMP_STORAGE_KEY);
+    const raw = localStorage.getItem(userKey(COLUMN_2_CAMP_STORAGE_KEY));
     if (!raw) return [];
     const parsed: Column2CampRecord[] = JSON.parse(raw);
     return parsed.sort(
@@ -837,7 +879,7 @@ export function saveColumn2CampRecord(record: Column2CampRecord): Column2CampRec
   }
 
   try {
-    localStorage.setItem(COLUMN_2_CAMP_STORAGE_KEY, JSON.stringify(records));
+    localStorage.setItem(userKey(COLUMN_2_CAMP_STORAGE_KEY), JSON.stringify(records));
   } catch (err) {
     console.error('Failed to save Column 2 Camp record:', err);
   }
@@ -847,7 +889,7 @@ export function saveColumn2CampRecord(record: Column2CampRecord): Column2CampRec
 export function deleteColumn2CampRecord(id: string): void {
   try {
     const filtered = getAllColumn2CampRecords().filter((r) => r.id !== id);
-    localStorage.setItem(COLUMN_2_CAMP_STORAGE_KEY, JSON.stringify(filtered));
+    localStorage.setItem(userKey(COLUMN_2_CAMP_STORAGE_KEY), JSON.stringify(filtered));
   } catch (err) {
     console.error('Failed to delete Column 2 Camp record:', err);
   }
@@ -855,7 +897,7 @@ export function deleteColumn2CampRecord(id: string): void {
 
 export function getSavedRISignature(): string {
   try {
-    return localStorage.getItem(RI_SAVED_SIGNATURE_KEY) || '';
+    return localStorage.getItem(userKey(RI_SAVED_SIGNATURE_KEY)) || '';
   } catch {
     return '';
   }
@@ -864,9 +906,9 @@ export function getSavedRISignature(): string {
 export function saveRISignature(dataUrl: string): void {
   try {
     if (dataUrl) {
-      localStorage.setItem(RI_SAVED_SIGNATURE_KEY, dataUrl);
+      localStorage.setItem(userKey(RI_SAVED_SIGNATURE_KEY), dataUrl);
     } else {
-      localStorage.removeItem(RI_SAVED_SIGNATURE_KEY);
+      localStorage.removeItem(userKey(RI_SAVED_SIGNATURE_KEY));
     }
   } catch (err) {
     console.error('Failed to save RI signature:', err);
