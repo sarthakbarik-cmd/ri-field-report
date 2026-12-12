@@ -1,15 +1,14 @@
 import { RevenueWorkLink } from './components/modules/RevenueWorkLink';
-import { WorkDeskCalendarConnection } from './components/modules/WorkDeskCalendarConnection';
 import { CertificateForwarding } from './components/modules/CertificateForwarding';
 import { LrmsWorkspace } from './components/modules/LrmsWorkspace';
 import type { WorkSource } from './services/workDeskHistory';
-import { WorkDesk } from './components/modules/WorkDesk';
+import { OfficeDesk } from './components/modules/OfficeDesk';
+import type { OfficeTab } from './components/modules/OfficeDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { OfflineBanner } from './components/common/OfflineBanner';
 import { SignInScreen } from './components/SignInScreen';
 import { moveBrowserVaultToCloud } from './services/rtGenealogyRegistryService';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
-import { DispatchModule } from './components/modules/DispatchModule';
 import React, { useState, useEffect } from 'react';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
@@ -55,7 +54,7 @@ export default function App() {
       window.removeEventListener('ri-edistrict-jurisdiction-error', failed);
     };
   }, [connectExtension]);
-  const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' ? 'WORK_DESK' : window.location.hash === '#dispatch' ? 'DISPATCH' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
+  const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' || window.location.hash === '#dispatch' ? 'WORK_DESK' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
   const [workSource, setWorkSource] = useState<WorkSource>();
   // The Column 2 tab to open with a record sent from another screen (the reports page returns to the route tab).
   const [column2Tab, setColumn2Tab] = useState<'print' | 'annexure3'>('print');
@@ -215,13 +214,18 @@ export default function App() {
     const number = Number(params.get('dispatchNumber'));
     return window.location.hash === '#dispatch' && /^\d{4}$/.test(year) && Number.isSafeInteger(number) && number > 0 ? { year, number } : undefined;
   });
+  // Office Desk's open tab: an old #dispatch link opens the Outward (Dispatch) tab.
+  const [officeTab, setOfficeTab] = useState<OfficeTab>(() => window.location.hash === '#dispatch' ? 'outward' : 'today');
 
-  const handleSelectModule = (mod: ModuleType) => {
+  const handleSelectModule = (requested: ModuleType) => {
+    // Dispatch is the Outward tab of Office Desk.
+    const mod: ModuleType = requested === 'DISPATCH' ? 'WORK_DESK' : requested;
+    setOfficeTab(requested === 'DISPATCH' ? 'outward' : 'today');
     setWorkDispatch(undefined);
     setWorkSource(undefined);
-    if (mod === 'DISPATCH' || mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || mod === 'LRMS_MUTATION' || mod === 'CERTIFICATE_FORWARDING' || ['#certificate-forwarding', '#lrms-mutation', '#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
+    if (mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || mod === 'LRMS_MUTATION' || mod === 'CERTIFICATE_FORWARDING' || ['#certificate-forwarding', '#lrms-mutation', '#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
       const url = new URL(window.location.href);
-      url.hash = mod === 'CERTIFICATE_FORWARDING' ? 'certificate-forwarding' : mod === 'LRMS_MUTATION' ? 'lrms-mutation' : mod === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
+      url.hash = mod === 'CERTIFICATE_FORWARDING' ? 'certificate-forwarding' : mod === 'LRMS_MUTATION' ? 'lrms-mutation' : requested === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
       window.history.replaceState(null, '', url);
     }
     setActiveModule(mod === 'KHANA_2' ? 'COLUMN_2_CAMP' : mod);
@@ -249,7 +253,6 @@ export default function App() {
   };
 
   if (revenueLinkCode) return <RevenueWorkLink code={revenueLinkCode} />;
-  if (window.location.hash === '#work-desk-calendar') return <WorkDeskCalendarConnection />;
 
   // Everything is kept in the cloud, so every workspace needs a signed-in account.
   // While Firebase restores a session the button shows "Please wait…".
@@ -415,11 +418,17 @@ export default function App() {
         </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsWorkspace language={language} /></div>}
-        {activeModule === 'WORK_DESK' && <div key={user?.uid ?? 'guest'}><WorkDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)} onOpenSource={openWorkSource} onOpenDispatch={(year, number) => {
-          handleSelectModule('DISPATCH');
-          setWorkDispatch({ year, number });
-        }} /></div>}
-        {activeModule === 'DISPATCH' && <div key={JSON.stringify([user?.uid, workDispatch])}><DispatchModule onOpenSource={openDraftNumberReview} initialEntry={workDispatch} profile={riProfile} interfaceLanguage={language} /></div>}
+        {activeModule === 'WORK_DESK' && <div key={JSON.stringify([user?.uid ?? 'guest', officeTab === 'outward' ? workDispatch : null])}>
+          <OfficeDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)}
+            onOpenSource={openWorkSource} onOpenCaseReport={openDraftNumberReview}
+            initialTab={officeTab} initialEntry={workDispatch}
+            onTab={tab => {
+              setOfficeTab(tab);
+              const url = new URL(window.location.href);
+              url.hash = tab === 'outward' ? 'dispatch' : 'work-desk';
+              window.history.replaceState(null, '', url);
+            }} />
+        </div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule

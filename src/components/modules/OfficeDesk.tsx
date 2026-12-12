@@ -1,0 +1,197 @@
+import { useEffect, useMemo, useState } from 'react';
+import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
+import type { RIProfile } from '../../types';
+import { useAuth } from '../../lib/AuthContext';
+import { db } from '../../lib/firebase';
+import { WorkDesk } from './WorkDesk';
+import { IncomingLetters } from './IncomingLetters';
+import { DispatchModule } from './DispatchModule';
+import type { DispatchReply } from './DispatchModule';
+import { IncomingLetterLink } from '../common/IncomingLetterLink';
+import type { WorkSource } from '../../services/workDeskHistory';
+import { dispatchDate, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
+import type { DispatchEntry } from '../../services/dispatchRegister';
+import { watchIncoming } from '../../services/incomingLetters';
+import type { IncomingLetter } from '../../services/incomingLetters';
+import { letterCounts, todayItems } from '../../utils/officeToday';
+import type { DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
+import { displayDate } from '../../utils/reportSnapshot';
+
+export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'tasks';
+
+const panel = 'rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
+const outline = 'rounded-lg border border-emerald-900/20 px-3 py-1.5 text-sm disabled:opacity-50';
+const strong = 'rounded-lg bg-emerald-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50';
+
+/**
+ * Office Desk: incoming letters, Dispatch, the calendar and tasks in one place, with a Today list of what
+ * needs attention across them.
+ */
+export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab }: {
+  language: 'en' | 'or';
+  profile: RIProfile;
+  onProfile: () => void;
+  /** Opens a completed case from the calendar history. */
+  onOpenSource: (source: WorkSource) => void;
+  /** Opens a completed case's report so its Dispatch number can be assigned. */
+  onOpenCaseReport: (source: WorkSource) => void;
+  initialTab?: OfficeTab;
+  /** A Dispatch letter to open in the Outward register. */
+  initialEntry?: { year: string; number: number };
+  onTab?: (tab: OfficeTab) => void;
+}) {
+  const { user, login } = useAuth();
+  const uid = user?.uid;
+  const t = (en: string, or: string) => language === 'or' ? or : en;
+  const today = dispatchDate();
+  const [tab, setTabState] = useState<OfficeTab>(initialTab);
+  const [entry, setEntry] = useState(initialEntry);
+  const [reply, setReply] = useState<DispatchReply>();
+  const [tasks, setTasks] = useState<DeskTask[]>([]);
+  const [incoming, setIncoming] = useState<IncomingLetter[]>([]);
+  const [outgoing, setOutgoing] = useState<DispatchEntry[]>([]);
+  const [lastYear, setLastYear] = useState<DispatchEntry[]>([]);
+  const [unnumbered, setUnnumbered] = useState<WorkSource[]>([]);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // Remounts the Outward tab when it is opened for a reply or a particular letter.
+  const [outwardKey, setOutwardKey] = useState(0);
+
+  const setTab = (next: OfficeTab) => {
+    setTabState(next);
+    onTab?.(next);
+    window.scrollTo(0, 0);
+  };
+
+  useEffect(() => {
+    if (!uid) return;
+    const fail = (failure: Error) => setError(failure.message);
+    const year = today.slice(0, 4);
+    const stops = [
+      onSnapshot(collection(db, 'users', uid, 'workDesk'), snapshot =>
+        setTasks(snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as DeskTask)), fail),
+      watchIncoming(uid, setIncoming, fail),
+      watchDispatch(uid, year, rows => setOutgoing(rows), fail),
+      // Replies sent in January can answer letters received in December.
+      watchDispatch(uid, String(Number(year) - 1), rows => setLastYear(rows), fail),
+      watchUnnumberedDispatchCases(uid, setUnnumbered, fail),
+    ];
+    return () => stops.forEach(stop => stop());
+  }, [uid, today]);
+
+  const replies = useMemo(() => {
+    const map = new Map<string, { year: string; number: number }>();
+    for (const row of [...lastYear, ...outgoing]) {
+      if (row.incoming?.id && !row.cancelledReason) map.set(row.incoming.id, { year: row.date.slice(0, 4), number: row.number });
+    }
+    return map;
+  }, [outgoing, lastYear]);
+  const items = useMemo(() => todayItems({ tasks, unnumbered, replies, today }), [tasks, unnumbered, replies, today]);
+  const letters = useMemo(() => letterCounts(incoming, [...lastYear, ...outgoing]), [incoming, outgoing, lastYear]);
+  const overdue = items.filter(item => item.state === 'overdue').length;
+
+  const openReply = (letter: IncomingLetter) => {
+    setReply({
+      id: letter.id,
+      reference: `${letter.reference}${letter.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}`,
+      subject: letter.subject,
+    });
+    setEntry(undefined);
+    setOutwardKey(key => key + 1);
+    setTab('outward');
+  };
+  const openLetter = (year: string, number: number) => {
+    setReply(undefined);
+    setEntry({ year, number });
+    setOutwardKey(key => key + 1);
+    setTab('outward');
+  };
+
+  async function markDone(task: DeskTask) {
+    if (!uid || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await updateDoc(doc(db, 'users', uid, 'workDesk', task.id), { completed: today, updatedAt: new Date().toISOString() });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const tabs: [OfficeTab, string][] = [
+    ['today', `${t('Today', 'ଆଜି')}${items.length ? ` · ${items.length}` : ''}`],
+    ['calendar', t('Calendar', 'କ୍ୟାଲେଣ୍ଡର')],
+    ['inward', t('Inward', 'ପ୍ରାପ୍ତ ପତ୍ର')],
+    ['outward', t('Outward · Dispatch', 'ପ୍ରେରଣ')],
+    ['tasks', t('Tasks & grievances', 'କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ')],
+  ];
+  const sourceLabel: Record<TodaySource, string> = {
+    inward: t('Inward letter', 'ପ୍ରାପ୍ତ ପତ୍ର'), outward: t('Dispatch', 'ପ୍ରେରଣ'), grievance: t('Grievance', 'ଅଭିଯୋଗ'),
+    task: t('Task', 'କାର୍ଯ୍ୟ'), case: t('Case', 'ମାମଲା'),
+  };
+  const stateLabel = (item: TodayItem) => item.state === 'overdue' ? `${t('Overdue since', 'ଶେଷ ତାରିଖ ଗତ')} ${displayDate(item.date)}`
+    : item.state === 'due-today' ? t('Due today', 'ଆଜି ଶେଷ ତାରିଖ')
+    : item.state === 'scheduled' ? t('Scheduled today', 'ଆଜି ନିର୍ଦ୍ଧାରିତ')
+    : t('Completed · awaiting Dispatch number', 'ସମ୍ପୂର୍ଣ୍ଣ · ପ୍ରେରଣ ସଂଖ୍ୟା ବାକି');
+
+  const letterFor = (item: TodayItem) => item.task?.incomingLetterId ? incoming.find(row => row.id === item.task!.incomingLetterId) : undefined;
+
+  return <section className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
+    <header className={panel + ' flex flex-wrap items-center justify-between gap-3 bg-emerald-50'}>
+      <h1 className="text-2xl font-bold text-emerald-950">{t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି')}</h1>
+      <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="flex flex-wrap gap-1 rounded-xl bg-white/80 p-1">
+        {tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id}
+          className={tab === id ? strong : 'rounded-lg px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-100'}
+          onClick={() => setTab(id)}>{label}</button>)}
+      </nav>
+    </header>
+    {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
+    {!uid ? <button type="button" className={strong} onClick={() => void login().catch(failure => setError(String(failure)))}>
+      {t('Sign in to open Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
+    </button> : <>
+      {tab === 'today' && <section className={panel + ' space-y-3'} aria-label={t('Today', 'ଆଜି')}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold">{t('Needs attention', 'ଧ୍ୟାନ ଦେବା ଆବଶ୍ୟକ')} · {displayDate(today)}</h2>
+          {overdue > 0 && <span className="text-sm font-semibold text-rose-800">{t(`${overdue} overdue`, `${overdue}ଟି ସମୟ ଅତିକ୍ରାନ୍ତ`)}</span>}
+        </div>
+        {!items.length && <p className="text-sm text-slate-600">{t('Nothing due today. Upcoming work is in Calendar and Tasks.', 'ଆଜି କିଛି ବାକି ନାହିଁ। ଆଗାମୀ କାମ କ୍ୟାଲେଣ୍ଡର ଓ କାର୍ଯ୍ୟରେ ଅଛି।')}</p>}
+        <ul className="space-y-2">{items.map(item => {
+          const letter = letterFor(item);
+          return <li key={item.key} data-today-item={item.source} className={`rounded-xl border bg-white p-3 ${item.state === 'overdue' ? 'border-rose-300' : 'border-emerald-900/15'}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0 break-words">
+                <span className="mr-2 rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">{sourceLabel[item.source]}</span>
+                <strong>{item.title}</strong>
+                <p className={`text-xs ${item.state === 'overdue' ? 'text-rose-800' : 'text-slate-600'}`}>{stateLabel(item)}
+                  {item.detail ? ` · ${item.detail}` : ''}</p>
+                {item.reply && <p className="text-xs text-emerald-800">{t('Reply sent', 'ଉତ୍ତର ପଠାଗଲା')} · {t('Dispatch No.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} {item.reply.number}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {item.source === 'inward' && letter && !item.reply && letter.reference.trim() &&
+                  <button type="button" className={strong} onClick={() => openReply(letter)}>{t('Reply', 'ଉତ୍ତର ଲେଖନ୍ତୁ')}</button>}
+                {item.source === 'inward' && item.task?.incomingLetterId &&
+                  <IncomingLetterLink uid={uid} id={item.task.incomingLetterId} url={item.task.incomingFileUrl} className={outline}>
+                    {t('Open letter', 'ପତ୍ର ଖୋଲନ୍ତୁ')}</IncomingLetterLink>}
+                {item.source === 'outward' && item.task?.dispatchNumber && item.task.dispatchYear &&
+                  <button type="button" className={outline} onClick={() => openLetter(item.task!.dispatchYear!, item.task!.dispatchNumber!)}>
+                    {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}</button>}
+                {item.task && <button type="button" className={item.source === 'inward' && !item.reply && letter?.reference.trim() ? outline : strong} disabled={busy}
+                  onClick={() => void markDone(item.task!)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}
+                {item.caseSource && <button type="button" className={strong} onClick={() => onOpenCaseReport(item.caseSource!)}>
+                  {t('Open report to issue', 'ଜାରି ପାଇଁ ପ୍ରତିବେଦନ ଖୋଲନ୍ତୁ')}</button>}
+              </div>
+            </div>
+          </li>;
+        })}</ul>
+      </section>}
+      {(tab === 'calendar' || tab === 'tasks') && <div key={tab}><WorkDesk view={tab} letters={letters} language={language} profile={profile}
+        onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
+      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies} />}
+      {tab === 'outward' && <div key={outwardKey}>
+        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport} />
+      </div>}
+    </>}
+  </section>;
+}

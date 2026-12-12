@@ -42,7 +42,13 @@ function MarkedText({ text }: { text: string }) {
   </div>;
 }
 
-export function IncomingLetters({ uid, language }: { uid: string; language: 'or' | 'en' }) {
+export function IncomingLetters({ uid, language, onReply, replies }: {
+  uid: string; language: 'or' | 'en';
+  /** Opens Compose with this letter's reference and subject. */
+  onReply?: (row: IncomingLetter) => void;
+  /** Dispatch letters already issued in reply, by incoming letter id. */
+  replies?: Map<string, { year: string; number: number }>;
+}) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const [rows, setRows] = useState<IncomingLetter[]>([]);
   const [details, setDetails] = useState(blank);
@@ -202,9 +208,12 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
             <div className="min-w-0 break-words">
               <strong>{row.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(row)} · ` : ''}{row.subject}</strong>
               <p className="text-sm text-slate-600">{[row.sender, row.reference, displayDate(row.received)].filter(Boolean).join(' · ')}
-                {row.unclear ? ` · ${t('has [unclear] parts', '[unclear] ଅଂଶ ଅଛି')}` : ''}</p>
+                {row.unclear ? ` · ${t('has [unclear] parts', '[unclear] ଅଂଶ ଅଛି')}` : ''}
+                {replies?.get(row.id) ? ` · ${t('Replied', 'ଉତ୍ତର ଦିଆଗଲା')}: ${t('Dispatch No.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} ${replies.get(row.id)!.number}` : ''}</p>
             </div>
             <div className="flex flex-wrap gap-2">
+              {onReply && isFiled(row) && row.reference.trim() && <button type="button" className={plain} disabled={busy} onClick={() => onReply(row)}>
+                {t('Reply', 'ଉତ୍ତର ଲେଖନ୍ତୁ')}</button>}
               {row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy}
                 onClick={() => open?.id === row.id ? setOpen(undefined) : void run(async () => setOpen({ id: row.id, text: await readIncomingText(uid, row.id) }))}>
                 {open?.id === row.id ? t('Hide text', 'ପାଠ୍ୟ ଲୁଚାନ୍ତୁ') : t('View text', 'ପାଠ୍ୟ ଦେଖନ୍ତୁ')}

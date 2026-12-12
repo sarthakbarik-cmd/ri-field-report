@@ -48,11 +48,17 @@ function classify(subject: string): LetterDraft['type'] {
   return 'Other';
 }
 
-export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource }: {
+/** A reply to an incoming letter: Compose opens with its reference and subject, linked to it. */
+export type DispatchReply = { id: string; reference: string; subject: string };
+
+export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource, embedded, initialReply }: {
   profile: RIProfile;
   interfaceLanguage: LetterDraft['language'];
   initialEntry?: { year: string; number: number };
   onOpenSource?: (source: WorkSource) => void;
+  /** Inside Office Desk: no page header of its own, and cases awaiting a number are shown on its Today tab. */
+  embedded?: boolean;
+  initialReply?: DispatchReply;
 }) {
   const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
   const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
@@ -62,7 +68,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const openingEntry = useRef(initialEntry);
   const defaultRecipient = (language: LetterDraft['language']) => profile.tahasil?.trim()
     ? language === 'or' ? `ମାନନୀୟ ଶ୍ରୀଯୁକ୍ତ ତହସିଲଦାର, ${odiaProfileLabels(profile).tahasil}` : `The Tahasildar, ${profile.tahasil.trim()}` : '';
-  const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) }));
+  const [draft, setDraft] = useState<LetterDraft>(() => ({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage),
+    ...(initialReply ? { reference: initialReply.reference, subject: initialReply.subject } : {}) }));
   const previousRecipient = useRef({ en: '', or: '' });
   const englishRecipient = defaultRecipient('en');
   const odiaRecipient = defaultRecipient('or');
@@ -87,11 +94,12 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const [editing, setEditing] = useState<DispatchEntry>();
 
   const [scanType, setScanType] = useState<LetterDraft['type']>('Other');
-  const [scanSubject, setScanSubject] = useState('');
+  const [scanSubject, setScanSubject] = useState(initialReply?.subject ?? '');
   const [scanDeadline, setScanDeadline] = useState('');
   const [incomingRows, setIncomingRows] = useState<IncomingLetter[]>([]);
-  const [incomingChoice, setIncomingChoice] = useState<{ reference: string; id: string }>();
-  const [scanReference, setScanReference] = useState('');
+  const [incomingChoice, setIncomingChoice] = useState<{ reference: string; id: string } | undefined>(() =>
+    initialReply ? { reference: initialReply.reference, id: initialReply.id } : undefined);
+  const [scanReference, setScanReference] = useState(initialReply?.reference ?? '');
 
   const [scanRecipient, setScanRecipient] = useState('');
   const [scanNotice, setScanNotice] = useState('');
@@ -115,15 +123,15 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       ...previous,
       body: fields.body ?? '',
       recipient: !pasted || previous.recipient === (before.recipient ?? '') ? fields.recipient ?? '' : previous.recipient,
-      reference: !pasted || previous.reference === (before.reference ?? '') ? fields.reference ?? '' : previous.reference,
-      subject: !pasted || previous.subject === (before.subject ?? '') ? fields.subject ?? '' : previous.subject,
+      reference: !pasted || previous.reference === (before.reference ?? '') ? fields.reference ?? (pasted ? '' : previous.reference) : previous.reference,
+      subject: !pasted || previous.subject === (before.subject ?? '') ? fields.subject ?? (pasted ? '' : previous.subject) : previous.subject,
       type: fields.subject ? classify(fields.subject) : previous.type,
     }));
   }
   const uid = user?.uid;
   useEffect(() => {
     setUnnumberedCases([]);
-    if (!uid || tab !== 'register') return;
+    if (!uid || tab !== 'register' || embedded) return;
     return watchUnnumberedDispatchCases(uid, setUnnumberedCases, error => setNotice(error.message));
   }, [uid, tab]);
   const office = profile.officeName || profile.riCircle;
@@ -378,7 +386,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       <select className={fieldClass} value={linkChoice} onChange={event => setIncomingChoice({ reference: quotedReference, id: event.target.value })}>
         <option value="">{t('No link', 'ଲିଙ୍କ ନାହିଁ')}</option>
         {matches.map(item => <option value={item.id} key={item.id}>
-          {[item.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(item)}` : '', item.reference, item.sender, item.letterDate || item.received, item.subject].filter(Boolean).join(' · ')}
+          {[item.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(item)}` : '', item.reference, item.sender, displayDate(item.letterDate || item.received), item.subject].filter(Boolean).join(' · ')}
         </option>)}
       </select>
       {incomingLink && <IncomingLetterLink uid={uid} id={incomingLink.id} url={incomingLink.url} className="mt-1 inline-block underline">
@@ -406,10 +414,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     // Older letters: the stored PDF, the Drive copy, or a kept copy of a manual letter.
     if (row.pdfParts) return <button type="button" className="whitespace-nowrap text-emerald-900 underline" disabled={busy}
       onClick={() => void printReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
-      {t('Print issued PDF', 'ଜାରି PDF ପ୍ରିଣ୍ଟ')}
+      {t('Archived PDF (old)', 'ପୁରୁଣା ସଂରକ୍ଷିତ PDF')}
     </button>;
     if (row.driveArchive?.url) return <a className="whitespace-nowrap text-emerald-900 underline" href={row.driveArchive.url} target="_blank" rel="noreferrer">
-      {t('Open in Drive', 'Driveରେ ଖୋଲନ୍ତୁ')}
+      {t('Archived PDF (old) · Drive', 'ପୁରୁଣା ସଂରକ୍ଷିତ PDF · Drive')}
     </a>;
     const copy = row.copies?.length ? [...row.copies].sort((a, b) => b.rev - a.rev)[0] : undefined;
     if (copy) return <button type="button" className="whitespace-nowrap text-emerald-900 underline" disabled={busy} onClick={() => printCopy(row, copy)}>
@@ -428,9 +436,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const selectedClass = 'rounded-xl bg-emerald-900 px-4 py-2 text-sm font-semibold text-white';
   const optionClass = 'rounded-xl px-4 py-2 text-sm font-semibold text-emerald-950 hover:bg-emerald-100';
 
-  return <section className="mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5">
-      <h1 className="text-2xl font-bold text-emerald-950">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>
+  return <section className={embedded ? 'space-y-5' : 'mx-auto max-w-[1440px] space-y-5 p-4 sm:p-6'}>
+    <header className={embedded ? 'flex flex-wrap items-center justify-between gap-4' : 'flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-emerald-900/15 bg-emerald-50/80 p-5'}>
+      {embedded ? <h2 className="text-xl font-bold text-emerald-950">{t('Outward · Dispatch', 'ପ୍ରେରଣ')}</h2>
+        : <h1 className="text-2xl font-bold text-emerald-950">{t("Dispatch & Letters", "ପତ୍ର ଓ ପ୍ରେରଣ ପଞ୍ଜି")}</h1>}
       <nav aria-label={t('Dispatch workspace', 'ପ୍ରେରଣ କାର୍ଯ୍ୟକ୍ଷେତ୍ର')} className="flex gap-1 rounded-xl bg-white/80 p-1">
         {([['compose', t('Compose', 'ପତ୍ର ପ୍ରସ୍ତୁତି')], ['register', t('Register', 'ପଞ୍ଜି')]] as const).map(([value, label]) =>
           <button key={value} type="button" aria-pressed={tab === value} className={tab === value ? selectedClass : optionClass}
@@ -572,7 +581,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     </form>}
     <p role="status" className="text-sm text-slate-700">{notice}</p>
     {tab === 'register' && issued && <section className={panel + ' space-y-2'}>
-      <h2 className="font-semibold">Letter {issued.number} · {issued.date}</h2><p>{issued.subject}</p>
+      <h2 className="font-semibold">{t('Letter', 'ପତ୍ର')} {issued.number} · {displayDate(issued.date)}</h2><p>{issued.subject}</p>
       {(() => {
         const legacyPending = !issued.snapshots?.length && (issued.filingStatus === 'draft' || issued.filingStatus === 'signed-pending' || Boolean(issued.revision));
         const composed = Boolean(issued.fullText || issued.body) && Boolean(issued.layout);
@@ -613,7 +622,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {uid && <div className="flex flex-wrap gap-3">
         {archiveAction(issued)}
-        {issued.driveArchive?.url && <a className={buttonClass} href={issued.driveArchive.url} target="_blank" rel="noreferrer">{t('Open in Drive', 'Driveରେ ଖୋଲନ୍ତୁ')}</a>}
+        {issued.driveArchive?.url && issued.pdfParts ? <a className={buttonClass} href={issued.driveArchive.url} target="_blank" rel="noreferrer">{t('Archived PDF (old) · Drive', 'ପୁରୁଣା ସଂରକ୍ଷିତ PDF · Drive')}</a> : null}
         {issued.incoming && <IncomingLetterLink uid={uid} id={issued.incoming.id} url={issued.incoming.url} className="text-emerald-900 underline">
           {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.inward ? `${t('Inward', 'ଆଗମ')} ${issued.incoming.inward} · ` : ''}{issued.incoming.reference}
         </IncomingLetterLink>}
@@ -663,7 +672,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{entry.sourceCase && snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds]
+            <td>{displayDate(entry.date)}</td><td>{entry.sourceCase && snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds]
               ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ')
                 : !entry.snapshots?.length && (entry.filingStatus === 'draft' || entry.filingStatus === 'signed-pending' || entry.revision) ? t('Not marked as issued', 'ଜାରି ଚିହ୍ନିତ ନୁହେଁ')
                 : entry.manual ? t('Manual', 'ହାତ ଲେଖା')

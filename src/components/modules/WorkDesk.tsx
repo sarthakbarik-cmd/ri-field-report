@@ -1,10 +1,10 @@
 import type { RIProfile } from '../../types';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
-import { IncomingLetters } from './IncomingLetters';
 import { IncomingLetterLink } from '../common/IncomingLetterLink';
 import { watchWorkHistory } from '../../services/workDeskHistory';
 import type { WorkHistoryItem, WorkSource } from '../../services/workDeskHistory';
 import { downloadDispatchPdf } from '../../services/dispatchRegister';
+import { displayDate } from '../../utils/reportSnapshot';
 import { workDeskHoliday } from '../../utils/workDeskHolidays';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -55,23 +55,29 @@ function relevantDates(row: Work) {
   return [row.scheduled, row.due, row.visit, row.completed].filter(Boolean);
 }
 
-export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDispatch }: {
+/**
+ * Office Desk's Calendar and Tasks & grievances tabs. The calendar view shows the month with holidays and
+ * letters, and the work of the chosen day; the tasks view lists work by filter and holds the task form.
+ */
+export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDispatch, view, letters }: {
   language: 'en' | 'or';
   profile: RIProfile;
   onProfile: () => void;
   onOpenSource: (source: WorkSource) => void;
   onOpenDispatch: (year: string, number: number) => void;
+  view: 'calendar' | 'tasks';
+  /** Letters received and sent per date. */
+  letters?: Map<string, { inward: number; outward: number }>;
 }) {
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
   const t = (en: string, or: string) => language === 'or' ? or : en;
-  const [showIncoming, setShowIncoming] = useState(false);
   const [rows, setRows] = useState<WorkRow[]>([]);
   const [history, setHistory] = useState<WorkHistoryItem[]>([]);
   const [historyError, setHistoryError] = useState('');
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [selectedDay, setSelectedDay] = useState('');
+  const [selectedDay, setSelectedDay] = useState(view === 'calendar' ? today : '');
   const [filter, setFilter] = useState<Filter>('today');
   const [editor, setEditor] = useState<Work>();
   const [editingId, setEditingId] = useState('');
@@ -170,7 +176,7 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
       if (editingId) await updateDoc(doc(db, 'users', uid, 'workDesk', editingId), payload);
       else await addDoc(collection(db, 'users', uid, 'workDesk'), payload);
       setEditor(undefined);
-      setSelectedDay('');
+      setSelectedDay(view === 'calendar' ? selectedDay : '');
       setFilter(payload.completed ? 'done' : 'all');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -191,26 +197,20 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
   function moveMonth(change: number) {
     const [year, number] = month.split('-').map(Number);
     setMonth(new Date(Date.UTC(year, number - 1 + change, 1)).toISOString().slice(0, 7));
-    setSelectedDay('');
+    if (view === 'tasks') setSelectedDay('');
   }
 
-  return <section className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
-    <header className={panel + ' flex flex-wrap items-center justify-between gap-3 bg-emerald-50'}>
-      <h1 className="text-2xl font-bold text-emerald-950">{t('Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି')}</h1>
-      {uid && <div className="flex flex-wrap gap-2">
-        <button type="button" className={outline} aria-pressed={showIncoming} onClick={() => setShowIncoming(value => !value)}>
-          {showIncoming ? t('Calendar & tasks', 'କ୍ୟାଲେଣ୍ଡର ଓ କାର୍ଯ୍ୟ') : t('Incoming letters', 'ପ୍ରାପ୍ତ ପତ୍ର')}
-        </button>
-        {!showIncoming && <>        <button type="button" className={button} disabled={busy} onClick={() => open('task')}>{t('New task', 'ନୂଆ କାର୍ଯ୍ୟ')}</button>
-        <button type="button" className={outline} disabled={busy} onClick={() => open('grievance')}>{t('Log grievance', 'ଅଭିଯୋଗ ଲେଖନ୍ତୁ')}</button></>}
-      </div>}
-    </header>
+  return <section className="space-y-4">
+    {uid && <div className="flex flex-wrap gap-2">
+      <button type="button" className={button} disabled={busy} onClick={() => open('task')}>{t('New task', 'ନୂଆ କାର୍ଯ୍ୟ')}</button>
+      <button type="button" className={outline} disabled={busy} onClick={() => open('grievance')}>{t('Log grievance', 'ଅଭିଯୋଗ ଲେଖନ୍ତୁ')}</button>
+    </div>}
     {historyError && <p role="alert" className="text-sm text-rose-800">{t("Could not load the full case history.", "ସମ୍ପୂର୍ଣ୍ଣ ମାମଲା ଇତିହାସ ଲୋଡ୍ ହୋଇପାରିଲା ନାହିଁ।")} {historyError}</p>}
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
     {!uid ? <button type="button" className={button} onClick={() => void login().catch(failure => setError(String(failure)))}>
       {t('Sign in to open Work Desk', 'କାର୍ଯ୍ୟ ପଞ୍ଜି ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
-    </button> : showIncoming ? <IncomingLetters uid={uid} language={language} /> : <>
-      {(overdue > 0 || dueToday > 0) && <section aria-label={t('Deadline reminders', 'ଶେଷ ତାରିଖ ସ୍ମରଣ')}
+    </button> : <>
+      {view === 'tasks' && (overdue > 0 || dueToday > 0) && <section aria-label={t('Deadline reminders', 'ଶେଷ ତାରିଖ ସ୍ମରଣ')}
         className={panel + ' flex flex-wrap items-center gap-2'}>
         {overdue > 0 && <button type="button" className={outline + ' text-rose-800'} onClick={() => { setSelectedDay(''); setFilter('overdue'); }}>
           {t('Overdue', 'ସମୟ ଅତିକ୍ରାନ୍ତ')} · {overdue}
@@ -271,8 +271,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
           <button type="button" className={outline} disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel', 'ବାତିଲ')}</button>
         </div>
       </form>}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <section className={panel}>
+      <div className={view === 'calendar' ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}>
+        {view === 'calendar' && <section className={panel}>
           <div className="mb-3 flex items-center justify-between gap-2">
             <button type="button" className={outline} aria-label={t('Previous month', 'ପୂର୍ବ ମାସ')} onClick={() => moveMonth(-1)}>‹</button>
             <h2 className="font-bold">{new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z'))}</h2>
@@ -289,17 +289,21 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
               const color = holiday.closed ? 'border-red-200 bg-red-50 text-red-800' :
                 holiday.optional ? 'border-amber-200 bg-amber-50 text-amber-900' : 'border-emerald-900/10 bg-white';
               const count = rows.filter(row => relevantDates(row).includes(date)).length + history.filter(item => item.date === date).length;
-              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${date} · ${count}${label ? ` · ${label}` : ''}`} title={label || undefined}
+              const mail = letters?.get(date);
+              const mailLabel = mail ? [mail.inward ? `${mail.inward} ${t('in', 'ଆଗମ')}` : '', mail.outward ? `${mail.outward} ${t('out', 'ପ୍ରେରଣ')}` : ''].filter(Boolean).join(' · ') : '';
+              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${displayDate(date)} · ${count}${mailLabel ? ` · ${mailLabel}` : ''}${label ? ` · ${label}` : ''}`} title={[label, mailLabel].filter(Boolean).join(' · ') || undefined}
                 className={`min-h-10 rounded-lg border text-sm ${color} ${selectedDay === date ? 'ring-2 ring-emerald-800' :
                   date === today ? 'font-bold ring-1 ring-emerald-700' : ''}`}
                 onClick={() => setSelectedDay(selectedDay === date ? '' : date)}>
                 {Number(date.slice(-2))}{count > 0 && <span className="block text-xs">• {count}</span>}
+                {mail && <span className="block text-[10px] text-sky-800">{mail.inward ? `↓${mail.inward}` : ''}{mail.inward && mail.outward ? ' ' : ''}{mail.outward ? `↑${mail.outward}` : ''}</span>}
               </button>;
             })}
           </div>
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded bg-red-50 px-2 py-1 text-red-800">{t('Office / weekly holiday', 'କାର୍ଯ୍ୟାଳୟ / ସାପ୍ତାହିକ ଛୁଟି')}</span>
             <span className="rounded bg-amber-50 px-2 py-1 text-amber-900">{t('Optional holiday', 'ଇଚ୍ଛାଧୀନ ଛୁଟି')}</span>
+            <span className="rounded bg-sky-50 px-2 py-1 text-sky-800">{t('↓ letters received · ↑ letters sent', '↓ ପ୍ରାପ୍ତ ପତ୍ର · ↑ ପ୍ରେରିତ ପତ୍ର')}</span>
           </div>
           <ul className="mt-3 space-y-1 text-sm">
             {datesForMonth(month).filter(date => date && workDeskHoliday(date).name).map(date =>
@@ -307,33 +311,35 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
                 <span className="font-semibold">{Number(date.slice(-2))}</span> · {holidayLabel(date)}
               </button></li>)}
           </ul>
-        </section>
+        </section>}
         <section className={panel + ' space-y-3'}>
-          <div className="flex flex-wrap gap-1">
+          {view === 'tasks' && <div className="flex flex-wrap gap-1">
             {views.map(([id, label]) => <button key={id} type="button" aria-pressed={!selectedDay && filter === id}
               className={!selectedDay && filter === id ? button : outline} onClick={() => { setSelectedDay(''); setFilter(id); }}>{label}</button>)}
-          </div>
+          </div>}
+          {view === 'calendar' && !selectedDay && <p className="text-sm text-slate-600">{t('Choose a day to see its work.', 'କାମ ଦେଖିବା ପାଇଁ ଏକ ଦିନ ବାଛନ୍ତୁ।')}</p>}
           {selectedDay && <div>
-            <h2 className="font-semibold">{selectedDay}</h2>
+            <h2 className="font-semibold">{displayDate(selectedDay)}</h2>
             {holidayLabel(selectedDay) && <p className={workDeskHoliday(selectedDay).closed ? 'text-red-800' : 'text-amber-900'}>{holidayLabel(selectedDay)}</p>}
+            {letters?.get(selectedDay) && <p className="text-sm text-sky-800">{t(`Letters received ${letters.get(selectedDay)!.inward} · sent ${letters.get(selectedDay)!.outward}`, `ପ୍ରାପ୍ତ ପତ୍ର ${letters.get(selectedDay)!.inward} · ପ୍ରେରିତ ${letters.get(selectedDay)!.outward}`)}</p>}
           </div>}
           {loading ? <p>{t('Loading work…', 'କାର୍ଯ୍ୟ ଲୋଡ୍ ହେଉଛି…')}</p> : !visible.length && !visibleHistory.length && <p className="text-sm text-slate-600">{t('No work in this view.', 'ଏଠାରେ କୌଣସି କାର୍ଯ୍ୟ ନାହିଁ।')}</p>}
           <ul className="space-y-2">
             {visibleHistory.map(item => <li key={item.id} className="space-y-2 rounded-xl border border-emerald-900/15 bg-white p-3">
               <strong>{sourceLabel(item.module)}</strong>
               <p className="break-words text-sm">{item.reference}{item.location && ` · ${item.location}`}</p>
-              <p className="text-xs text-slate-600">{item.module === 'ENCROACHMENT' ? t('Issued', 'ଜାରି') : t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · {item.date}
+              <p className="text-xs text-slate-600">{item.module === 'ENCROACHMENT' ? t('Issued', 'ଜାରି') : t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · {displayDate(item.date)}
                 {item.dispatch && ` · ${t('Dispatch no.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} ${item.dispatch.number}`}</p>
               <div className="flex flex-wrap gap-2">
                 {item.source && <button type="button" className={outline} onClick={() => { if (item.source) onOpenSource(item.source); }}>
                   {t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}
                 </button>}
                 {item.dispatch?.driveArchive?.url && <a className={outline} href={item.dispatch.driveArchive.url} target="_blank" rel="noreferrer">
-                  {t('Open PDF in Google Drive', 'Google Drive ରେ PDF ଖୋଲନ୍ତୁ')}
+                  {t('Archived PDF (old) · Drive', 'ପୁରୁଣା ସଂରକ୍ଷିତ PDF · Drive')}
                 </a>}
                 {Boolean(item.dispatch?.pdfParts) && <button type="button" className={outline} onClick={() => {
                   if (item.dispatch) void downloadDispatchPdf(uid, item.dispatch).catch(failure => setError(String(failure)));
-                }}>{t('Download PDF', 'PDF ଡାଉନଲୋଡ୍')}</button>}
+                }}>{t('Archived PDF (old)', 'ପୁରୁଣା ସଂରକ୍ଷିତ PDF')}</button>}
               </div>
             </li>)}
             {visible.map(({ id, ...row }) => <li key={id} className="rounded-xl border border-emerald-900/15 bg-white p-3">
@@ -347,8 +353,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
                     {t('Dispatch no.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} {row.dispatchNumber}/{row.dispatchYear}
                     {row.dispatchCancelled && ` · ${t('Cancelled', 'ବାତିଲ')}`}
                   </p>}
-                  <p className="text-xs text-slate-600">{row.completed ? `${t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · ${row.completed}` :
-                    row.due ? `${t('Due', 'ଶେଷ ତାରିଖ')} · ${row.due}` : row.scheduled || row.visit}</p>
+                  <p className="text-xs text-slate-600">{row.completed ? `${t('Completed', 'ସମ୍ପୂର୍ଣ୍ଣ')} · ${displayDate(row.completed)}` :
+                    row.due ? `${t('Due', 'ଶେଷ ତାରିଖ')} · ${displayDate(row.due)}` : displayDate(row.scheduled || row.visit)}</p>
                   {row.dispatchYear && row.dispatchNumber && <button type="button" className="mr-3 text-sm text-emerald-900 underline"
                     onClick={() => onOpenDispatch(row.dispatchYear!, row.dispatchNumber!)}>
                     {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}
