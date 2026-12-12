@@ -5,7 +5,7 @@ import { CaseData, OfflineCorrection, FieldVerification } from '../../types';
 import { WorkflowProgressBar } from './WorkflowProgressBar';
 import { BhulekhKhataLookup } from '../modules/BhulekhKhataLookup';
 import type { CorrectionKhata } from '../modules/BhulekhKhataLookup';
-import { getRIProfile, generateCaseId, saveCase } from '../../utils/storage';
+import { getRIProfile, generateCaseId } from '../../utils/storage';
 import { useAuth } from '../../lib/AuthContext';
 import { Step2VerifyROR } from './Step2VerifyROR';
 import { Step3SelectRTs } from './Step3SelectRTs';
@@ -54,7 +54,8 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
       );
     }
 
-    const saved = saveCase(newCase);
+    // Saved to Firestore by the parent (online-only; no browser copy).
+    const saved = { ...newCase, updatedAt: new Date().toISOString() };
     onUpdateCase(saved);
     return saved;
   };

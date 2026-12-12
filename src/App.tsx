@@ -5,6 +5,7 @@ import { LrmsWorkspace } from './components/modules/LrmsWorkspace';
 import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
+import { OfflineBanner } from './components/common/OfflineBanner';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
 import { DispatchModule } from './components/modules/DispatchModule';
 import React, { useState, useEffect } from 'react';
@@ -21,16 +22,12 @@ import { DisasterManagementModule } from './components/modules/DisasterManagemen
 import { Column2CampModule } from './components/modules/Column2CampModule';
 import { CaseData, RIProfile, ModuleType } from './types';
 import {
-  getAllCases,
-  getCaseById,
-  saveCase,
-  deleteCase,
   createNewEmptyCase,
   getRIProfile,
+  setKhana2CasesFromCloud,
 } from './utils/storage';
 import {
   saveCloudCase,
-  fetchCloudCases,
   deleteCloudCase,
   subscribeToCloudCases,
 } from './services/cloudSyncService';
@@ -88,39 +85,47 @@ export default function App() {
   const riProfile = user ? getRIProfile(user.uid) : guestProfile;
   const [workflowInitialStep, setWorkflowInitialStep] = useState(1);
 
-  // Real-time Firestore sync. Browser copies are per account (see utils/storage),
-  // and nothing stored in the browser is uploaded automatically on sign-in.
+  // Khana-2 is online-only: Firestore's live list is the single source of truth.
+  // Signed out, there are no cases; a load error is shown, never hidden as an empty list.
+  const [caseError, setCaseError] = useState('');
   useEffect(() => {
-    if (user) {
-      const unsubscribe = subscribeToCloudCases(user.uid, (cloudCases) => {
-        if (cloudCases.length > 0) {
-          setCases(cloudCases);
-        } else {
-          setCases(getAllCases());
-        }
-      });
-
-      return () => unsubscribe();
-    } else {
-      // Offline fallback: load from LocalStorage
-      setCases(getAllCases());
+    setCaseError('');
+    if (!user) {
+      setCases([]);
+      setKhana2CasesFromCloud([]);
+      return;
     }
+    return subscribeToCloudCases(
+      user.uid,
+      (cloudCases) => {
+        setCaseError('');
+        setCases(cloudCases);
+        setKhana2CasesFromCloud(cloudCases);
+      },
+      () => setCaseError('Could not load Khana-2 cases from the cloud. Check your connection and reload.'),
+    );
   }, [user]);
 
-  const refreshCases = async () => {
-    if (user) {
-      try {
-        const cloudList = await fetchCloudCases(user.uid);
-        if (cloudList.length > 0) {
-          setCases(cloudList);
-          return;
-        }
-      } catch (err) {
-        console.warn('Failed to load cloud cases, falling back to local storage:', err);
-      }
+  /** Saves a Khana-2 case to Firestore. Returns false (and shows why) if it was not saved. */
+  const persistCase = async (updated: CaseData, previousId?: string): Promise<boolean> => {
+    if (!user) {
+      setCaseError('Sign in to save Khana-2 cases.');
+      return false;
     }
-    const loaded = getAllCases();
-    setCases(loaded);
+    try {
+      await saveCloudCase(user.uid, updated);
+      // A draft gets its permanent ID once Tahasil, Mouza and Khata are entered: remove the draft copy.
+      if (previousId && previousId !== updated.id && previousId.includes('DRAFT')) {
+        await deleteCloudCase(user.uid, previousId).catch((err) => console.error('Failed to remove draft case:', err));
+      }
+      setCaseError('');
+      return true;
+    } catch (err) {
+      setCaseError(err instanceof Error && err.message.startsWith('You are offline')
+        ? err.message
+        : 'This change was not saved to the cloud. Check your connection and try again.');
+      return false;
+    }
   };
 
   const handleRIProfileUpdated = (updated: RIProfile) => {
@@ -134,29 +139,25 @@ export default function App() {
           riCircle: updated.riCircle,
         },
       };
-      saveCase(updatedCase);
-      if (user) {
-        saveCloudCase(user.uid, updatedCase);
-      }
       setActiveCase(updatedCase);
-      refreshCases();
+      void persistCase(updatedCase);
     }
   };
 
   const handleNewCase = () => {
-    const fresh = createNewEmptyCase();
-    const saved = saveCase(fresh);
-    if (user) {
-      saveCloudCase(user.uid, saved);
+    if (!user) {
+      setCaseError('Sign in to start a Khana-2 case.');
+      return;
     }
-    setActiveCase(saved);
+    const fresh = createNewEmptyCase();
+    setActiveCase(fresh);
     setWorkflowInitialStep(1);
     setCurrentView('workflow');
-    refreshCases();
+    void persistCase(fresh);
   };
 
   const handleOpenCase = (id: string, step: number = 2) => {
-    const found = cases.find((c) => c.id === id) || getCaseById(id);
+    const found = cases.find((c) => c.id === id);
     if (found) {
       setActiveCase(found);
       setWorkflowInitialStep(step);
@@ -165,7 +166,7 @@ export default function App() {
   };
 
   const handleViewReport = (id: string) => {
-    const found = cases.find((c) => c.id === id) || getCaseById(id);
+    const found = cases.find((c) => c.id === id);
     if (found) {
       setActiveCase(found);
       setCurrentView('report');
@@ -173,19 +174,19 @@ export default function App() {
   };
 
   const handleDeleteCase = async (id: string) => {
-    deleteCase(id);
-    if (user) {
-      try {
-        await deleteCloudCase(user.uid, id);
-      } catch (err) {
-        console.error('Failed to delete cloud case:', err);
-      }
+    if (!user) return;
+    try {
+      await deleteCloudCase(user.uid, id);
+    } catch (err) {
+      setCaseError(err instanceof Error && err.message.startsWith('You are offline')
+        ? err.message
+        : 'The case was not deleted. Check your connection and try again.');
+      return;
     }
     if (activeCase?.id === id) {
       setActiveCase(null);
       setCurrentView('dashboard');
     }
-    refreshCases();
   };
 
   useEffect(() => { setShowVault(false); setWorkSource(undefined); }, [user?.uid]);
@@ -233,6 +234,7 @@ export default function App() {
 
   return (
     <div className="ri-app min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
+      <OfflineBanner language={language} />
       {/* Top Navigation Bar */}
       <Header
         currentView={currentView}
@@ -274,7 +276,17 @@ export default function App() {
         )}
 
         {/* MODULE 1: KHANA-2 RECORD CORRECTION */}
-        {activeModule === 'KHANA_2' && (
+        {activeModule === 'KHANA_2' && !loading && !user && (
+          <p role="status" className="mx-auto my-6 max-w-2xl rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+            {language === 'or' ? 'ଖାନା-୨ ମାମଲା ଦେଖିବା ଓ ସଞ୍ଚୟ କରିବା ପାଇଁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।' : 'Sign in to see and save Khana-2 cases. Cases are kept only in the cloud.'}
+          </p>
+        )}
+        {(activeModule === 'KHANA_2' || activeModule === 'HOME') && caseError && (
+          <p role="alert" className="mx-auto my-3 max-w-5xl rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800 print:hidden">
+            {caseError}
+          </p>
+        )}
+        {activeModule === 'KHANA_2' && user && (
           <>
             {currentView === 'dashboard' && (
               <Khana2Module
@@ -292,12 +304,9 @@ export default function App() {
               <NewCaseWorkflow
                 caseData={activeCase}
                 onUpdateCase={(updated) => {
-                  saveCase(updated);
-                  if (user) {
-                    saveCloudCase(user.uid, updated);
-                  }
+                  const previousId = activeCase.id;
                   setActiveCase(updated);
-                  refreshCases();
+                  void persistCase(updated, previousId);
                 }}
                 language={language}
                 initialStep={workflowInitialStep}
@@ -394,7 +403,6 @@ export default function App() {
               setActiveCase(correction);
               setWorkflowInitialStep(4);
               setCurrentView('workflow');
-              void refreshCases();
             }}
             language={language}
           />

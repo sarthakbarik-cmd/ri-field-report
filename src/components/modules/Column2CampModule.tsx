@@ -49,8 +49,6 @@ import {
   createNewEmptyColumn2CampRecord,
   getRIProfile,
   getAllCases,
-  getCaseById,
-  saveCase,
   createNewEmptyCase,
 } from '../../utils/storage';
 import {
@@ -672,9 +670,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     setContinuingCorrection(true);
     try {
       await handleSaveRecord(record.status === 'Draft' ? undefined : record.status);
-      const correction = user
-        ? await openOrCreateCloudCorrection(user.uid, newCase)
-        : getCaseById(newCase.id) ?? saveCase(newCase);
+      if (!user) throw new Error('Sign in to open the Khana-2 correction. Cases are kept only in the cloud.');
+      const correction = await openOrCreateCloudCorrection(user.uid, newCase);
       if (onOpenInKhana2) onOpenInKhana2(correction);
       else showNotice('success', `Offline correction ready · Khata ${record.khataNo}.`);
     } catch (error) {

@@ -131,7 +131,15 @@ export const getUserProfile = async (uid: string): Promise<UserProfile | null> =
 
 // ==================== KHANA-2 CASES CLOUD SYNC ====================
 
+/** Thrown before a write when the browser has no connection: the app is online-only. */
+export function assertOnline(): void {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('You are offline. This change was not saved. Reconnect and try again.');
+  }
+}
+
 export const saveCloudCase = async (userId: string, caseData: CaseData): Promise<void> => {
+  assertOnline();
   try {
     const cleanCaseData: CaseData = {
       ...caseData,
@@ -156,6 +164,7 @@ export const saveCloudCase = async (userId: string, caseData: CaseData): Promise
 };
 
 export function openOrCreateCloudCorrection(uid: string, initial: CaseData): Promise<CaseData> {
+  assertOnline();
   if (auth.currentUser?.uid !== uid) throw new Error('Sign in again to continue this case.');
   const ref = doc(db, 'users', uid, 'cases', initial.id);
   return runTransaction(db, async transaction => {
@@ -169,6 +178,7 @@ export function openOrCreateCloudCorrection(uid: string, initial: CaseData): Pro
 }
 
 export const deleteCloudCase = async (userId: string, caseId: string): Promise<void> => {
+  assertOnline();
   try {
     const caseDocRef = doc(db, 'users', userId, 'cases', caseId);
     await deleteDoc(caseDocRef);
@@ -199,7 +209,8 @@ export const fetchCloudCases = async (userId: string): Promise<CaseData[]> => {
 // Real-time listener for live cross-device synchronization
 export const subscribeToCloudCases = (
   userId: string,
-  onUpdate: (cases: CaseData[]) => void
+  onUpdate: (cases: CaseData[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe => {
   const casesRef = collection(db, 'users', userId, 'cases');
   return onSnapshot(casesRef, (snap) => {
@@ -214,6 +225,7 @@ export const subscribeToCloudCases = (
     onUpdate(results);
   }, (err) => {
     console.error('Snapshot listener error:', err);
+    onError?.(err);
   });
 };
 

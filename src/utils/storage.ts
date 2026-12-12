@@ -118,55 +118,21 @@ export function generateCaseId(tahasil: string, mouza: string, khataNo: string):
   return `K2-${year}-${cleanTahasil}-${cleanMouza}-${cleanKhata}-${randomHex}`;
 }
 
+// Khana-2 cases live only in Firestore. App.tsx feeds the live Firestore list
+// into this in-memory copy so other modules (import lists, dispatch numbering)
+// can read it. Nothing is written to browser storage.
+let khana2Cases: CaseData[] = [];
+
+export function setKhana2CasesFromCloud(cases: CaseData[]): void {
+  khana2Cases = cases;
+}
+
 export function getAllCases(): CaseData[] {
-  try {
-    const raw = localStorage.getItem(userKey(STORAGE_KEY));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to load cases from localStorage:', err);
-    return [];
-  }
+  return khana2Cases;
 }
 
 export function getCaseById(id: string): CaseData | null {
-  const cases = getAllCases();
-  return cases.find((c) => c.id === id) || null;
-}
-
-export function saveCase(caseData: CaseData): CaseData {
-  const cases = getAllCases();
-  const updatedData = {
-    ...caseData,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const existingIndex = cases.findIndex((c) => c.id === caseData.id);
-  if (existingIndex >= 0) {
-    cases[existingIndex] = updatedData;
-  } else {
-    cases.unshift(updatedData);
-  }
-
-  try {
-    localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to save case to localStorage:', err);
-    // If quota exceeded due to large PDF base64, save without pdfBase64
-    if (updatedData.pdfBase64) {
-      const lightweightData = { ...updatedData, pdfBase64: undefined };
-      if (existingIndex >= 0) cases[existingIndex] = lightweightData;
-      else cases[0] = lightweightData;
-      localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
-    }
-  }
-
-  return updatedData;
-}
-
-export function deleteCase(id: string): void {
-  const cases = getAllCases().filter((c) => c.id !== id);
-  localStorage.setItem(userKey(STORAGE_KEY), JSON.stringify(cases));
+  return khana2Cases.find((c) => c.id === id) || null;
 }
 
 export function createNewEmptyCase(): CaseData {
