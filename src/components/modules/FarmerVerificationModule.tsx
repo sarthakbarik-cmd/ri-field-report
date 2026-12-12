@@ -2370,10 +2370,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               </div>
 
               {/* Signatures Row */}
-              <div className="pt-2 flex justify-between items-end text-xs">
+              <div className="pt-2 flex justify-between items-end text-xs break-inside-avoid">
                 {/* Left: Applicant Signature */}
                 <div className="text-center space-y-0.5">
-                  <div className="border-b border-slate-700 w-44 mx-auto h-5"></div>
+                  <div className="border-b border-slate-700 w-44 mx-auto h-16"></div>
                   <p className="font-bold text-slate-900">ଆବେଦନକାରୀ ଚାଷୀଙ୍କ ସ୍ୱାକ୍ଷର / ଟିପଚିହ୍ନ</p>
                   <p className="text-[10px] text-slate-600">Signature / LTI of Applicant Farmer</p>
                 </div>

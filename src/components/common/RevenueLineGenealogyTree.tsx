@@ -40,6 +40,10 @@ interface LayoutNode {
   x: number;
   y: number;
   children: LayoutNode[];
+  /** Children split into rows so a large family fits the page width; each row hangs below the previous one. */
+  rows: LayoutNode[][];
+  /** Height of this node with everything below it. */
+  subtreeHeight: number;
 }
 
 interface TreeConnection {
@@ -73,6 +77,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
   const LEVEL_GAP = 36;
   const PADDING = 16;
   const LEFT_GEN_OFFSET = showGenerationLabels ? 56 : 0;
+  // Sibling rows wider than this wrap onto a new row, so an A4 page shows the tree at a readable size.
+  const WRAP_WIDTH = 820;
 
   // Build recursive tree structure
   const buildLayoutTree = (): {
@@ -81,6 +87,7 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
     totalWidth: number;
     totalHeight: number;
     maxDepth: number;
+    wrapped: boolean;
   } => {
     // Helper to calculate required node width based on text length
     const getNodeWidth = (nameStr: string, relStr: string) => {
@@ -115,14 +122,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
       );
 
       const baseWidth = getNodeWidth(name, rel);
-      let subtreeWidth = baseWidth;
-
-      if (children.length > 0) {
-        const childrenTotalWidth =
-          children.reduce((sum, c) => sum + c.width, 0) +
-          (children.length - 1) * NODE_GAP;
-        subtreeWidth = Math.max(baseWidth, childrenTotalWidth);
-      }
+      const rows = wrapRows(children);
+      const subtreeWidth = Math.max(baseWidth, ...rows.map(rowWidth));
 
       return {
         id: nodeId,
@@ -138,6 +139,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
         x: 0,
         y: 0,
         children,
+        rows,
+        subtreeHeight: stackHeight(NODE_HEIGHT, rows),
       };
     };
 
@@ -163,14 +166,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
       140,
       getNodeWidth(rootName || 'Deceased Person', rootSubtitle) + 20
     );
-    let rootSubtreeWidth = rootBaseWidth;
-
-    if (rootChildren.length > 0) {
-      const childrenTotalWidth =
-        rootChildren.reduce((sum, c) => sum + c.width, 0) +
-        (rootChildren.length - 1) * NODE_GAP;
-      rootSubtreeWidth = Math.max(rootBaseWidth, childrenTotalWidth);
-    }
+    const rootRows = wrapRows(rootChildren);
+    const rootSubtreeWidth = Math.max(rootBaseWidth, ...rootRows.map(rowWidth));
 
     const root: LayoutNode = {
       id: 'root-rt-node',
@@ -185,10 +182,13 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
       x: 0,
       y: 0,
       children: rootChildren,
+      rows: rootRows,
+      subtreeHeight: stackHeight(NODE_HEIGHT + 4, rootRows),
     };
 
     // Top-Down Position Assignment Pass
     let maxDepth = 0;
+    let wrapped = false;
     const connections: TreeConnection[] = [];
 
     const assignCoordinates = (
@@ -198,59 +198,87 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
     ) => {
       node.y = currentY;
       if (node.depth > maxDepth) maxDepth = node.depth;
+      if (node.rows.length > 1) wrapped = true;
 
       if (node.children.length === 0) {
         node.x = leftX + node.width / 2;
-      } else {
-        const childrenTotalWidth =
-          node.children.reduce((sum, c) => sum + c.width, 0) +
-          (node.children.length - 1) * NODE_GAP;
+        return;
+      }
 
-        const extraOffset = (node.width - childrenTotalWidth) / 2;
-        let curX = leftX + extraOffset;
-
-        node.children.forEach((child) => {
-          assignCoordinates(
-            child,
-            curX,
-            currentY + node.height + LEVEL_GAP
-          );
+      // Each row is centred in the node's width; row 2 onwards sits below the full height of the row above.
+      let rowY = currentY + node.height + LEVEL_GAP;
+      const placed = node.rows.map(row => {
+        let curX = leftX + (node.width - rowWidth(row)) / 2;
+        row.forEach(child => {
+          assignCoordinates(child, curX, rowY);
           curX += child.width + NODE_GAP;
         });
+        const y = rowY;
+        rowY += rowHeight(row) + LEVEL_GAP;
+        return { row, y };
+      });
 
-        // Center parent over all its children
-        const firstChildX = node.children[0].x;
-        const lastChildX = node.children[node.children.length - 1].x;
-        node.x = (firstChildX + lastChildX) / 2;
+      // Center parent over its first row of children
+      const firstRow = node.rows[0];
+      node.x = (firstRow[0].x + firstRow[firstRow.length - 1].x) / 2;
 
-        // Record SVG connection coordinates
-        const parentBottomY = node.y + node.height / 2;
-        const midY = parentBottomY + LEVEL_GAP / 2;
-
-        connections.push({
+      // Wrapped rows are joined by a trunk down the left side, clear of the cards.
+      const trunkX = Math.min(...node.rows.map(row => leftX + (node.width - rowWidth(row)) / 2)) - NODE_GAP / 2;
+      const parentBottomY = node.y + node.height / 2;
+      placed.forEach(({ row, y }, index) => {
+        const midY = y - node.height / 2 - LEVEL_GAP / 2;
+        const childPoints = row.map((c) => ({ x: c.x, y: c.y - c.height / 2 }));
+        const xs = childPoints.map(point => point.x);
+        const wrappedRows = node.rows.length > 1;
+        connections.push(index === 0 ? {
           parentX: node.x,
           parentY: parentBottomY,
           midY,
-          minChildX: firstChildX,
-          maxChildX: lastChildX,
-          childPoints: node.children.map((c) => ({
-            x: c.x,
-            y: c.y - c.height / 2,
-          })),
+          minChildX: Math.min(...xs, wrappedRows ? trunkX : Infinity),
+          maxChildX: Math.max(...xs),
+          childPoints,
+        } : {
+          parentX: trunkX,
+          parentY: placed[index - 1].y - node.height / 2 - LEVEL_GAP / 2,
+          midY,
+          minChildX: Math.min(trunkX, ...xs),
+          maxChildX: Math.max(...xs),
+          childPoints,
         });
-      }
+      });
     };
 
     assignCoordinates(root, PADDING + LEFT_GEN_OFFSET, PADDING + 10);
 
     const totalWidth = Math.max(340, root.width + PADDING * 2 + LEFT_GEN_OFFSET);
-    const totalHeight =
-      (maxDepth + 1) * (NODE_HEIGHT + LEVEL_GAP) + PADDING * 2 + 10;
+    const totalHeight = root.subtreeHeight + PADDING * 2 + 10;
 
-    return { root, connections, totalWidth, totalHeight, maxDepth };
+    return { root, connections, totalWidth, totalHeight, maxDepth, wrapped };
   };
 
-  const { root, connections, totalWidth, totalHeight, maxDepth } = buildLayoutTree();
+  const rowWidth = (row: LayoutNode[]) => row.reduce((sum, c) => sum + c.width, 0) + Math.max(0, row.length - 1) * NODE_GAP;
+  const rowHeight = (row: LayoutNode[]) => Math.max(...row.map(c => c.subtreeHeight));
+  const stackHeight = (ownHeight: number, rows: LayoutNode[][]) => ownHeight + rows.reduce((sum, row) => sum + LEVEL_GAP + rowHeight(row), 0);
+  /** Splits siblings into rows no wider than WRAP_WIDTH (a single very wide subtree keeps its own row). */
+  const wrapRows = (children: LayoutNode[]) => {
+    const rows: LayoutNode[][] = [];
+    for (const child of children) {
+      const row = rows[rows.length - 1];
+      if (row && rowWidth([...row, child]) <= WRAP_WIDTH) row.push(child);
+      else rows.push([child]);
+    }
+    // Balance the rows so the last one is not left nearly empty.
+    if (rows.length > 1) {
+      const perRow = Math.ceil(children.length / rows.length);
+      const balanced: LayoutNode[][] = [];
+      for (let i = 0; i < children.length; i += perRow) balanced.push(children.slice(i, i + perRow));
+      if (balanced.length === rows.length && balanced.every(row => row.length === 1 || rowWidth(row) <= WRAP_WIDTH)) return balanced;
+    }
+    return rows;
+  };
+
+  const { root, connections, totalWidth, totalHeight, maxDepth, wrapped } = buildLayoutTree();
+
 
   const odiaDigits = ['୦', '୧', '୨', '୩', '୪', '୫', '୬', '୭', '୮', '୯'];
   const toOdiaGen = (num: number) =>
@@ -416,7 +444,8 @@ export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> =
           ))}
 
           {/* Optional Left Margin Generation Markers (କ୍ର.ନଂ ୧, ୨, ୩...) */}
-          {showGenerationLabels &&
+          {/* Generation labels assume one row per generation; hidden once rows wrap. */}
+          {showGenerationLabels && !wrapped &&
             Array.from({ length: maxDepth }, (_, idx) => {
               const genNum = idx + 1;
               const genY = PADDING + 10 + genNum * (NODE_HEIGHT + LEVEL_GAP);

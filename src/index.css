@@ -93,7 +93,6 @@
 
   /* Prevent awkward page break cuts inside tables, signature blocks, and genealogy cards */
   .keep-together,
-  .pdf-page table,
   .genealogy-card,
   .signature-block,
   #column2-camp-annexure2-print tr {
@@ -285,9 +284,9 @@
     padding: 0;
     border: 0;
     box-shadow: none;
-    font-size: 10pt;
+    font-size: 11pt;
     font-family: "RI Odia", "RI Sans", sans-serif;
-    line-height: 1.18;
+    line-height: 1.35;
   }
 
   #legal-heir-issue-report :is(img, svg) {
@@ -401,6 +400,8 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: end;
   gap: 1rem;
+  /* Room above the signature lines for ink signatures. */
+  padding-top: 16mm !important;
 }
 
 #lrms-enquiry-report .lrms-report-signatures > div {
@@ -417,8 +418,8 @@
 @media print {
   #lrms-enquiry-report[data-print-target] {
     padding: 0;
-    font-size: 9pt;
-    line-height: 1.3;
+    font-size: 11pt;
+    line-height: 1.4;
   }
 
   #lrms-enquiry-report[data-print-target] > :not(:first-child) {
@@ -432,13 +433,12 @@
 
   #lrms-enquiry-report[data-print-target] dl {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    font-size: 8pt;
-    line-height: 1.25;
+    font-size: 10pt;
+    line-height: 1.35;
   }
 
   #lrms-enquiry-report[data-print-target] .lrms-report-signatures {
-    padding-top: 8pt;
-    font-size: 8pt;
+    font-size: 10pt;
   }
 }
 
@@ -545,6 +545,51 @@
 
 .pdf-print-sheet {
   display: none;
+}
+
+/* RI sign-off: room for an ink signature and seal, a clear gap after the report, never split across pages. */
+[data-ri-signoff] {
+  break-inside: avoid;
+  page-break-inside: avoid;
+  /* Never alone at the top of a page: the last lines of the report move over with it. */
+  break-before: avoid;
+  page-break-before: avoid;
+  margin-top: 8mm !important;
+}
+[data-ri-signature-slot] {
+  min-height: 16mm !important;
+}
+/* Tables where each person signs in a row. */
+.ink-signature-rows td {
+  height: 12mm;
+  vertical-align: bottom;
+}
+
+@media print {
+  /* Same text size on paper as intended on screen: nothing shrinks to fit one page; content flows to the next page. */
+  [data-print-target] :is(.text-\[9px\], .text-\[10px\], .text-\[11px\]) {
+    font-size: 9pt !important;
+    line-height: 1.35 !important;
+  }
+  /* A collapsed table's outer border sits half outside its box; keep it inside the page. */
+  [data-print-target] table {
+    width: calc(100% - 2px) !important;
+  }
+  [data-print-target] :is(p, li) {
+    orphans: 3;
+    widows: 3;
+  }
+  [data-print-target] :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  /* Family trees: fit the page width only; their screen height limit does not apply on paper. */
+  .auto-fit-scale {
+    height: var(--print-fit-height, auto) !important;
+  }
+  .auto-fit-scale > div {
+    transform: scale(var(--print-fit-scale, 1)) !important;
+    width: max-content !important;
+  }
 }
 
 /* A saved (issued) report page, mounted only while it prints. */

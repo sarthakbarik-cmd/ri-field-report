@@ -89,7 +89,7 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActi
       .map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.id}>
         <td>{row.name}</td><td>{row.father}</td><td>{row.village}</td>
         {/* Signed in ink (or thumbprint) on the printed sheet. */}
-        <td className="h-8" />
+        <td className="h-12" />
       </tr>)}</tbody></table>;
   const applicantRows = applicants.map(a => ({ id: a.id, name: a.name, father: a.fatherOrHusbandName, village: a.address || doc.mouza }));
   const riSignoff = <div className="column2-ri-signoff keep-together"><div data-ri-signature-slot className="h-7 border-b" />

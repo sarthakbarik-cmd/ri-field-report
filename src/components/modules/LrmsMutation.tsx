@@ -413,7 +413,7 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
               <div>{reportText('Applicant signature', 'ଦରଖାସ୍ତକାରୀଙ୍କ ସ୍ୱାକ୍ଷର')}</div>
               <div>{reportText('Seller signature (if applicable)', 'ବିକ୍ରେତାଙ୍କ ସ୍ୱାକ୍ଷର (ପ୍ରଯୁଜ୍ୟ ହେଲେ)')}</div>
               <div className="lrms-report-witnesses">{reportText('Witness signatures', 'ସାକ୍ଷୀଙ୍କ ସ୍ୱାକ୍ଷର')}<br />୧. ______________<br />୨. ______________<br />୩. ______________</div>
-              <div><div className="min-h-8 w-28" data-ri-signature-slot />{reportText('RI signature and date', 'ତଦନ୍ତକାରୀଙ୍କ ସ୍ୱାକ୍ଷର ଓ ତାରିଖ')} __________</div>
+              <div>{reportText('RI signature and date', 'ତଦନ୍ତକାରୀଙ୍କ ସ୍ୱାକ୍ଷର ଓ ତାରିଖ')} __________</div>
             </footer>
             {needsTree && familyComplete && answers.annexure === 'no' && <p className="text-sm">
               <strong>{reportText('Succession details', 'ଉତ୍ତରାଧିକାର ବିବରଣୀ')}</strong> · {family?.root} · {family?.members.filter(member => !member.isDeceased).map(member => member.name).join(', ')}

@@ -105,13 +105,18 @@ export function PreSettlementReport({ record, submission, targetId }: { record: 
       <p>୧୪. ଜମିର ଅଂଶ: {finding('extent')} · ମାପ: {finding('measurement')} · ଉପବିଭାଜନ: {finding('subdivision')} · ନକ୍ସା ସଂଶୋଧନ: {finding('mapCorrection')}</p>
       <p>୧୫. ନକ୍ସା ପ୍ରତିଲିପି ଓ ଟ୍ରେସ୍ ମାନଚିତ୍ର: {finding('map')} · {finding('traceMap')}</p>
       <p>୧୬. ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମତାମତ: {finding('views')}</p>
-      <div className="signature-block" data-ri-signoff>
+      <div className="signature-block ink-signature-rows">
         <Table headings={['ଭୂମିକା','ନାମ','ପିତାଙ୍କ ନାମ','ଠିକଣା','ସ୍ୱାକ୍ଷର']}
           rows={Array.from({length:Math.max(3,record.participants.length)},(_,i) => {
             const row = record.participants[i];
             return [row?.role ? value(row.role) : '—',row?.name || '',row?.father || '',row?.address || '', '____________'];
           })} />
-        <p className="text-right">ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ନାମ: {value(f.ri)} · ସ୍ୱାକ୍ଷର: __________ · ତାରିଖ: __________</p>
+      </div>
+      <div data-ri-signoff className="ml-auto w-64 text-center">
+        <div data-ri-signature-slot className="border-b border-slate-700" />
+        <p className="font-semibold">ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ସ୍ୱାକ୍ଷର</p>
+        <p>{value(f.ri)}</p>
+        <p>ତାରିଖ: __________</p>
       </div>
     </section>
   </article>;

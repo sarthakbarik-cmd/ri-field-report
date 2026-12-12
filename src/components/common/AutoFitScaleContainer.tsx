@@ -11,6 +11,9 @@ interface AutoFitScaleContainerProps {
  * Automatically scales down wide or tall content (such as multi-branch genealogy trees)
  * so that it fits 100% within the available printable width and boundary without getting clipped.
  */
+/** Printable width of an A4 page with 12 mm side margins, in CSS pixels. */
+const PRINT_WIDTH_PX = 700;
+
 export const AutoFitScaleContainer: React.FC<AutoFitScaleContainerProps> = ({
   children,
   maxHeight,
@@ -20,6 +23,8 @@ export const AutoFitScaleContainer: React.FC<AutoFitScaleContainerProps> = ({
   const contentRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState<number>(1);
   const [containerHeight, setContainerHeight] = useState<number | undefined>(undefined);
+  // On paper the content only shrinks to fit the page width, never to a height limit; tall content flows onto the next page.
+  const [printFit, setPrintFit] = useState<{ scale: number; height: number }>();
 
   const calculateScale = () => {
     if (!containerRef.current || !contentRef.current) return;
@@ -41,6 +46,8 @@ export const AutoFitScaleContainer: React.FC<AutoFitScaleContainerProps> = ({
       
       setScale(effectiveScale);
       setContainerHeight(Math.ceil(contentHeight * effectiveScale) + 4);
+      const printScale = Math.max(0.6, Math.min(1, Math.floor((PRINT_WIDTH_PX / contentWidth) * 100) / 100));
+      setPrintFit({ scale: printScale, height: Math.ceil(contentHeight * printScale) + 4 });
     }
   };
 
@@ -72,8 +79,11 @@ export const AutoFitScaleContainer: React.FC<AutoFitScaleContainerProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`w-full overflow-hidden flex justify-center items-start print:overflow-visible ${className}`}
-      style={{ height: containerHeight ? `${containerHeight}px` : 'auto' }}
+      className={`auto-fit-scale w-full overflow-hidden flex justify-center items-start print:overflow-visible ${className}`}
+      style={{
+        height: containerHeight ? `${containerHeight}px` : 'auto',
+        ...(printFit ? { '--print-fit-scale': printFit.scale, '--print-fit-height': `${printFit.height}px` } : {}),
+      } as React.CSSProperties}
     >
       <div
         ref={contentRef}
