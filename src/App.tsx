@@ -27,6 +27,7 @@ import {
   setKhana2CasesFromCloud,
   setFarmerCasesFromCloud,
   setLegalHeirCasesFromCloud,
+  setColumn2CampRecordsFromCloud,
 } from './utils/storage';
 import {
   saveCloudCase,
@@ -97,6 +98,7 @@ export default function App() {
       setKhana2CasesFromCloud([]);
       setFarmerCasesFromCloud([]);
       setLegalHeirCasesFromCloud([]);
+      setColumn2CampRecordsFromCloud([]);
       return;
     }
     return subscribeToCloudCases(

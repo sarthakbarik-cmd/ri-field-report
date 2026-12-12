@@ -44,6 +44,7 @@ import {
   getAllLegalHeirCases,
   setLegalHeirCasesFromCloud,
   getAllColumn2CampRecords,
+  setColumn2CampRecordsFromCloud,
 } from '../utils/storage';
 
 interface DashboardProps {
@@ -118,7 +119,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       fetchCloudColumn2CampRecords(user.uid)
         .then((ccr) => {
-          if (ccr && ccr.length > 0) setColumn2CampRecords(ccr);
+          setColumn2CampRecords(ccr);
+          setColumn2CampRecordsFromCloud(ccr);
         })
         .catch(() => {});
     }

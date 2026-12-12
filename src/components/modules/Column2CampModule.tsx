@@ -43,9 +43,7 @@ import {
   RORExtractionResult,
 } from '../../types';
 import {
-  getAllColumn2CampRecords,
-  saveColumn2CampRecord,
-  deleteColumn2CampRecord,
+  setColumn2CampRecordsFromCloud,
   createNewEmptyColumn2CampRecord,
   getRIProfile,
   getAllCases,
@@ -181,35 +179,27 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const hasExistingGenealogy = rtGroups.some(group => group.deceasedRtName.trim() || group.heirs.length);
 
 
-  // Load records from local storage + sync with Firestore
+  // Column 2 is online-only: records come from Firestore alone.
   const loadRecords = async () => {
-    const local = getAllColumn2CampRecords();
-    setRecords(local);
-
-    if (user) {
-      try {
-        const cloud = await fetchCloudColumn2CampRecords(user.uid);
-        if (cloud && cloud.length > 0) {
-          const map = new Map<string, Column2CampRecord>();
-          local.forEach((r) => map.set(r.id, r));
-          cloud.forEach((c) => {
-            const existing = map.get(c.id);
-            if (!existing || new Date(c.updatedAt || 0) > new Date(existing.updatedAt || 0)) {
-              map.set(c.id, c);
-              saveColumn2CampRecord(c);
-            }
-          });
-          setRecords(
-            Array.from(map.values()).sort(
-              (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-            )
-          );
-        }
-      } catch (err) {
-        console.warn('Could not sync Column 2 Camp records from cloud:', err);
-      }
+    if (!user) {
+      setRecords([]);
+      setColumn2CampRecordsFromCloud([]);
+      return;
+    }
+    try {
+      const cloud = await fetchCloudColumn2CampRecords(user.uid);
+      setRecords(cloud);
+      setColumn2CampRecordsFromCloud(cloud);
+    } catch (err) {
+      console.warn('Could not load Column 2 Camp records from cloud:', err);
+      showNotice('error', 'Could not load your Column 2 records from the cloud. Check your connection and reload.');
     }
   };
+
+  const notSavedMessage = (err: unknown, what: string) =>
+    err instanceof Error && err.message.startsWith('You are offline')
+      ? err.message
+      : `${what} Check your connection and try again.`;
 
   useEffect(() => {
     loadRecords();
@@ -353,7 +343,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     if (initialReport && user) handleOpenRecord(initialReport, 'print');
   }, [initialReport, user?.uid]);
 
-  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false) => {
+  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false): Promise<boolean> => {
+    if (!user) {
+      showNotice('error', 'Sign in to save Column 2 records. Records are kept only in the cloud.');
+      return false;
+    }
     const hasCoreInfo =
       Boolean(record.mouza.trim()) &&
       Boolean(record.khataNo.trim()) &&
@@ -369,7 +363,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
     if (markComplete && !hasCoreInfo) {
       showNotice('error', 'Complete the village, khata and tenant details before closing this camp enquiry.');
-      return;
+      return false;
     }
     const syncedRecord = applyRtEntriesToRecord(record, rtGroups);
     const toSave: Column2CampRecord = {
@@ -379,37 +373,38 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    const saved = saveColumn2CampRecord(toSave);
+    try {
+      await saveCloudColumn2CampRecord(user.uid, toSave);
+    } catch (err) {
+      console.warn('Cloud save failed:', err);
+      showNotice('error', notSavedMessage(err, 'The camp record was not saved to the cloud.'));
+      return false;
+    }
+    const saved = toSave;
     setRecord(saved);
 
-    if (user) {
-      try {
-        await saveCloudColumn2CampRecord(user.uid, saved);
-      } catch (err) {
-        console.warn('Cloud save deferred/failed:', err);
-      }
-    }
-
-    if (user && saveFamilies && saved.status !== 'Draft') {
+    if (saveFamilies && saved.status !== 'Draft') {
       try {
         await saveFamiliesFromCompletedCase(user.uid, { kind: 'COLUMN_2_CAMP', data: saved });
       } catch {
         showNotice('error', 'Camp record saved. The family Vault could not sync. Save & Preview again to retry.');
-        return;
+        return true;
       }
     }
     await loadRecords();
     showNotice('success', `Saved Annexure-II record (${saved.mouza || 'Draft'} · Khata ${saved.khataNo || '—'}).`);
+    return true;
   };
 
   const handleDeleteRecord = async (rec: Column2CampRecord) => {
-    deleteColumn2CampRecord(rec.id);
-    if (user) {
-      try {
-        await deleteCloudColumn2CampRecord(user.uid, rec.id);
-      } catch (err) {
-        console.warn('Cloud delete warning:', err);
-      }
+    if (!user) return;
+    try {
+      await deleteCloudColumn2CampRecord(user.uid, rec.id);
+    } catch (err) {
+      console.warn('Cloud delete failed:', err);
+      setRecordToDelete(null);
+      showNotice('error', notSavedMessage(err, 'The camp record was not deleted.'));
+      return;
     }
     setRecordToDelete(null);
     await loadRecords();
@@ -669,7 +664,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
     setContinuingCorrection(true);
     try {
-      await handleSaveRecord(record.status === 'Draft' ? undefined : record.status);
+      if (!(await handleSaveRecord(record.status === 'Draft' ? undefined : record.status))) return;
       if (!user) throw new Error('Sign in to open the Khana-2 correction. Cases are kept only in the cloud.');
       const correction = await openOrCreateCloudCorrection(user.uid, newCase);
       if (onOpenInKhana2) onOpenInKhana2(correction);
@@ -965,13 +960,17 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       return;
     }
     const updated = applyRtEntriesToRecord({ ...record, ...updates, updatedAt: new Date().toISOString() }, rtGroups);
+    if (!user) {
+      showNotice('error', 'Sign in to save Column 2 records. Records are kept only in the cloud.');
+      return;
+    }
     try {
-      if (user) await saveCloudColumn2CampRecord(user.uid, updated);
-      setRecord(saveColumn2CampRecord(updated));
+      await saveCloudColumn2CampRecord(user.uid, updated);
+      setRecord(updated);
       await loadRecords();
       showNotice('success', 'Saved Column 2 Correction details.');
     } catch (error) {
-      showNotice('error', error instanceof Error ? error.message : 'Could not save the correction details.');
+      showNotice('error', notSavedMessage(error, 'The correction details were not saved.'));
     }
   };
 
@@ -1938,8 +1937,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 type="button"
                 onClick={async () => {
                   if (!campTenantsReviewed) return;
-                  await handleSaveRecord(undefined, true);
-                  setActiveTab('print');
+                  if (await handleSaveRecord(undefined, true)) setActiveTab('print');
                 }}
                 className="px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
               >

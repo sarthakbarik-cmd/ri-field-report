@@ -472,6 +472,7 @@ export const saveCloudColumn2CampRecord = async (
   userId: string,
   record: Column2CampRecord
 ): Promise<void> => {
+  assertOnline();
   const docPath = `users/${userId}/cases/${record.id}`;
   try {
     const sanitized = JSON.parse(
@@ -508,8 +509,9 @@ export const fetchCloudColumn2CampRecords = async (
       (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
     );
   } catch (err) {
+    // Report the failure: an empty list would look like the account has no records.
     console.error('Error fetching Column 2 Camp records from Firestore:', err);
-    return [];
+    throw err;
   }
 };
 
@@ -517,6 +519,7 @@ export const deleteCloudColumn2CampRecord = async (
   userId: string,
   recordId: string
 ): Promise<void> => {
+  assertOnline();
   const docPath = `users/${userId}/cases/${recordId}`;
   try {
     const caseDocRef = doc(db, 'users', userId, 'cases', recordId);

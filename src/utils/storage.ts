@@ -367,53 +367,16 @@ export function getDisasterEventConfig(): DisasterEventConfig {
 
 // ==================== COLUMN 2 CAMP (ANNEXURE-II) STORAGE HELPERS ====================
 
+// Column 2 Camp records live only in Firestore. Screens that load them from the
+// cloud put the list here so dispatch numbering can read it. Nothing is written to the browser.
+let column2CampRecords: Column2CampRecord[] = [];
+
+export function setColumn2CampRecordsFromCloud(records: Column2CampRecord[]): void {
+  column2CampRecords = records;
+}
+
 export function getAllColumn2CampRecords(): Column2CampRecord[] {
-  try {
-    const raw = localStorage.getItem(userKey(COLUMN_2_CAMP_STORAGE_KEY));
-    if (!raw) return [];
-    const parsed: Column2CampRecord[] = JSON.parse(raw);
-    return parsed.sort(
-      (a, b) => new Date(b.updatedAt || b.createdAt || 0).getTime() - new Date(a.updatedAt || a.createdAt || 0).getTime()
-    );
-  } catch (err) {
-    console.error('Failed to load Column 2 Camp records from localStorage:', err);
-    return [];
-  }
-}
-
-export function getColumn2CampRecordById(id: string): Column2CampRecord | null {
-  return getAllColumn2CampRecords().find((r) => r.id === id) || null;
-}
-
-export function saveColumn2CampRecord(record: Column2CampRecord): Column2CampRecord {
-  const records = getAllColumn2CampRecords();
-  const updated: Column2CampRecord = {
-    ...record,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const idx = records.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    records[idx] = updated;
-  } else {
-    records.unshift(updated);
-  }
-
-  try {
-    localStorage.setItem(userKey(COLUMN_2_CAMP_STORAGE_KEY), JSON.stringify(records));
-  } catch (err) {
-    console.error('Failed to save Column 2 Camp record:', err);
-  }
-  return updated;
-}
-
-export function deleteColumn2CampRecord(id: string): void {
-  try {
-    const filtered = getAllColumn2CampRecords().filter((r) => r.id !== id);
-    localStorage.setItem(userKey(COLUMN_2_CAMP_STORAGE_KEY), JSON.stringify(filtered));
-  } catch (err) {
-    console.error('Failed to delete Column 2 Camp record:', err);
-  }
+  return column2CampRecords;
 }
 
 export function getSavedRISignature(): string {
