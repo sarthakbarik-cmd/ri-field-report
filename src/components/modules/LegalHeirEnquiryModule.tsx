@@ -401,6 +401,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       genealogyTree: treeNodes,
       legalHeirs: extractedHeirs,
       statutoryRemark: remark,
+      vaultFamilyId: saved.id,
     }));
 
     setFoundSavedGenealogy(null);

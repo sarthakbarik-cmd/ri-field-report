@@ -621,6 +621,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     newCase.applicantAddress = applicantHeir?.address || record.mouza;
     newCase.offlineCorrections = rtGroups.map((g, idx) => ({
       sourceCampFamily: { caseId: record.id, tenantId: g.id },
+      // A camp family imported from the Vault keeps pointing at that Vault family in Khana-2.
+      ...(g.vaultFamilyId ? { vaultFamilyId: g.vaultFamilyId } : {}),
       recordedTenantId: recordedTenants[idx].id,
       recordedTenantName: recordedTenants[idx].name,
       recordedTenantFatherName: recordedTenants[idx].fatherOrHusbandName,
@@ -835,6 +837,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           deceasedRtName: g.deceasedRtName || saved.rtName,
           deceasedRtFatherName: g.deceasedRtFatherName || saved.rtFatherOrHusbandName,
           heirs: imported,
+          vaultFamilyId: saved.id,
         };
       });
       return applyRtEntriesToRecord(prev, nextGroups);
@@ -863,6 +866,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       {
         sourceCaseId: record.id,
         sourceTenantId: rtGroup.id,
+        vaultFamilyId: rtGroup.vaultFamilyId,
         mouza: record.mouza,
         village: record.mouza,
         tahasil: record.tahasil,

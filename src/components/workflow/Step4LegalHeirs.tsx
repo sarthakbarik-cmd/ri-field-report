@@ -79,6 +79,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
       const surname = extractSurname(rt.name);
       return {
         sourceCampFamily: existing?.sourceCampFamily,
+        ...(existing?.vaultFamilyId ? { vaultFamilyId: existing.vaultFamilyId } : {}),
         recordedTenantId: rt.id,
         recordedTenantName: rt.name,
         recordedTenantFatherName: rt.fatherOrHusbandName,
@@ -164,6 +165,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
           return {
             ...corr,
             legalHeirs: importedHeirs,
+            vaultFamilyId: saved.id,
           };
         }
         return corr;
@@ -187,7 +189,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     if (validHeirs.length === 0) return;
 
     try {
-      const created = await saveRtGenealogyFromKhana2(
+      const saved = await saveRtGenealogyFromKhana2(
         activeRT.name,
         activeRT.fatherOrHusbandName || '',
         validHeirs,
@@ -195,6 +197,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
           sourceCaseId: caseData.id,
           sourceTenantId: activeRT.id,
           sourceCampFamily: activeCorrection.sourceCampFamily,
+          vaultFamilyId: activeCorrection.vaultFamilyId,
           mouza: doc.mouza,
           village: doc.village,
           tahasil: doc.tahasil,
@@ -202,9 +205,13 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
         }
       );
 
-      setSaveSuccessMsg(created
-        ? `Saved family tree for ${activeRT.name} to the RT Genealogy Vault.`
-        : `The linked family for ${activeRT.name} is already in the RT Genealogy Vault.`);
+      if (saved && saved.id !== activeCorrection.vaultFamilyId) {
+        setCorrections(prev => prev.map(corr => corr.recordedTenantId === activeRT.id ? { ...corr, vaultFamilyId: saved.id } : corr));
+      }
+      setSaveSuccessMsg(!saved ? 'Add at least one heir before saving to the Vault.'
+        : saved.outcome === 'created' ? `Saved family tree for ${activeRT.name} to the RT Genealogy Vault.`
+        : saved.outcome === 'updated' ? `Updated the Vault family for ${activeRT.name}. The earlier version is kept.`
+        : `The Vault family for ${activeRT.name} is already up to date.`);
     } catch (error) {
       setSaveSuccessMsg(error instanceof Error ? error.message : 'Could not save this family to the Vault.');
     }

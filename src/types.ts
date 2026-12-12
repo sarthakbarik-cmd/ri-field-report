@@ -170,10 +170,23 @@ export interface SavedRtGenealogy {
   sourceModule: 'KHANA_2' | 'PPAS' | 'LEGAL_HEIR_ENQUIRY' | 'COLUMN_2_CAMP' | 'MANUAL';
   createdAt: string;
   updatedAt: string;
+  /** Increases on every save; earlier versions are kept under rtGenealogies/{id}/versions. */
+  revision?: number;
+  /** Every case that has saved or reused this family. */
+  sources?: VaultFamilySource[];
+}
+
+export interface VaultFamilySource {
+  module: SavedRtGenealogy['sourceModule'];
+  caseId: string;
+  tenantId?: string;
+  at: string;
 }
 
 export interface OfflineCorrection {
   sourceCampFamily?: CampFamilySource;
+  /** The Vault family this correction's heirs were imported from, so saving updates it instead of duplicating it. */
+  vaultFamilyId?: string;
   recordedTenantId: string;
   recordedTenantName: string;
   recordedTenantFatherName: string;
@@ -352,6 +365,8 @@ export interface RecordedTenantBranch extends RecordedTenantDetails {
 }
 
 export interface FarmerVerificationCase {
+  /** The Vault family imported into this case, so saving updates it instead of duplicating it. */
+  vaultFamilyId?: string;
   bhulekhSource?: string;
   bhulekhTenantsText?: string;
   id: string;
@@ -433,6 +448,8 @@ export interface LegalHeirWitness {
 }
 
 export interface LegalHeirEnquiryCase {
+  /** The Vault family imported into this case, so saving updates it instead of duplicating it. */
+  vaultFamilyId?: string;
   onlineApplicationReference?: string;
   id: string;
   userId?: string;
@@ -618,6 +635,8 @@ export interface Column2CampDeceasedRtGroup {
   deceasedRtName: string;
   deceasedRtFatherName: string;
   heirs: Column2CampHeir[];
+  /** The Vault family imported into this RT group, so saving updates it instead of duplicating it. */
+  vaultFamilyId?: string;
 }
 
 export interface Column2CampRecord {

@@ -161,6 +161,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         district: prev.district || saved.district || '',
         applicantName: prev.applicantName || (applicantNode ? applicantNode.name : prev.applicantName),
         heirs: converted,
+        vaultFamilyId: saved.id,
       };
     });
     setFoundSavedGenealogy(null);
@@ -181,6 +182,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       {
         sourceCaseId: caseData.id,
         sourceTenantId: caseData.selectedRtId,
+        vaultFamilyId: caseData.vaultFamilyId,
         mouza: caseData.mouza,
         village: caseData.village,
         tahasil: caseData.tahasil,
