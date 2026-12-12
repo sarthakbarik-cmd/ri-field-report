@@ -147,7 +147,8 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
     setBusy(true);
     setNotice('');
     try {
-      if (kind !== 'offline-correction' && (currentCase || !issued)) {
+      // The current report (before issue, or the latest case edits) always uses the browser's own print: instant, real text.
+      if (currentCase || !issued) {
         await printReport(targetId);
         return;
       }
@@ -163,7 +164,7 @@ function SignedCaseDispatch({ uid, kind, caseId, targetId, draft, language, bloc
           setIssued(await updateCaseDispatchReport(uid, issued, kind, caseId, pdf, legalReport));
           return pdf;
         }
-        return kind === 'offline-correction' ? renderOfflineReportPdf(target)
+        return kind === 'offline-correction' ? renderOfflineReportPdf(target, issued?.number, issued?.date)
           : prepareReportPdf(target, undefined, draft.language)();
       });
     } catch (error) {

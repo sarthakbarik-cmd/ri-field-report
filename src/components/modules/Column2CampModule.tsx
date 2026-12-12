@@ -582,8 +582,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     const newCase = createNewEmptyCase();
     newCase.id = `camp-correction-${record.id}`;
     newCase.sourceCampRecordId = record.id;
-    const { enquiryPlace, enquiryDate, recordedTenantsText, heirSignatures, witnessSignatures, riSignatureDataUrl } = record;
-    newCase.sourceAnnexureII = { enquiryPlace, enquiryDate, recordedTenantsText, heirSignatures, witnessSignatures, riSignatureDataUrl };
+    // Names only: signatures are taken in ink on the printed sheets, so no signature images are copied.
+    const withoutImage = (rows: CampSignatureEntry[]) => rows.map(row => ({ ...row, signatureDataUrl: '' }));
+    const { enquiryPlace, enquiryDate, recordedTenantsText } = record;
+    newCase.sourceAnnexureII = { enquiryPlace, enquiryDate, recordedTenantsText,
+      heirSignatures: withoutImage(record.heirSignatures), witnessSignatures: withoutImage(record.witnessSignatures), riSignatureDataUrl: '' };
     const applicantHeir = livingHeirs.find((h) => h.isApplicant);
 
     newCase.rorDocument = {
@@ -660,7 +663,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           fatherName: w.fatherOrHusbandName || '',
           phone: w.mobileNumber,
           address: w.address,
-          signatureStatus: w.signatureDataUrl ? 'Signed' : 'Pending',
+          signatureStatus: 'Pending',
         })),
     };
 
@@ -2113,17 +2116,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         {w.address && <span className="block text-[11px] text-slate-700 pl-4">{w.address}</span>}
                       </div>
                       <div className="w-36 h-12 shrink-0 flex items-end justify-center">
-                        {w.signatureDataUrl ? (
-                          <img
-                            src={w.signatureDataUrl}
-                            alt={`Signature of ${w.signerName || 'Witness'}`}
-                            className="max-h-12 max-w-full object-contain"
-                          />
-                        ) : (
-                          <span className="text-[10px] text-slate-400 border-b border-slate-400 w-full text-center">
+                        <span className="text-[10px] text-slate-400 border-b border-slate-400 w-full text-center">
                             Signature
                           </span>
-                        )}
                       </div>
                     </div>
                   ))}
@@ -2136,8 +2131,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   </div>
                   {(livingHeirs.some(heir => heir.isApplicant)
                     ? livingHeirs.filter(heir => heir.isApplicant).map(applicant => {
-                        const matches = record.heirSignatures.filter(row => row.signerName.trim() === applicant.name.trim() &&
-                          (!row.fatherOrHusbandName || row.fatherOrHusbandName.trim() === applicant.fatherOrHusbandName?.trim()));
                         return {
                           id: `print-applicant-${applicant.id}`,
                           role: 'HEIR_APPLICANT' as const,
@@ -2145,8 +2138,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                           fatherOrHusbandName: applicant.fatherOrHusbandName,
                           address: applicant.address || record.mouza,
                           mobileNumber: applicant.mobileNumber || '',
-                          signatureDataUrl: matches.length === 1 && livingHeirs.filter(h => h.isApplicant && h.name.trim() === applicant.name.trim()).length === 1
-                            ? matches[0].signatureDataUrl : '',
                         };
                       })
                     : record.heirSignatures
@@ -2163,17 +2154,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         )}
                       </div>
                       <div className="w-36 h-12 shrink-0 flex items-end justify-center">
-                        {hs.signatureDataUrl ? (
-                          <img
-                            src={hs.signatureDataUrl}
-                            alt={`Signature of ${hs.signerName || 'Heir'}`}
-                            className="max-h-12 max-w-full object-contain"
-                          />
-                        ) : (
-                          <span className="text-[10px] text-slate-400 border-b border-slate-400 w-full text-center">
+                        <span className="text-[10px] text-slate-400 border-b border-slate-400 w-full text-center">
                             Signature
                           </span>
-                        )}
                       </div>
                     </div>
                   ))}

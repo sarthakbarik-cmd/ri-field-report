@@ -84,11 +84,12 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActi
     <FamilyTreeChart recordedTenant={rt} legalHeirs={corrections.find(c => c.recordedTenantId === rt.id)?.legalHeirs ?? []}
       isPrintVersion={true} title={`ବଂଶାବଳୀ · ${rt.name}`} />
   </div>);
-  const signaturePanel = (rows: { id: string; name: string; father?: string; village?: string; image?: string }[]) =>
+  const signaturePanel = (rows: { id: string; name: string; father?: string; village?: string }[]) =>
     <table className="column2-grid"><thead><tr>{['ନାମ','ପିତାଙ୍କ ନାମ','ଗ୍ରାମ','ସ୍ୱାକ୍ଷର / ଟିପଚିହ୍ନ']
       .map(label => <th key={label}>{label}</th>)}</tr></thead><tbody>{rows.map(row => <tr key={row.id}>
         <td>{row.name}</td><td>{row.father}</td><td>{row.village}</td>
-        <td className="h-8">{row.image && <img alt="Recorded signature" src={row.image} className="max-h-8" />}</td>
+        {/* Signed in ink (or thumbprint) on the printed sheet. */}
+        <td className="h-8" />
       </tr>)}</tbody></table>;
   const applicantRows = applicants.map(a => ({ id: a.id, name: a.name, father: a.fatherOrHusbandName, village: a.address || doc.mouza }));
   const riSignoff = <div className="column2-ri-signoff keep-together"><div data-ri-signature-slot className="h-7 border-b" />
@@ -239,17 +240,11 @@ export const ReportPDFView: React.FC<ReportPDFViewProps> = ({ caseData, showActi
           <p>{annexure.recordedTenantsText}</p>
           {trees()}
           <h3 className="font-bold">ଆବେଦନକାରୀଙ୍କ ସ୍ୱାକ୍ଷର</h3>
-          {signaturePanel(applicantRows.map(row => {
-            const matches = annexure.heirSignatures.filter(entry => entry.signerName.trim() === row.name.trim() &&
-              (!entry.fatherOrHusbandName || entry.fatherOrHusbandName.trim() === row.father?.trim()));
-            return { ...row, image: matches.length === 1 && applicantRows.filter(a => a.name.trim() === row.name.trim()).length === 1
-              ? matches[0].signatureDataUrl : undefined };
-          }))}
+          {signaturePanel(applicantRows)}
           <h3 className="font-bold">ସାକ୍ଷୀଙ୍କ ସ୍ୱାକ୍ଷର</h3>
           {signaturePanel(annexure.witnessSignatures.map(w => ({ id: w.id, name: w.signerName,
-            father: w.fatherOrHusbandName, village: w.address, image: w.signatureDataUrl })))}
-          <div className="column2-ri-signoff">{annexure.riSignatureDataUrl && <img className="ml-auto max-h-8" alt="Annexure II RI signature" src={annexure.riSignatureDataUrl} />}
-            ରାଜସ୍ୱ ନିରୀକ୍ଷକ, {effectiveRICircle}</div>
+            father: w.fatherOrHusbandName, village: w.address })))}
+          {riSignoff}
         </section>}
         <OfflineAnnexureIII caseData={caseData} circle={effectiveRICircle} getLivingHeirs={getLivingHeirsForRT} />
         <section className="pdf-page column2-sheet">

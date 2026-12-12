@@ -383,7 +383,7 @@ export default function App() {
 
         {/* COLUMN 2 CAMP: ANNEXURE-II FIELD COLLECTION & SIGNATURES */}
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
-          <EncroachmentModule initialEntry={workSource?.module === 'ENCROACHMENT' ? workSource.case : undefined} language={language} profile={riProfile} onSignatures={() => setShowRIProfileModal(true)} />
+          <EncroachmentModule initialEntry={workSource?.module === 'ENCROACHMENT' ? workSource.case : undefined} language={language} profile={riProfile} />
         </div>}
         {connectExtension && <section className="mx-auto my-4 max-w-2xl space-y-2 rounded-xl border bg-white p-4">
           <h2 className="text-lg font-bold">Connect eDistrict extension</h2>

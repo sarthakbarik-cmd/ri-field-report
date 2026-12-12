@@ -8,7 +8,7 @@ import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  archiveGForm, changeGStart, downloadGForm, readGFormPdf, readGFormSignature, financialYear, followUpFields, gSerial, issueGForm,
+  archiveGForm, changeGStart, downloadGForm, readGFormPdf, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
 import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
@@ -79,7 +79,7 @@ const groups: { name: string; fields: FieldProps[] }[] = [
   ] },
 ];
 
-export function EncroachmentModule({ language, profile, onSignatures, initialEntry }: { language: 'en' | 'or'; profile: RIProfile; onSignatures: () => void; initialEntry?: GEntry }) {
+export function EncroachmentModule({ language, profile, initialEntry }: { language: 'en' | 'or'; profile: RIProfile; initialEntry?: GEntry }) {
   const formName = language === 'or' ? 'ଖ ଫର୍ମ' : 'Form G';
   const { user, login } = useAuth();
   const uid = user?.uid;
@@ -95,16 +95,6 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
   const [active, setActive] = useState<GEntry>(initialEntry);
   const [showDraft, setShowDraft] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
-  const [issuedSignature, setIssuedSignature] = useState<{ id: string; image: string }>();
-  useEffect(() => {
-    setIssuedSignature(undefined);
-    if (!uid || !active || active.signed === false) return;
-    let current = true;
-    void readGFormSignature(uid, active).then(image => {
-      if (current && image) setIssuedSignature({ id: active.id, image });
-    }).catch(error => { if (current) setNotice(error.message); });
-    return () => { current = false; };
-  }, [uid, active]);
   const [followUp, setFollowUp] = useState<FollowUp>(initialEntry?.followUp ?? {});
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -278,8 +268,8 @@ export function EncroachmentModule({ language, profile, onSignatures, initialEnt
             onClick={() => void perform(() => printReportPdf(() => readGFormPdf(uid, active)))}>
             {language === 'or' ? 'ଜାରି PDF ଦେଖନ୍ତୁ / ପ୍ରିଣ୍ଟ' : 'Print issued PDF'}
           </button>}
-          <EncroachmentReportPreview targetId="g-form-issued" entry={active}
-            signature={issuedSignature?.id === active.id ? issuedSignature?.image : undefined} />
+          {/* Signed in ink on the printed form; saved signature images are no longer shown. */}
+          <EncroachmentReportPreview targetId="g-form-issued" entry={active} />
         </Suspense>
       </details>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

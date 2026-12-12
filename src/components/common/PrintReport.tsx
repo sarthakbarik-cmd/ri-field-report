@@ -1,5 +1,3 @@
-import { useLayoutEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 
 function printTarget(target: HTMLElement, dispose = () => {}) {
   target.setAttribute('data-print-target', '');
@@ -29,15 +27,6 @@ export function PrintReportButton({ targetId, language = 'or', disabled, label }
   </button>;
 }
 
-export function ReportSignature({ targetId, signature }: { targetId: string; signature?: string }) {
-  const [slots, setSlots] = useState<HTMLElement[]>([]);
-  useLayoutEffect(() => {
-    setSlots(Array.from(document.getElementById(targetId)?.querySelectorAll<HTMLElement>('[data-ri-signature-slot]') ?? []));
-  }, [targetId, signature]);
-  return signature ? slots.map((slot, index) => createPortal(
-    <img className="report-profile-signature" src={signature} alt="RI signature" />, slot, String(index),
-  )) : null;
-}
 
 let preparingPdfPrint = false;
 

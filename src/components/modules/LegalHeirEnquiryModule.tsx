@@ -1859,8 +1859,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     {/* Footer Sign-off */}
                     <div data-ri-signoff className="pt-2 text-right break-inside-avoid">
                       <div data-ri-signature-slot className="ml-auto flex h-10 w-36 items-end justify-end">
-                        {htmlPreview.signature ? <img src={htmlPreview.signature} alt="RI signature" className="max-h-full max-w-full object-contain" />
-                          : <span className="w-28 border-b border-slate-500" />}
+                        <span className="w-28 border-b border-slate-500" />
                       </div>
                       <p className="font-bold uppercase tracking-wider text-xs sm:text-sm">
                         REVENUE INSPECTOR,{reportData.riCircleName || reportData.riCircle || 'CHIMILA'}
