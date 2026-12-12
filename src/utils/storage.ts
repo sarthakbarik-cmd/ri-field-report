@@ -19,6 +19,7 @@ const FARMER_STORAGE_KEY = 'farmer_verification_cases_v1';
 const LEGAL_HEIR_STORAGE_KEY = 'legal_heir_enquiry_cases_v1';
 // Kept only so leftover browser data from the removed OLR module is cleared.
 const OLR_STORAGE_KEY = 'olr_19_1c_cases_v1';
+// Disaster keys are kept only so old browser copies are cleared on startup and logout.
 const DISASTER_STORAGE_KEY = 'disaster_relief_cases_v1';
 const DISASTER_DELETED_IDS_KEY = 'disaster_relief_deleted_ids_v1';
 const DISASTER_EVENT_CONFIG_KEY = 'disaster_event_config_v1';
@@ -320,171 +321,7 @@ export function createNewEmptyLegalHeirCase(): LegalHeirEnquiryCase {
 
 // ==================== DISASTER RELIEF & HOUSE DAMAGE STORAGE ====================
 
-export function isLegacyDisasterDemoId(id?: string): boolean {
-  return Boolean(id && /^dis-(?:[1-9]|1[0-5])$/.test(id));
-}
-
-export function getDeletedDisasterIds(): string[] {
-  try {
-    const raw = localStorage.getItem(userKey(DISASTER_DELETED_IDS_KEY));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function markDisasterIdsDeleted(ids: string[]): void {
-  if (!ids.length) return;
-  try {
-    const existing = new Set(getDeletedDisasterIds());
-    ids.forEach((id) => {
-      if (id) existing.add(id);
-    });
-    // Cap list to most recent 500 IDs to avoid unbounded growth
-    const trimmed = Array.from(existing).slice(-500);
-    localStorage.setItem(userKey(DISASTER_DELETED_IDS_KEY), JSON.stringify(trimmed));
-  } catch (err) {
-    console.error('Failed to persist deleted disaster IDs:', err);
-  }
-}
-
-export function unmarkDisasterIdDeleted(id: string): void {
-  if (!id) return;
-  try {
-    const filtered = getDeletedDisasterIds().filter((x) => x !== id);
-    localStorage.setItem(userKey(DISASTER_DELETED_IDS_KEY), JSON.stringify(filtered));
-  } catch {
-    // Ignore storage errors
-  }
-}
-
-export function getAllDisasterRecords(): DisasterDamageRecord[] {
-  try {
-    const raw = localStorage.getItem(userKey(DISASTER_STORAGE_KEY));
-    if (!raw) {
-      return [];
-    }
-    const parsed: DisasterDamageRecord[] = JSON.parse(raw);
-    const deletedSet = new Set(getDeletedDisasterIds());
-    // Filter out previous default demo seed records (dis-1 through dis-15) and tombstoned deletions
-    const cleanRecords = parsed.filter(
-      (r) => !isLegacyDisasterDemoId(r.id) && !deletedSet.has(r.id)
-    );
-    if (cleanRecords.length !== parsed.length) {
-      cleanRecords.forEach((r, i) => {
-        r.slNo = i + 1;
-      });
-      localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cleanRecords));
-    }
-    return cleanRecords;
-  } catch (err) {
-    console.error('Failed to load disaster records:', err);
-    return [];
-  }
-}
-
-export function replaceAllDisasterRecords(records: DisasterDamageRecord[]): DisasterDamageRecord[] {
-  const deletedSet = new Set(getDeletedDisasterIds());
-  const cleaned = records
-    .filter((r) => !isLegacyDisasterDemoId(r.id) && !deletedSet.has(r.id))
-    .map((r, i) => ({
-      ...r,
-      slNo: i + 1,
-    }));
-
-  try {
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cleaned));
-  } catch (err) {
-    console.error('Failed to replace disaster records in localStorage:', err);
-  }
-  return cleaned;
-}
-
-export function clearAllDisasterRecords(): void {
-  try {
-    const current = getAllDisasterRecords();
-    if (current.length > 0) {
-      markDisasterIdsDeleted(current.map((r) => r.id));
-    }
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify([]));
-  } catch (err) {
-    console.error('Failed to clear disaster records:', err);
-  }
-}
-
-export function getDisasterRecordById(id: string): DisasterDamageRecord | null {
-  const all = getAllDisasterRecords();
-  return all.find((r) => r.id === id) || null;
-}
-
-export function saveDisasterRecord(record: DisasterDamageRecord): DisasterDamageRecord {
-  unmarkDisasterIdDeleted(record.id);
-  const records = getAllDisasterRecords();
-  const now = new Date().toISOString();
-  const updated = {
-    ...record,
-    updatedAt: now,
-  };
-
-  const idx = records.findIndex((r) => r.id === record.id);
-  if (idx >= 0) {
-    records[idx] = updated;
-  } else {
-    records.push(updated);
-  }
-
-  // Re-sequence slNo
-  records.forEach((r, i) => {
-    r.slNo = i + 1;
-  });
-
-  try {
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(records));
-  } catch (err) {
-    console.error('Failed to save disaster record in localStorage:', err);
-  }
-  return updated;
-}
-
-export function saveBulkDisasterRecords(newRecords: DisasterDamageRecord[]): DisasterDamageRecord[] {
-  newRecords.forEach((r) => unmarkDisasterIdDeleted(r.id));
-  const existing = getAllDisasterRecords();
-  const map = new Map<string, DisasterDamageRecord>();
-
-  existing.forEach((r) => map.set(r.id, r));
-  newRecords.forEach((r) => map.set(r.id, r));
-
-  const combined = Array.from(map.values());
-  combined.forEach((r, i) => {
-    r.slNo = i + 1;
-  });
-
-  try {
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(combined));
-  } catch (err) {
-    console.error('Failed to save bulk disaster records:', err);
-  }
-  return combined;
-}
-
-export function deleteDisasterRecord(id: string): boolean {
-  markDisasterIdsDeleted([id]);
-  const records = getAllDisasterRecords();
-  const filtered = records.filter((r) => r.id !== id);
-  filtered.forEach((r, i) => {
-    r.slNo = i + 1;
-  });
-
-  try {
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(filtered));
-    return true;
-  } catch (err) {
-    console.error('Failed to delete disaster record:', err);
-    return false;
-  }
-}
+// Disaster damage records live only in Firestore (users/{uid}/disaster_records).
 
 export function createNewEmptyDisasterRecord(slNo: number = 1): DisasterDamageRecord {
   const now = new Date().toISOString();
@@ -513,22 +350,9 @@ export function createNewEmptyDisasterRecord(slNo: number = 1): DisasterDamageRe
   };
 }
 
+/** Report header for the house-damage register, taken from the RI Profile. */
 export function getDisasterEventConfig(): DisasterEventConfig {
   const profile = getRIProfile();
-  try {
-    const raw = localStorage.getItem(userKey(DISASTER_EVENT_CONFIG_KEY));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...parsed,
-        district: parsed.district?.trim() ? parsed.district : profile.district || 'Kendujhar',
-        tahasil: parsed.tahasil?.trim() ? parsed.tahasil : profile.tahasil || 'Champua',
-      };
-    }
-  } catch (err) {
-    console.error('Failed to load disaster event config:', err);
-  }
-
   return {
     id: 'event-current',
     eventName: 'House Damage & Relief Verification Register',
@@ -539,15 +363,6 @@ export function getDisasterEventConfig(): DisasterEventConfig {
     officerName: profile.riName || '',
     officerDesignation: profile.designation || 'Revenue Inspector',
   };
-}
-
-export function saveDisasterEventConfig(config: DisasterEventConfig): DisasterEventConfig {
-  try {
-    localStorage.setItem(userKey(DISASTER_EVENT_CONFIG_KEY), JSON.stringify(config));
-  } catch (err) {
-    console.error('Failed to save disaster event config:', err);
-  }
-  return config;
 }
 
 // ==================== COLUMN 2 CAMP (ANNEXURE-II) STORAGE HELPERS ====================

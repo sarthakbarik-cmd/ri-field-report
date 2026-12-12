@@ -9,16 +9,9 @@ import {
   HouseStructureType,
 } from '../../types';
 import {
-  getAllDisasterRecords,
-  saveDisasterRecord,
-  deleteDisasterRecord,
   createNewEmptyDisasterRecord,
   getDisasterEventConfig,
   getRIProfile,
-  clearAllDisasterRecords,
-  replaceAllDisasterRecords,
-  getDeletedDisasterIds,
-  markDisasterIdsDeleted,
 } from '../../utils/storage';
 import {
   saveCloudDisasterRecord,
@@ -26,7 +19,6 @@ import {
   deleteAllCloudDisasterRecords,
   fetchCloudDisasterRecords,
   subscribeToCloudDisasterRecords,
-  saveAllCloudDisasterRecords,
 } from '../../services/cloudSyncService';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { useAuth } from '../../lib/AuthContext';
@@ -129,194 +121,114 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
     setTimeout(() => setActionErrorMsg(null), 5000);
   };
 
-  // Authoritative reconciliation between Firestore snapshot and localStorage without resurrecting deleted rows
-  const reconcileCloudRecords = (cloudRecords: DisasterDamageRecord[], uid: string) => {
-    const deletedSet = new Set(getDeletedDisasterIds());
-    const local = getAllDisasterRecords();
-    const localMap = new Map<string, DisasterDamageRecord>();
-    local.forEach((r) => localMap.set(r.id, r));
+  // The register is online-only: Firestore's live list is the single source of truth.
+  // lastCloudRecords lets a failed save put the screen back to what the cloud holds.
+  const lastCloudRecords = useRef<DisasterDamageRecord[]>([]);
+  const notSavedMessage = (err: unknown, what: string) =>
+    err instanceof Error && err.message.startsWith('You are offline')
+      ? err.message
+      : `${what} Check your connection and try again.`;
 
-    const mergedMap = new Map<string, DisasterDamageRecord>();
-    const pendingCloudDeletes: string[] = [];
-    const pendingCloudUploads: DisasterDamageRecord[] = [];
-
-    // 1. Process cloud records: skip & finish deleting any locally tombstoned records
-    cloudRecords.forEach((cloudRec) => {
-      if (deletedSet.has(cloudRec.id)) {
-        pendingCloudDeletes.push(cloudRec.id);
-        return;
-      }
-
-      const localRec = localMap.get(cloudRec.id);
-      if (localRec && new Date(localRec.updatedAt || 0) > new Date(cloudRec.updatedAt || 0)) {
-        mergedMap.set(cloudRec.id, { ...localRec, userId: uid });
-      } else {
-        // Preserve local originalDataUrl on matching images if present
-        const hydratedImages = (cloudRec.images || []).map((cImg) => {
-          const matchingLocal = localRec?.images?.find((lImg) => lImg.id === cImg.id);
-          return matchingLocal?.originalDataUrl
-            ? { ...cImg, originalDataUrl: matchingLocal.originalDataUrl }
-            : cImg;
-        });
-        mergedMap.set(cloudRec.id, {
-          ...cloudRec,
-          userId: uid,
-          images: hydratedImages,
-        });
-      }
-    });
-
-    // 2. Process local-only records:
-    //    - If localRec.userId === uid, it was already synced earlier and deleted in Firestore -> do NOT resurrect!
-    //    - If !localRec.userId, it was created offline before sign-in -> keep & upload to Firestore.
-    local.forEach((localRec) => {
-      if (deletedSet.has(localRec.id) || mergedMap.has(localRec.id)) return;
-      if (!localRec.userId) {
-        const stamped = { ...localRec, userId: uid };
-        mergedMap.set(localRec.id, stamped);
-        pendingCloudUploads.push(stamped);
-      }
-    });
-
-    const reconciled = replaceAllDisasterRecords(
-      Array.from(mergedMap.values()).sort((a, b) => (a.slNo || 0) - (b.slNo || 0))
-    );
-    setRecords(reconciled);
+  const applyCloudRecords = (cloudRecords: DisasterDamageRecord[]) => {
+    lastCloudRecords.current = cloudRecords;
+    setRecords(cloudRecords);
     setCloudSyncStatus('synced');
-
-    if (reconciled.length === 0) {
+    if (cloudRecords.length === 0) {
       setSelectedRecordId(null);
       setCameraTargetRecordId('');
-    } else if (!selectedRecordId || !reconciled.some((r) => r.id === selectedRecordId)) {
-      setSelectedRecordId(reconciled[0].id);
-      setCameraTargetRecordId(reconciled[0].id);
-    }
-
-    // Finish deleting any tombstoned records that were still present in Firestore
-    if (pendingCloudDeletes.length > 0) {
-      Promise.all(pendingCloudDeletes.map((id) => deleteCloudDisasterRecord(uid, id).catch(() => {})));
-    }
-
-    // Upload genuinely new offline-created records
-    if (pendingCloudUploads.length > 0) {
-      Promise.all(pendingCloudUploads.map((rec) => saveCloudDisasterRecord(uid, rec).catch(() => {})));
+    } else {
+      setSelectedRecordId((current) => (current && cloudRecords.some((r) => r.id === current) ? current : cloudRecords[0].id));
+      setCameraTargetRecordId((current) => (current && cloudRecords.some((r) => r.id === current) ? current : cloudRecords[0].id));
     }
   };
 
-  // Load and reconcile local & cloud records on mount and when user auth state changes
   useEffect(() => {
-    loadAllRecords();
-
-    // Setup real-time listener if authenticated
-    if (user) {
-      const unsubscribe = subscribeToCloudDisasterRecords(user.uid, (cloudRecords) => {
-        reconcileCloudRecords(cloudRecords || [], user.uid);
-      });
-      return () => unsubscribe();
+    lastCloudRecords.current = [];
+    setRecords([]);
+    if (!user) {
+      setCloudSyncStatus('idle');
+      return;
     }
+    setCloudSyncStatus('syncing');
+    return subscribeToCloudDisasterRecords(
+      user.uid,
+      (cloudRecords) => applyCloudRecords(cloudRecords || []),
+      () => {
+        setCloudSyncStatus('error');
+        showErrorNotice('Could not load the damage register from the cloud. Check your connection and reload.');
+      },
+    );
   }, [user]);
 
-  const loadAllRecords = async () => {
-    const local = getAllDisasterRecords();
-    setRecords(local);
-    if (local.length > 0 && !selectedRecordId) {
-      setSelectedRecordId(local[0].id);
-      setCameraTargetRecordId(local[0].id);
-    }
-
-    if (user) {
-      setIsSyncingToCloud(true);
-      setCloudSyncStatus('syncing');
-      try {
-        const cloudRecords = await fetchCloudDisasterRecords(user.uid);
-        reconcileCloudRecords(cloudRecords || [], user.uid);
-      } catch (err: any) {
-        console.error('Error fetching cloud disaster records:', err);
-        setCloudSyncStatus('error');
-      } finally {
-        setIsSyncingToCloud(false);
-      }
-    }
-  };
-
-  // Manual Trigger: Force Sync All Active Disaster Records to Cloud
+  // Manual reload of the register from Firestore
   const handleManualCloudSync = async () => {
     if (!user) {
-      showErrorNotice('Please sign in with Google to sync disaster records with the Cloud.');
+      showErrorNotice('Please sign in with Google to open the damage register. Records are kept only in the cloud.');
       return;
     }
     setIsSyncingToCloud(true);
     setCloudSyncStatus('syncing');
     try {
-      // First push any pending tombstones to Firestore
-      const deletedIds = getDeletedDisasterIds();
-      if (deletedIds.length > 0) {
-        await Promise.all(deletedIds.map((id) => deleteCloudDisasterRecord(user.uid, id).catch(() => {})));
-      }
-      const local = getAllDisasterRecords().map((r) => ({ ...r, userId: user.uid }));
-      replaceAllDisasterRecords(local);
-      await saveAllCloudDisasterRecords(user.uid, local);
-      setRecords(local);
-      setCloudSyncStatus('synced');
-      setWatermarkSuccessMsg(`✓ Cloud Sync Complete! ${local.length} active damage record(s) synced to Firestore.`);
+      const cloudRecords = await fetchCloudDisasterRecords(user.uid);
+      applyCloudRecords(cloudRecords);
+      setWatermarkSuccessMsg(`✓ Reloaded ${cloudRecords.length} damage record(s) from the cloud.`);
       setTimeout(() => setWatermarkSuccessMsg(null), 5000);
     } catch (err: any) {
-      console.error('Manual cloud sync failed:', err);
+      console.error('Reloading disaster records failed:', err);
       setCloudSyncStatus('error');
-      showErrorNotice('Cloud Sync Error: ' + (err.message || 'Could not sync records'));
+      showErrorNotice('Could not reload the register from the cloud. Check your connection and try again.');
     } finally {
       setIsSyncingToCloud(false);
     }
   };
 
-  // Sync single record locally & to Cloud
+  // Save one record to Firestore. The screen updates at once; if the save fails it
+  // returns to what the cloud holds and says the change was not saved.
   const syncRecord = (record: DisasterDamageRecord): DisasterDamageRecord => {
-    const stampedRecord: DisasterDamageRecord = user ? { ...record, userId: user.uid } : record;
-    const updated = saveDisasterRecord(stampedRecord);
-    const all = getAllDisasterRecords();
-    setRecords(all);
-    if (user) {
-      setIsSyncingToCloud(true);
-      saveCloudDisasterRecord(user.uid, updated)
-        .then(() => {
-          setCloudSyncStatus('synced');
-        })
-        .catch((err: any) => {
-          console.error('Cloud sync single disaster record error:', err);
-          setCloudSyncStatus('error');
-        })
-        .finally(() => {
-          setIsSyncingToCloud(false);
-        });
+    if (!user) {
+      showErrorNotice('Sign in to save damage records. Records are kept only in the cloud.');
+      return record;
     }
-    return updated;
+    const stamped: DisasterDamageRecord = { ...record, userId: user.uid, updatedAt: new Date().toISOString() };
+    setRecords((prev) => {
+      const next = prev.some((r) => r.id === stamped.id)
+        ? prev.map((r) => (r.id === stamped.id ? stamped : r))
+        : [...prev, stamped];
+      return next.sort((a, b) => (a.slNo || 0) - (b.slNo || 0));
+    });
+    setIsSyncingToCloud(true);
+    saveCloudDisasterRecord(user.uid, stamped)
+      .then(() => setCloudSyncStatus('synced'))
+      .catch((err: any) => {
+        console.error('Saving disaster record failed:', err);
+        setCloudSyncStatus('error');
+        setRecords(lastCloudRecords.current);
+        showErrorNotice(notSavedMessage(err, `The record for ${stamped.name || 'this beneficiary'} was not saved.`));
+      })
+      .finally(() => setIsSyncingToCloud(false));
+    return stamped;
   };
 
   const confirmRemoveRecord = async (record: DisasterDamageRecord) => {
+    if (!user) return;
     setIsDeleting(true);
     try {
-      deleteDisasterRecord(record.id);
-      const remaining = getAllDisasterRecords();
+      await deleteCloudDisasterRecord(user.uid, record.id);
+      const remaining = records.filter((r) => r.id !== record.id);
       setRecords(remaining);
       setRecordToDelete(null);
-
       if (selectedRecordId === record.id) {
         setSelectedRecordId(remaining[0]?.id || null);
       }
       if (cameraTargetRecordId === record.id) {
         setCameraTargetRecordId(remaining[0]?.id || '');
       }
-
-      if (user) {
-        try {
-          await deleteCloudDisasterRecord(user.uid, record.id);
-        } catch (err) {
-          console.warn('Cloud delete disaster record error:', err);
-          showErrorNotice('Removed locally. Cloud delete will retry on next sync.');
-        }
-      }
       setWatermarkSuccessMsg(`✓ Deleted damage record for ${record.name || 'beneficiary'}.`);
       setTimeout(() => setWatermarkSuccessMsg(null), 4000);
+    } catch (err) {
+      console.warn('Cloud delete disaster record error:', err);
+      setRecordToDelete(null);
+      showErrorNotice(notSavedMessage(err, 'The record was not deleted.'));
     } finally {
       setIsDeleting(false);
     }
@@ -422,28 +334,22 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
     setShowEditModal(true);
   };
 
-  // Handle clearing the entire register (both localStorage and Cloud Firestore)
+  // Clear the entire register in Cloud Firestore
   const confirmClearEntireRegister = async () => {
+    if (!user) return;
     setIsDeleting(true);
     try {
-      const currentIds = records.map((r) => r.id);
-      markDisasterIdsDeleted(currentIds);
-      clearAllDisasterRecords();
+      await deleteAllCloudDisasterRecords(user.uid);
       setRecords([]);
       setSelectedRecordId(null);
       setCameraTargetRecordId('');
       setShowClearAllModal(false);
-
-      if (user) {
-        try {
-          await deleteAllCloudDisasterRecords(user.uid);
-        } catch (err) {
-          console.warn('Cloud clear error:', err);
-          showErrorNotice('Cleared locally. Cloud deletion will finish on next sync.');
-        }
-      }
-      setWatermarkSuccessMsg('✓ Register cleared permanently across local storage and Cloud.');
+      setWatermarkSuccessMsg('✓ Register cleared permanently from the cloud.');
       setTimeout(() => setWatermarkSuccessMsg(null), 4000);
+    } catch (err) {
+      console.warn('Cloud clear error:', err);
+      setShowClearAllModal(false);
+      showErrorNotice(notSavedMessage(err, 'The register was not cleared.'));
     } finally {
       setIsDeleting(false);
     }
@@ -710,7 +616,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
                   ? 'bg-blue-50 border-blue-300 text-blue-800 animate-pulse'
                   : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300'
               }`}
-              title={user ? 'Sync disaster records with Cloud Firestore' : 'Please log in to sync with Cloud'}
+              title={user ? 'Reload the register from the cloud' : 'Sign in to open the register'}
             >
               {isSyncingToCloud ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin text-blue-600" />
@@ -722,9 +628,9 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
                 <Cloud className="w-3.5 h-3.5 text-slate-600" />
               )}
               <span className="hidden sm:inline">
-                {isSyncingToCloud ? 'Syncing...' : cloudSyncStatus === 'synced' ? 'Cloud Synced' : 'Sync to Cloud'}
+                {isSyncingToCloud ? 'Saving…' : cloudSyncStatus === 'synced' ? 'Saved in cloud' : cloudSyncStatus === 'error' ? 'Not saved' : 'Reload'}
               </span>
-              <span className="sm:hidden">{isSyncingToCloud ? 'Syncing' : 'Sync'}</span>
+              <span className="sm:hidden">{isSyncingToCloud ? 'Saving' : 'Reload'}</span>
             </button>
 
             <button

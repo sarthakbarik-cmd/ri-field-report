@@ -334,6 +334,7 @@ export const saveCloudDisasterRecord = async (
   userId: string,
   record: DisasterDamageRecord
 ): Promise<void> => {
+  assertOnline();
   try {
     // Sanitize image payloads to strictly stay below Firestore's 1MB limit:
     // Strip original raw image blob, preserve watermarked evidence
@@ -362,20 +363,6 @@ export const saveCloudDisasterRecord = async (
     console.log('Successfully synced disaster record to cloud:', record.id);
   } catch (err) {
     console.error('Error saving Disaster Record to Firestore:', err);
-    throw err;
-  }
-};
-
-export const saveAllCloudDisasterRecords = async (
-  userId: string,
-  records: DisasterDamageRecord[]
-): Promise<void> => {
-  try {
-    for (const record of records) {
-      await saveCloudDisasterRecord(userId, record);
-    }
-  } catch (err) {
-    console.error('Error in batch sync of disaster records to Firestore:', err);
     throw err;
   }
 };
@@ -412,14 +399,16 @@ export const fetchCloudDisasterRecords = async (
 
     return results.sort((a, b) => (a.slNo || 0) - (b.slNo || 0));
   } catch (err) {
+    // Report the failure: an empty list would look like the register is empty.
     console.error('Error fetching Disaster Records from Firestore:', err);
-    return [];
+    throw err;
   }
 };
 
 export const subscribeToCloudDisasterRecords = (
   userId: string,
-  onUpdate: (records: DisasterDamageRecord[]) => void
+  onUpdate: (records: DisasterDamageRecord[]) => void,
+  onError?: (err: Error) => void
 ): Unsubscribe => {
   const recordsRef = collection(db, 'users', userId, 'disaster_records');
   return onSnapshot(
@@ -445,6 +434,7 @@ export const subscribeToCloudDisasterRecords = (
     },
     (err) => {
       console.error('Real-time disaster records sync listener error:', err);
+      onError?.(err);
     }
   );
 };
@@ -453,6 +443,7 @@ export const deleteCloudDisasterRecord = async (
   userId: string,
   recordId: string
 ): Promise<void> => {
+  assertOnline();
   const docPath = `users/${userId}/disaster_records/${recordId}`;
   try {
     const recordDocRef = doc(db, 'users', userId, 'disaster_records', recordId);
@@ -463,6 +454,7 @@ export const deleteCloudDisasterRecord = async (
 };
 
 export const deleteAllCloudDisasterRecords = async (userId: string): Promise<void> => {
+  assertOnline();
   const colPath = `users/${userId}/disaster_records`;
   try {
     const recordsRef = collection(db, 'users', userId, 'disaster_records');

@@ -37,17 +37,13 @@ import {
   fetchCloudLegalHeirCases,
   fetchCloudDisasterRecords,
   fetchCloudColumn2CampRecords,
-  deleteCloudDisasterRecord,
 } from '../services/cloudSyncService';
 import {
   getAllFarmerCases,
   setFarmerCasesFromCloud,
   getAllLegalHeirCases,
   setLegalHeirCasesFromCloud,
-  getAllDisasterRecords,
   getAllColumn2CampRecords,
-  getDeletedDisasterIds,
-  replaceAllDisasterRecords,
 } from '../utils/storage';
 
 interface DashboardProps {
@@ -96,8 +92,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     setFarmerCases(localFarmer);
     const localLegalHeir = getAllLegalHeirCases();
     setLegalHeirCases(localLegalHeir);
-    const localDisaster = getAllDisasterRecords();
-    setDisasterRecords(localDisaster);
+    setDisasterRecords([]);
     const localCamp = getAllColumn2CampRecords();
     setColumn2CampRecords(localCamp);
 
@@ -118,21 +113,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
         .catch(() => {});
 
       fetchCloudDisasterRecords(user.uid)
-        .then((drs) => {
-          const deletedSet = new Set(getDeletedDisasterIds());
-          const activeCloud = (drs || []).filter((r) => {
-            if (deletedSet.has(r.id)) {
-              deleteCloudDisasterRecord(user.uid, r.id).catch(() => {});
-              return false;
-            }
-            return true;
-          });
-          const localOnlyUnsynced = getAllDisasterRecords().filter(
-            (r) => !r.userId && !deletedSet.has(r.id) && !activeCloud.some((c) => c.id === r.id)
-          );
-          const reconciled = replaceAllDisasterRecords([...activeCloud, ...localOnlyUnsynced]);
-          setDisasterRecords(reconciled);
-        })
+        .then((drs) => setDisasterRecords(drs))
         .catch(() => {});
 
       fetchCloudColumn2CampRecords(user.uid)
@@ -167,8 +148,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       for (const lhc of legalHeirCases) {
         await saveCloudLegalHeirCase(user.uid, lhc);
       }
-      const activeDisasterRecords = getAllDisasterRecords();
-      for (const dr of activeDisasterRecords) {
+      for (const dr of disasterRecords) {
         await saveCloudDisasterRecord(user.uid, dr);
       }
       setSyncSuccessMsg(`Successfully synced all 5 modules (${totalAllCases} records) to Cloud Firestore!`);
