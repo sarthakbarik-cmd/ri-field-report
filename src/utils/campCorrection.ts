@@ -37,6 +37,9 @@ export const applyRtEntriesToRecord = (prev: Column2CampRecord, nextEntries: Col
 /** The offline case that belongs to a Column 2 record. */
 export const offlineCaseIdFor = (record: Pick<Column2CampRecord, 'id' | 'offlineCaseId'>) => record.offlineCaseId || `camp-correction-${record.id}`;
 
+/** RI remarks are asked only for an offline correction and print in its field enquiry report. */
+export const remarksReady = (record: Pick<Column2CampRecord, 'remarks'>) => (record.remarks ?? '').trim().length > 5;
+
 /** Why the offline correction reports cannot be prepared yet (empty when ready). */
 export function campReadiness(record: Column2CampRecord) {
   const groups = getNormalizedRtGroups(record);
@@ -45,6 +48,7 @@ export function campReadiness(record: Column2CampRecord) {
   if (record.bhulekhTenants && !allTenantStatusesSet(record.bhulekhTenants.map(tenant => tenant.status))) problems.push('Mark each Bhulekh tenant as alive or deceased first.');
   if (!living.some(heir => heir.isApplicant)) problems.push('Select at least one applicant in Annexure II.');
   if (!record.mouza.trim() || !record.khataNo.trim() || !groups.some(group => group.deceasedRtName.trim())) problems.push('Enter the mouza, khata and deceased recorded tenant.');
+  if (!remarksReady(record)) problems.push('Enter the RI remarks (more than 5 characters) for the field enquiry report.');
   return problems;
 }
 

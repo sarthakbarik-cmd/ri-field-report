@@ -8,7 +8,7 @@ import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, hei
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
-import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, offlineCaseIdFor, recordFromOldCase } from '../../utils/campCorrection';
+import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, offlineCaseIdFor, recordFromOldCase, remarksReady } from '../../utils/campCorrection';
 import { watchOfflineLetters } from '../../services/issuedReports';
 import {
   column2Counts, column2Items, defaultColumn2View, filterColumn2, villagesOf,
@@ -817,9 +817,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             <h2 className="font-bold">Khatas pending comma correction</h2>
             <p>To the Tahasildar, {riProfile.tahasil}. Please arrange comma correction for the khatas listed below so they can be entered in the official Column-2 portal.</p>
             <table className="w-full border-collapse text-sm"><thead><tr>
-              {['Village', 'Khata', 'Recorded tenants', 'Remarks', 'Intimation'].map(label => <th key={label} className="border p-2">{label}</th>)}
+              {['Village', 'Khata', 'Recorded tenants', 'Intimation'].map(label => <th key={label} className="border p-2">{label}</th>)}
             </tr></thead><tbody>{pendingComma.map(row => <tr key={row.id}>
-              {[row.mouza, row.khataNo, row.recordedTenantsText || row.deceasedRtName, row.remarks,
+              {[row.mouza, row.khataNo, row.recordedTenantsText || row.deceasedRtName,
                 [row.commaIntimationNumber, row.commaIntimationDate].filter(Boolean).join(' · ') || 'Pending'].map((value, index) =>
                 <td key={index} className="border p-2">{value}</td>)}
             </tr>)}</tbody></table>
@@ -1780,7 +1780,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </div>
               </div>
 
-              {/* Revenue Inspector Info & Remarks */}
+              {/* Revenue Inspector Info */}
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-3 border-t border-slate-200 text-xs">
                 <div className="space-y-2">
                   <label className="block font-bold text-slate-800 uppercase tracking-wider">
@@ -1803,20 +1803,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                       className="px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
                     />
                   </div>
-                </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="column2-ri-remarks" className="block font-bold text-slate-800 uppercase tracking-wider">
-                    RI remarks / recommendation (ମନ୍ତବ୍ୟ)
-                  </label>
-                  <textarea
-                    id="column2-ri-remarks"
-                    rows={3}
-                    value={record.remarks || ''}
-                    onChange={(e) => setRecord({ ...record, remarks: e.target.value })}
-                    placeholder="Printed in the field enquiry report of an offline correction."
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm"
-                  />
                 </div>
               </div>
             </div>
@@ -2088,10 +2074,20 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                       <option value="comma">Unavailable · Comma correction required</option>
                     </select>
                   </label>
-                  {record.correctionRoute === 'offline' && <button type="button" onClick={handleSendToKhana2}
-                    disabled={continuingCorrection} className="rounded border px-3 py-2">
-                    {continuingCorrection ? 'Opening reports…' : 'Prepare offline correction reports'}
-                  </button>}
+                  {record.correctionRoute === 'offline' && <div className="w-full space-y-2">
+                    {/* Asked only for an offline correction: printed in its field enquiry report. */}
+                    <label htmlFor="column2-ri-remarks" className="block text-sm font-semibold text-slate-800">
+                      RI remarks (field enquiry report) · ମନ୍ତବ୍ୟ</label>
+                    <textarea id="column2-ri-remarks" rows={3} value={record.remarks || ''}
+                      onChange={event => setRecord({ ...record, remarks: event.target.value })}
+                      placeholder="Your finding and recommendation after the field enquiry."
+                      className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
+                    {!remarksReady(record) && <p className="text-xs text-amber-800">Enter the RI remarks (more than 5 characters) to prepare the reports.</p>}
+                    <button type="button" onClick={handleSendToKhana2}
+                      disabled={continuingCorrection || !remarksReady(record)} className="rounded border px-3 py-2 disabled:opacity-50">
+                      {continuingCorrection ? 'Opening reports…' : 'Prepare offline correction reports'}
+                    </button>
+                  </div>}
                   {(record.correctionRoute === 'portal' || (!record.correctionRoute && record.annexure3Entered)) &&
                     <label>Official portal entry date
                       <input type="date" className="ml-2 rounded border p-2" max={dispatchDate()}
