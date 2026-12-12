@@ -22,6 +22,8 @@ interface Step6ReviewReportProps {
   onCompleteCase: () => void;
   completing?: boolean;
   language: 'en' | 'or';
+  /** Issued and not open for revision: the earlier steps cannot be edited. */
+  locked?: boolean;
 }
 
 export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
@@ -30,6 +32,7 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
   onCompleteCase,
   completing = false,
   language,
+  locked = false,
 }) => {
 
   const doc = caseData.rorDocument;
@@ -65,6 +68,7 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
         <div className="flex items-center space-x-3">
           <button
             onClick={() => onEditStep(5)}
+            disabled={locked}
             className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
             title="Back to Step 5"
           >
@@ -87,13 +91,13 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          {!locked && <button
             onClick={() => onEditStep(4)}
             className="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs transition flex items-center space-x-1.5"
           >
             <Edit3 className="w-4 h-4 text-blue-600" />
             <span>Edit Genealogy / Data</span>
-          </button>
+          </button>}
 
           {caseData.status !== 'Completed' && (
           <button

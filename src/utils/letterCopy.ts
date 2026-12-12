@@ -1,0 +1,118 @@
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { PDFDocument } from 'pdf-lib';
+
+GlobalWorkerOptions.workerSrc = workerUrl;
+
+/** Kept copies of signed paper letters are shrunk to roughly this size per page. */
+export const COPY_PAGE_BYTES = 300 * 1024;
+export const COPY_MAX_PAGES = 15;
+const DPI = 150;
+const A4_WIDTH_PT = 595.28;
+const QUALITIES = [0.7, 0.6, 0.5, 0.4, 0.32, 0.25];
+
+type Page = { canvas: HTMLCanvasElement; widthPt: number; heightPt: number };
+
+function grayscale(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('2d')!;
+  const image = context.getImageData(0, 0, canvas.width, canvas.height);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const y = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]);
+    data[i] = data[i + 1] = data[i + 2] = y;
+  }
+  context.putImageData(image, 0, 0);
+}
+
+function blank(width: number, height: number) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width));
+  canvas.height = Math.max(1, Math.round(height));
+  const context = canvas.getContext('2d')!;
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  return { canvas, context };
+}
+
+async function pdfPages(file: File, progress?: (message: string) => void): Promise<Page[]> {
+  const pdf = await getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  try {
+    if (pdf.numPages > COPY_MAX_PAGES) throw new Error(`Choose a copy of up to ${COPY_MAX_PAGES} pages.`);
+    const pages: Page[] = [];
+    for (let number = 1; number <= pdf.numPages; number++) {
+      progress?.(`Shrinking page ${number} of ${pdf.numPages}…`);
+      const page = await pdf.getPage(number);
+      const base = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: DPI / 72 });
+      const { canvas, context } = blank(viewport.width, viewport.height);
+      await page.render({ canvas, canvasContext: context, viewport }).promise;
+      grayscale(canvas);
+      pages.push({ canvas, widthPt: base.width, heightPt: base.height });
+      page.cleanup();
+    }
+    return pages;
+  } finally {
+    await pdf.destroy();
+  }
+}
+
+async function photoPage(file: File): Promise<Page> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  try {
+    // A phone photo is fitted to an A4-wide page at 150 dpi.
+    const widthPx = Math.min(bitmap.width, Math.round(A4_WIDTH_PT / 72 * DPI));
+    const heightPx = Math.round(bitmap.height * widthPx / bitmap.width);
+    const { canvas, context } = blank(widthPx, heightPx);
+    context.drawImage(bitmap, 0, 0, widthPx, heightPx);
+    grayscale(canvas);
+    return { canvas, widthPt: A4_WIDTH_PT, heightPt: A4_WIDTH_PT * heightPx / widthPx };
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function jpeg(canvas: HTMLCanvasElement, quality: number) {
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+  if (!blob) throw new Error('This device could not shrink the copy.');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/** Lowers quality, then resolution, until the page fits the size limit. */
+async function shrinkPage(page: Page) {
+  let canvas = page.canvas;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    for (const quality of QUALITIES) {
+      const bytes = await jpeg(canvas, quality);
+      if (bytes.byteLength <= COPY_PAGE_BYTES) return bytes;
+    }
+    const smaller = blank(canvas.width * 0.8, canvas.height * 0.8);
+    smaller.context.drawImage(canvas, 0, 0, smaller.canvas.width, smaller.canvas.height);
+    canvas = smaller.canvas;
+  }
+  return jpeg(canvas, QUALITIES[QUALITIES.length - 1]);
+}
+
+/**
+ * Turns a signed paper letter (a scanned PDF or a phone photo) into a small grayscale PDF of about
+ * 150 dpi and at most ~300 KB a page. Only this copy is kept; the original file is not stored.
+ */
+export async function shrinkLetterCopy(file: File, progress?: (message: string) => void) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isPdf && !file.type.startsWith('image/')) throw new Error('Choose a PDF or a photo of the letter.');
+  if (!file.size) throw new Error('The chosen file is empty.');
+  let pages: Page[];
+  try {
+    pages = isPdf ? await pdfPages(file, progress) : [await photoPage(file)];
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Choose')) throw error;
+    throw new Error(isPdf ? 'Could not read this PDF. Choose a readable PDF without a password.' : 'Could not read this photo. Choose a JPEG or PNG.');
+  }
+  const out = await PDFDocument.create();
+  for (const [index, page] of pages.entries()) {
+    progress?.(`Compressing page ${index + 1} of ${pages.length}…`);
+    const image = await out.embedJpg(await shrinkPage(page));
+    out.addPage([page.widthPt, page.heightPt]).drawImage(image, { x: 0, y: 0, width: page.widthPt, height: page.heightPt });
+    page.canvas.width = page.canvas.height = 0;
+  }
+  return out.save();
+}

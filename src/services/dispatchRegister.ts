@@ -3,6 +3,7 @@ import type { CaseData, LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
 import { Bytes, collection, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import type { createGoogleDriveConnection } from './googleDrive';
+import { writeSnapshotParts } from './snapshotParts';
 import { auth, db } from '../lib/firebase';
 
 export const letterTypes = ['Birth enquiry', 'Death enquiry', 'Genealogy', 'Land schedule', 'Grievance', 'Annexure III', 'Legal Heir Enquiry', 'Other'] as const;
@@ -45,6 +46,17 @@ export interface DispatchEntry extends LetterDraft {
   snapshots?: IssuedSnapshot[];
   /** A locked report opened for revision; it locks again when the revision is saved. */
   revisionOpen?: boolean;
+  /** A letter prepared outside the app: the register gives its number; a shrunk copy may be attached later. */
+  manual?: boolean;
+  copies?: LetterCopy[];
+}
+
+export interface LetterCopy {
+  rev: number;
+  date: string;
+  savedAt: string;
+  parts: number;
+  size: number;
 }
 
 export interface IssuedSnapshot {
@@ -126,7 +138,11 @@ function dispatchTask(uid: string, entry: DispatchEntry) {
 
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>, signature?: string,
   buildPdf?: (number: number, date: string) => Promise<Uint8Array>,
-  archive?: { drive?: DriveDispatchArchive; incoming?: IncomingDispatchLink; reserveDraft?: boolean; scan?: Uint8Array }) {
+  archive?: { drive?: DriveDispatchArchive; incoming?: IncomingDispatchLink; reserveDraft?: boolean; scan?: Uint8Array;
+    /** The issued letter page, given its number and date: saved as Rev. 0 instead of a PDF. */
+    snapshot?: (number: number, date: string) => string;
+    /** Reserve a number for a letter prepared outside the app. */
+    manual?: boolean }) {
   const date = dispatchDate();
   const year = register(uid, date.slice(0, 4));
   const entry = doc(year, 'entries', id);
@@ -144,6 +160,11 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       if (archive.drive) issued.driveArchive = archive.drive;
       if (archive.reserveDraft) issued.filingStatus = 'draft';
       if (archive.incoming) issued.incoming = archive.incoming;
+      if (archive.manual) issued.manual = true;
+      if (archive.snapshot) {
+        const savedAt = new Date().toISOString();
+        issued.snapshots = [{ rev: 0, date, savedAt, parts: writeSnapshotParts(transaction, entry, 0, archive.snapshot(issued.number, date)) }];
+      }
     }
     if (buildPdf) {
       const pdf = await buildPdf(issued.number, date);
@@ -239,7 +260,6 @@ function entryRef(uid: string, entry: DispatchEntry) {
   return doc(register(uid, entry.date.slice(0, 4)), 'entries', entry.id);
 }
 
-export { readProfileSignature as readDispatchSignature, saveProfileSignature as saveDispatchSignature } from './profileSignatures';
 
 export async function readIssuedSignature(uid: string, entry: DispatchEntry) {
   if (!entry.signedBy) return undefined;

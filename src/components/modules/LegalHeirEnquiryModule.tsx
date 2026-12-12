@@ -50,6 +50,7 @@ import {
   getRIProfile,
 } from '../../utils/storage';
 import { CaseDispatchPanel } from '../common/CaseDispatchPanel';
+import { useIssuedReport } from '../common/ReportPreviewAction';
 import {
   saveCloudLegalHeirCase,
   fetchCloudLegalHeirCases,
@@ -110,6 +111,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   });
 
   const reportData = htmlPreview.report ?? caseData;
+  // After issue the case is locked until a revision is opened on the report.
+  const { locked: legalLocked, entry: issuedEntry } = useIssuedReport('legal-heir', user ? caseData.id : undefined);
   function reportTenantOptions(data: LegalHeirEnquiryCase) {
     if (!data.bhulekhRorSource) return [];
     return data.bhulekhReportTenants ?? parseRecordedTenants(data.bhulekhTenantsText || '', data.mouza)
@@ -446,6 +449,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
   // Save active case (Local + Cloud + RT Vault update)
   const handleSaveCase = async () => {
+    if (legalLocked) {
+      setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report to change it.' });
+      return;
+    }
     if (!user) {
       setActionNotice({ type: 'error', message: 'Sign in to save Legal Heir cases. Cases are kept only in the cloud.' });
       return;
@@ -1005,8 +1012,15 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       {/* ==================== 3. ACTIVE EDITOR VIEW ==================== */}
       {viewMode === 'editor' && (
         <div className="space-y-6">
+          {issuedEntry && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden">
+              {legalLocked
+                ? `Issued as Dispatch No. ${issuedEntry.number}. This case is locked; use Revise on the report to change it.`
+                : `Revision open for Dispatch No. ${issuedEntry.number}. Edit the case, then save the revision on the report.`}
+            </div>
+          )}
           {activeTab === 'form' ? (
-            <div className="space-y-6">
+            <fieldset disabled={legalLocked} className="m-0 min-w-0 space-y-6 border-0 p-0">
               
               {/* Top Case Meta Grid */}
               <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
@@ -1578,7 +1592,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
               </div>
 
-            </div>
+            </fieldset>
           ) : (
             /* ==================== 4. OFFICIAL A4 PRINT PREVIEW ==================== */
             <div className="case-report space-y-4">

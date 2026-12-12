@@ -12,6 +12,7 @@ import { Step3SelectRTs } from './Step3SelectRTs';
 import { Step4LegalHeirs } from './Step4LegalHeirs';
 import { Step5FieldVerification } from './Step5FieldVerification';
 import { Step6ReviewReport } from './Step6ReviewReport';
+import { useIssuedReport } from '../common/ReportPreviewAction';
 
 interface NewCaseWorkflowProps {
   caseData: CaseData;
@@ -26,18 +27,23 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
   language,
   initialStep = 1,
 }) => {
-  const [currentStep, setCurrentStep] = useState<number>(initialStep);
+  const [requestedStep, setCurrentStep] = useState<number>(initialStep);
+  // An issued report locks the case at its report until the officer opens a revision there.
+  const { locked, entry: issuedEntry } = useIssuedReport('offline-correction', caseData.id);
+  const currentStep = locked ? 6 : requestedStep;
   const [maxReachedStep, setMaxReachedStep] = useState<number>(initialStep);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState('');
 
   const goToStep = (step: number) => {
+    if (locked) return;
     setCurrentStep(step);
     if (step > maxReachedStep) setMaxReachedStep(step);
   };
 
   // Helper to persist partial updates
   const handlePartialUpdate = (updates: Partial<CaseData>) => {
+    if (locked) return caseData;
     let newCase = { ...caseData, ...updates };
 
     // Automatically update Case ID if draft ID and doc fields exist
@@ -95,6 +101,11 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
 
       {/* Workflow Step Views */}
       <main className="px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        {issuedEntry && <div className="mx-auto mb-3 max-w-5xl rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden">
+          {locked
+            ? (odia ? `ପ୍ରେରଣ ସଂଖ୍ୟା ${issuedEntry.number} ରେ ଜାରି। ମାମଲା ଲକ୍; ପରିବର୍ତ୍ତନ ପାଇଁ ତଳେ "ସଂଶୋଧନ" ବ୍ୟବହାର କରନ୍ତୁ।` : `Issued as Dispatch No. ${issuedEntry.number}. This case is locked; use Revise below to change it.`)
+            : (odia ? `ପ୍ରେରଣ ସଂଖ୍ୟା ${issuedEntry.number} ସଂଶୋଧନ ପାଇଁ ଖୋଲା। ସଂଶୋଧନ କରି ରିପୋର୍ଟରେ ସଂରକ୍ଷଣ କରନ୍ତୁ।` : `Revision open for Dispatch No. ${issuedEntry.number}. Edit the case, then save the revision on the report.`)}
+        </div>}
         {currentStep === 1 && (
           <section className="mx-auto max-w-4xl space-y-4 rounded-xl border border-slate-200 bg-white p-5">
             <h2 className="text-xl font-bold">{odia ? 'ଭୂଲେଖରୁ ଖତିୟାନ ବାଛନ୍ତୁ' : 'Select a Bhulekh Record of Rights'}</h2>
@@ -155,6 +166,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
             {completeError && <p role="alert" className="mx-auto max-w-5xl p-2 text-sm text-rose-800">{completeError}</p>}
             <Step6ReviewReport
               caseData={caseData}
+              locked={locked}
               completing={completing}
               onEditStep={(step) => { if (!completing) goToStep(step); }}
               onCompleteCase={async () => {

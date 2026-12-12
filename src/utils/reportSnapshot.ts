@@ -73,14 +73,50 @@ export async function captureReportPage(report: HTMLElement) {
   return page.outerHTML;
 }
 
-/** Puts the Dispatch number line at the top of a captured page. */
+const numberText = ({ number, rev }: IssueMark) => rev ? `${number} (Rev. ${rev})` : String(number);
+
+/**
+ * Writes the number into the report's own number slot if it has one (Khana-2's number line, Legal Heir's
+ * Letter No. / Date); otherwise adds a number line at the top. Returns a function that restores the page.
+ */
+function markPage(page: Element, mark: IssueMark) {
+  const restore: (() => void)[] = [];
+  const set = (element: Element, text: string) => {
+    const before = element.textContent;
+    element.textContent = text;
+    restore.push(() => { element.textContent = before; });
+  };
+  const line = page.querySelector('[data-draft-dispatch]');
+  const number = page.querySelector('[data-dispatch-number]');
+  const date = page.querySelector('[data-dispatch-date]');
+  // The slot is not pre-wrapped: keep the gap before the date with em spaces.
+  if (line) set(line, issueLineText(mark).replace(/ {2,}/, '\u2003\u2003'));
+  if (number) set(number, `Letter No.: ${numberText(mark)}`);
+  if (date) set(date, `Date: ${displayDate(mark.date)}`);
+  if (!line && !number) {
+    const added = page.ownerDocument.importNode(issueLine(mark), true);
+    lineHost(page).prepend(added);
+    restore.push(() => added.remove());
+  }
+  return () => restore.reverse().forEach(undo => undo());
+}
+
+/** Puts the Dispatch number on a captured page. */
 export function withIssueLine(html: string, mark: IssueMark) {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const page = parsed.body.firstElementChild;
   if (!page) throw new Error('The report page is empty.');
   page.querySelectorAll(`[${issueLineAttribute}]`).forEach(element => element.remove());
-  lineHost(page).prepend(parsed.importNode(issueLine(mark), true));
+  markPage(page, mark);
   return page.outerHTML;
+}
+
+/** Dispatch letters are captured with ⟦N⟧ / ⟦D⟧ where the number and date go; this fills them in. */
+export const LETTER_NUMBER_TOKEN = '⟦N⟧';
+export const LETTER_DATE_TOKEN = '⟦D⟧';
+export function fillLetterTokens(html: string, mark: IssueMark) {
+  const local = (text: string) => mark.language === 'or' ? text.replace(/[0-9]/g, digit => '୦୧୨୩୪୫୬୭୮୯'[Number(digit)]) : text;
+  return html.split(LETTER_NUMBER_TOKEN).join(local(numberText(mark))).split(LETTER_DATE_TOKEN).join(local(displayDate(mark.date)));
 }
 
 /** Visible text of a report, for telling whether the case changed after issue. */
@@ -147,16 +183,16 @@ export async function printLiveReport(targetId: string, mark?: IssueMark, footer
   const target = document.getElementById(targetId);
   if (!target || printing) return;
   printing = true;
-  const line = mark ? issueLine(mark) : undefined;
+  // The slots are React-rendered: they change only for the print and are restored afterwards.
+  const restore = mark ? markPage(target, mark) : () => {};
   try {
-    if (line) lineHost(target).prepend(line);
     await ready(target);
   } catch (error) {
-    line?.remove();
+    restore();
     printing = false;
     throw error;
   }
-  printElement(target, footer, () => line?.remove());
+  printElement(target, footer, restore);
 }
 
 /** Prints a saved page exactly as issued. */

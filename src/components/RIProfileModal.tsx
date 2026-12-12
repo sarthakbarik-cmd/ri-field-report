@@ -1,5 +1,4 @@
 import { odiaProfileLabels } from '../utils/profileOdia';
-import { ProfileSignatures } from './ProfileSignatures';
 import { RIJurisdictionPicker, type RIJurisdictionSelection } from './RIJurisdictionPicker';
 import React, { useState } from 'react';
 import { Shield, Save, X, User, MapPin, FileText, CheckCircle2, Building, Phone, Briefcase, Hash } from 'lucide-react';
@@ -393,7 +392,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
               <h3 className="font-semibold">Google Drive</h3>
               <p className="text-sm">{driveSession
                 ? t('Connected for all workspaces', 'ସମସ୍ତ କାର୍ଯ୍ୟକ୍ଷେତ୍ର ପାଇଁ ସଂଯୁକ୍ତ') + ' · ' + driveSession.account
-                : t('Connect once to file incoming letters and issued PDFs across the site.', 'ସମସ୍ତ କାର୍ଯ୍ୟକ୍ଷେତ୍ରରେ ପ୍ରାପ୍ତ ପତ୍ର ଓ ଜାରି PDF ସଂରକ୍ଷଣ ପାଇଁ ଥରେ ଯୋଡ଼ନ୍ତୁ।')}</p>
+                : t('Connect once to file incoming letters.', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ ପାଇଁ ଥରେ ଯୋଡ଼ନ୍ତୁ।')}</p>
               <button type="button" disabled={connectingDrive} onClick={() => void authorizeDrive()}
                 className="rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
                 {connectingDrive ? t('Connecting…', 'ସଂଯୋଗ ହେଉଛି…')
@@ -402,7 +401,6 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
               </button>
               {driveError && <p role="alert" className="text-sm text-rose-800">{driveError}</p>}
             </section>}
-            {user && <ProfileSignatures uid={user.uid} />}
           </form>
         )}
       </div>
