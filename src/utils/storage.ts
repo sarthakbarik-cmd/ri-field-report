@@ -24,6 +24,7 @@ const DISASTER_STORAGE_KEY = 'disaster_relief_cases_v1';
 const DISASTER_DELETED_IDS_KEY = 'disaster_relief_deleted_ids_v1';
 const DISASTER_EVENT_CONFIG_KEY = 'disaster_event_config_v1';
 const COLUMN_2_CAMP_STORAGE_KEY = 'column_2_camp_annexure2_records_v1';
+// Kept only so an old pencil signature left in the browser is cleared.
 const RI_SAVED_SIGNATURE_KEY = 'ri_saved_pencil_signature_v1';
 const RT_VAULT_KEY = 'offline_rt_genealogies_vault_v2';
 
@@ -380,26 +381,6 @@ export function setColumn2CampRecordsFromCloud(records: Column2CampRecord[]): vo
 
 export function getAllColumn2CampRecords(): Column2CampRecord[] {
   return column2CampRecords;
-}
-
-export function getSavedRISignature(): string {
-  try {
-    return localStorage.getItem(userKey(RI_SAVED_SIGNATURE_KEY)) || '';
-  } catch {
-    return '';
-  }
-}
-
-export function saveRISignature(dataUrl: string): void {
-  try {
-    if (dataUrl) {
-      localStorage.setItem(userKey(RI_SAVED_SIGNATURE_KEY), dataUrl);
-    } else {
-      localStorage.removeItem(userKey(RI_SAVED_SIGNATURE_KEY));
-    }
-  } catch (err) {
-    console.error('Failed to save RI signature:', err);
-  }
 }
 
 export function createNewEmptyColumn2CampRecord(): Column2CampRecord {
