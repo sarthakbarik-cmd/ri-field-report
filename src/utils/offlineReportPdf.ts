@@ -1,6 +1,7 @@
 import html2canvas from 'html2canvas-pro';
 import { jsPDF } from 'jspdf';
 import { letterNumberLine } from './dispatchLetter';
+import { renderReportPdfOnServer, serverPdfUnavailable } from './serverReportPdf';
 
 function repaginateAnnexure(snapshot: HTMLElement) {
   const originals = Array.from(snapshot.querySelectorAll<HTMLElement>(':scope > .annexure-iii-page'));
@@ -53,19 +54,40 @@ function repaginateAnnexure(snapshot: HTMLElement) {
   }
 }
 
-export async function renderOfflineReportPdf(report: HTMLElement, number?: number, date?: string) {
+/** A copy of the report as it prints: no buttons or screen-only parts, with the dispatch number filled in. */
+function printableSnapshot(report: HTMLElement, number?: number, date?: string) {
   const snapshot = report.cloneNode(true) as HTMLElement;
-  snapshot.removeAttribute('id');
-  const mount = document.createElement('div');
-  mount.className = 'offline-report-pdf';
-  mount.setAttribute('aria-hidden', 'true');
-  mount.append(snapshot);
   snapshot.querySelectorAll('button, .print\\:hidden, [hidden]').forEach(element => element.remove());
   const heading = snapshot.querySelector('[data-draft-dispatch]');
   if (number !== undefined && date) {
     if (!heading) throw new Error('The report is missing its dispatch number field.');
     heading.textContent = letterNumberLine('or', String(number), date);
   }
+  return snapshot;
+}
+
+/**
+ * The Khana-2 report PDF: real text with print page breaks, made by headless Chrome
+ * from the same page and print styles as "Print / Save as PDF". If the PDF function
+ * cannot be reached, the older picture-per-page PDF is made in the browser instead.
+ */
+export async function renderOfflineReportPdf(report: HTMLElement, number?: number, date?: string) {
+  const snapshot = printableSnapshot(report, number, date);
+  try {
+    return await renderReportPdfOnServer(snapshot);
+  } catch (error) {
+    if (!serverPdfUnavailable(error)) throw error;
+    console.warn('The PDF function is unavailable; using the browser picture PDF.', error);
+    return renderPicturePdf(snapshot);
+  }
+}
+
+async function renderPicturePdf(snapshot: HTMLElement) {
+  snapshot.removeAttribute('id');
+  const mount = document.createElement('div');
+  mount.className = 'offline-report-pdf';
+  mount.setAttribute('aria-hidden', 'true');
+  mount.append(snapshot);
 
   document.body.append(mount);
   try {

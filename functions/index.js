@@ -42,3 +42,28 @@ export const bhunakshaLookup = onCall({
 });
 
 export { revenueCalendar } from './revenue-calendar.js';
+
+export const renderReportPdf = onCall({
+  region: 'asia-south1',
+  cors: ['https://revenue.shopodisha.in', 'https://osrfoa-b23ae.web.app'],
+  memory: '2GiB',
+  cpu: 1,
+  concurrency: 2,
+  maxInstances: 3,
+  timeoutSeconds: 60,
+}, async ({ auth, data }) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Sign in to prepare the report PDF.');
+  const { html, css } = data ?? {};
+  const { MAX_HTML, MAX_CSS, renderReportPdf: render } = await import('./report-pdf.js');
+  if (typeof html !== 'string' || !html.trim() || html.length > MAX_HTML || typeof css !== 'string' || css.length > MAX_CSS) {
+    throw new HttpsError('invalid-argument', 'The report is empty or too large to prepare as a PDF.');
+  }
+  try {
+    const pdf = await render({ html, css });
+    return { pdf: pdf.toString('base64') };
+  } catch (error) {
+    if (error.code === 'too-large') throw new HttpsError('failed-precondition', 'The report PDF is larger than 6 MB.');
+    console.error('Report PDF rendering failed', { uid: auth.uid, reason: error.message });
+    throw new HttpsError('internal', 'The report PDF could not be prepared. Try again.');
+  }
+});
