@@ -45,9 +45,7 @@ import {
 import { AutoFitScaleContainer } from '../common/AutoFitScaleContainer';
 import { RevenueLineGenealogyTree } from '../common/RevenueLineGenealogyTree';
 import {
-  getAllLegalHeirCases,
-  saveLegalHeirCase,
-  deleteLegalHeirCase,
+  setLegalHeirCasesFromCloud,
   createNewEmptyLegalHeirCase,
   getRIProfile,
 } from '../../utils/storage';
@@ -157,31 +155,19 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     loadAllSavedCases();
   }, [user]);
 
+  // Legal Heir is online-only: saved cases come from Firestore alone.
   const loadAllSavedCases = async () => {
-    const local = getAllLegalHeirCases();
-    setSavedCasesList(local);
-
-    if (user) {
-      try {
-        const cloudCases = await fetchCloudLegalHeirCases(user.uid);
-        if (cloudCases && cloudCases.length > 0) {
-          const mergedMap = new Map<string, LegalHeirEnquiryCase>();
-          local.forEach((c) => mergedMap.set(c.id, c));
-          cloudCases.forEach((c) => {
-            const existing = mergedMap.get(c.id);
-            if (!existing || new Date(c.updatedAt || 0) > new Date(existing.updatedAt || 0)) {
-              mergedMap.set(c.id, c);
-              saveLegalHeirCase(c);
-            }
-          });
-          const mergedList = Array.from(mergedMap.values()).sort(
-            (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-          );
-          setSavedCasesList(mergedList);
-        }
-      } catch (err) {
-        console.error('Failed to sync cloud legal heir cases:', err);
-      }
+    if (!user) {
+      setSavedCasesList([]);
+      setLegalHeirCasesFromCloud([]);
+      return;
+    }
+    try {
+      const cloudCases = await fetchCloudLegalHeirCases(user.uid);
+      setSavedCasesList(cloudCases);
+      setLegalHeirCasesFromCloud(cloudCases);
+    } catch {
+      setActionNotice({ type: 'error', message: 'Could not load your Legal Heir cases from the cloud. Check your connection and reload.' });
     }
   };
 
@@ -459,6 +445,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
   // Save active case (Local + Cloud + RT Vault update)
   const handleSaveCase = async () => {
+    if (!user) {
+      setActionNotice({ type: 'error', message: 'Sign in to save Legal Heir cases. Cases are kept only in the cloud.' });
+      return;
+    }
     const wasCompleted = caseData.status !== 'Draft';
     const isReportGenerated = activeTab === 'report' || wasCompleted;
     const savedAt = new Date().toISOString();
@@ -472,19 +462,18 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length),
     };
 
-    saveLegalHeirCase(updated);
+    try {
+      await saveCloudLegalHeirCase(user.uid, updated);
+    } catch (err) {
+      console.error('Failed to save to cloud:', err);
+      setActionNotice({ type: 'error', message: err instanceof Error && err.message.startsWith('You are offline')
+        ? err.message
+        : 'The case was not saved to the cloud. Check your connection and try again.' });
+      return;
+    }
     setCaseData(updated);
 
-    // Sync to Cloud Firestore if logged in
-    if (user) {
-      try {
-        await saveCloudLegalHeirCase(user.uid, updated);
-      } catch (err) {
-        console.error('Failed to sync to cloud:', err);
-      }
-    }
-
-    if (user && isReportGenerated) {
+    if (isReportGenerated) {
       try {
         await saveFamiliesFromCompletedCase(user.uid, { kind: 'LEGAL_HEIR_ENQUIRY', data: updated });
       } catch {
@@ -534,11 +523,11 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     if (!caseToDelete) return;
     setIsDeleting(true);
     try {
-      deleteLegalHeirCase(caseToDelete.id);
-      if (user) {
-        await deleteCloudLegalHeirCase(user.uid, caseToDelete.id);
-      }
-      setSavedCasesList((prev) => prev.filter((c) => c.id !== caseToDelete.id));
+      if (!user) throw new Error('Sign in to delete Legal Heir cases.');
+      await deleteCloudLegalHeirCase(user.uid, caseToDelete.id);
+      const remaining = savedCasesList.filter((c) => c.id !== caseToDelete.id);
+      setSavedCasesList(remaining);
+      setLegalHeirCasesFromCloud(remaining);
       if (caseData.id === caseToDelete.id) {
         setCaseData(createNewEmptyLegalHeirCase());
         setViewMode('list');
@@ -546,6 +535,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       setCaseToDelete(null);
     } catch (err) {
       console.error('Delete error:', err);
+      setActionNotice({ type: 'error', message: err instanceof Error && /^(You are offline|Sign in)/.test(err.message)
+        ? err.message
+        : 'The case was not deleted. Check your connection and try again.' });
+      setCaseToDelete(null);
     } finally {
       setIsDeleting(false);
     }

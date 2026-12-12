@@ -377,6 +377,7 @@ export const deleteCloudDisasterCase = async (userId: string, caseId: string): P
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY CLOUD SYNC ====================
 
 export const saveCloudLegalHeirCase = async (userId: string, legalHeirData: LegalHeirEnquiryCase): Promise<void> => {
+  assertOnline();
   try {
     const sanitized = JSON.parse(JSON.stringify({
       ...legalHeirData,
@@ -406,12 +407,14 @@ export const fetchCloudLegalHeirCases = async (userId: string): Promise<LegalHei
     });
     return results.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
   } catch (err) {
+    // Report the failure: an empty list would look like the account has no cases.
     console.error('Error fetching Legal Heir cases from Firestore:', err);
-    return [];
+    throw err;
   }
 };
 
 export const deleteCloudLegalHeirCase = async (userId: string, caseId: string): Promise<void> => {
+  assertOnline();
   try {
     const caseDocRef = doc(db, 'users', userId, 'cases', caseId);
     await deleteDoc(caseDocRef);

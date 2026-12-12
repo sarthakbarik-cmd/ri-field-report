@@ -425,52 +425,16 @@ export function deleteDisasterCase(id: string): void {
 
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY HELPERS ====================
 
+// Legal Heir cases live only in Firestore. Screens that load them from the cloud
+// put the list here so dispatch numbering can read it. Nothing is written to the browser.
+let legalHeirCases: LegalHeirEnquiryCase[] = [];
+
+export function setLegalHeirCasesFromCloud(cases: LegalHeirEnquiryCase[]): void {
+  legalHeirCases = cases;
+}
+
 export function getAllLegalHeirCases(): LegalHeirEnquiryCase[] {
-  try {
-    const raw = localStorage.getItem(userKey(LEGAL_HEIR_STORAGE_KEY));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to load Legal Heir cases from localStorage:', err);
-    return [];
-  }
-}
-
-export function getLegalHeirCaseById(id: string): LegalHeirEnquiryCase | null {
-  const cases = getAllLegalHeirCases();
-  return cases.find((c) => c.id === id) || null;
-}
-
-export function saveLegalHeirCase(caseData: LegalHeirEnquiryCase): LegalHeirEnquiryCase {
-  const cases = getAllLegalHeirCases();
-  const updatedData = {
-    ...caseData,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const existingIndex = cases.findIndex((c) => c.id === caseData.id);
-  if (existingIndex >= 0) {
-    cases[existingIndex] = updatedData;
-  } else {
-    cases.unshift(updatedData);
-  }
-
-  try {
-    localStorage.setItem(userKey(LEGAL_HEIR_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to save Legal Heir case to localStorage:', err);
-  }
-
-  return updatedData;
-}
-
-export function deleteLegalHeirCase(id: string): void {
-  try {
-    const cases = getAllLegalHeirCases().filter((c) => c.id !== id);
-    localStorage.setItem(userKey(LEGAL_HEIR_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to delete Legal Heir case from localStorage:', err);
-  }
+  return legalHeirCases;
 }
 
 export function createNewEmptyLegalHeirCase(): LegalHeirEnquiryCase {

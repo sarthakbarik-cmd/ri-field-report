@@ -43,6 +43,7 @@ import {
   getAllFarmerCases,
   setFarmerCasesFromCloud,
   getAllLegalHeirCases,
+  setLegalHeirCasesFromCloud,
   getAllDisasterRecords,
   getAllColumn2CampRecords,
   getDeletedDisasterIds,
@@ -111,7 +112,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
       fetchCloudLegalHeirCases(user.uid)
         .then((lhc) => {
-          if (lhc && lhc.length > 0) setLegalHeirCases(lhc);
+          setLegalHeirCases(lhc);
+          setLegalHeirCasesFromCloud(lhc);
         })
         .catch(() => {});
 
