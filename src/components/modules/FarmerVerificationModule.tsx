@@ -49,9 +49,7 @@ import {
   formatFraction,
 } from '../../utils/successionCalculator';
 import {
-  getAllFarmerCases,
-  saveFarmerCase,
-  deleteFarmerCase,
+  setFarmerCasesFromCloud,
   createNewEmptyFarmerCase,
   getRIProfile,
   getAllCases,
@@ -196,26 +194,20 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     setTimeout(() => setActionNotice(null), 3500);
   };
 
-  // Load and merge saved cases from storage & cloud
+  // PPAS is online-only: saved cases come from Firestore alone.
   const refreshSavedCases = async () => {
-    const local = getAllFarmerCases();
-    let merged = [...local];
-    if (user) {
-      try {
-        const cloud = await fetchCloudFarmerCases(user.uid);
-        if (cloud && cloud.length > 0) {
-          const map = new Map<string, FarmerVerificationCase>();
-          local.forEach((c) => map.set(c.id, c));
-          cloud.forEach((c) => map.set(c.id, c));
-          merged = Array.from(map.values()).sort(
-            (a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime()
-          );
-        }
-      } catch (err) {
-        console.error('Error fetching cloud farmer cases:', err);
-      }
+    if (!user) {
+      setSavedCasesList([]);
+      setFarmerCasesFromCloud([]);
+      return;
     }
-    setSavedCasesList(merged);
+    try {
+      const cloud = await fetchCloudFarmerCases(user.uid);
+      setSavedCasesList(cloud);
+      setFarmerCasesFromCloud(cloud);
+    } catch {
+      setActionNotice({ type: 'error', message: 'Could not load your PPAS cases from the cloud. Check your connection and reload.' });
+    }
   };
 
   useEffect(() => {
@@ -686,15 +678,19 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Save case
   const handleSave = async () => {
+    if (!user) {
+      setActionNotice({ type: 'error', message: 'Sign in to save PPAS cases. Cases are kept only in the cloud.' });
+      return;
+    }
     try {
-      const updated = saveFarmerCase({
+      const updated: FarmerVerificationCase = {
         ...caseData,
         heirs: computedHeirs,
         status: genealogyReady ? 'Report Generated' : 'Draft',
-      });
-      if (user) {
-        await saveCloudFarmerCase(user.uid, updated);
-      }
+        updatedAt: new Date().toISOString(),
+      };
+      await saveCloudFarmerCase(user.uid, updated);
+      setCaseData(updated);
 
       if (user && genealogyReady) {
         try {
@@ -714,7 +710,9 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       }, 3000);
     } catch (err) {
       console.error('Error saving case:', err);
-      setActionNotice({ type: 'error', message: 'Failed to save case. Please try again.' });
+      setActionNotice({ type: 'error', message: err instanceof Error && err.message.startsWith('You are offline')
+        ? err.message
+        : 'The case was not saved to the cloud. Check your connection and try again.' });
       setTimeout(() => setActionNotice(null), 4000);
     }
   };
@@ -738,20 +736,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     setIsDeleting(true);
 
     try {
-      // 1. Delete from local storage
-      deleteFarmerCase(targetId);
+      if (!user) throw new Error('Sign in to delete PPAS cases.');
+      await deleteCloudFarmerCase(user.uid, targetId);
 
-      // 2. Delete from cloud if user is signed in
-      if (user) {
-        try {
-          await deleteCloudFarmerCase(user.uid, targetId);
-        } catch (cloudErr) {
-          console.error('Error deleting from Firestore cloud:', cloudErr);
-        }
-      }
-
-      // 3. Update memory state immediately
-      setSavedCasesList((prev) => prev.filter((c) => c.id !== targetId));
+      const remaining = savedCasesList.filter((c) => c.id !== targetId);
+      setSavedCasesList(remaining);
+      setFarmerCasesFromCloud(remaining);
 
       // 4. If the active case is the one deleted, reset to fresh case
       if (caseData.id === targetId) {
@@ -762,7 +752,9 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       setTimeout(() => setActionNotice(null), 3500);
     } catch (err) {
       console.error('Failed to delete case:', err);
-      setActionNotice({ type: 'error', message: 'Failed to delete case. Please try again.' });
+      setActionNotice({ type: 'error', message: err instanceof Error && /^(You are offline|Sign in)/.test(err.message)
+        ? err.message
+        : 'The case was not deleted. Check your connection and try again.' });
       setTimeout(() => setActionNotice(null), 4000);
     } finally {
       setIsDeleting(false);

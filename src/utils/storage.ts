@@ -183,54 +183,17 @@ export function createNewEmptyCase(): CaseData {
 }
 
 // ==================== FARMER VERIFICATION STORAGE HELPERS ====================
+// PPAS cases live only in Firestore. Screens that load them from the cloud put
+// the list here so dispatch numbering can read it. Nothing is written to the browser.
+let farmerCases: FarmerVerificationCase[] = [];
+
+export function setFarmerCasesFromCloud(cases: FarmerVerificationCase[]): void {
+  farmerCases = cases;
+}
+
 export function getAllFarmerCases(): FarmerVerificationCase[] {
-  try {
-    const raw = localStorage.getItem(userKey(FARMER_STORAGE_KEY));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to load farmer cases from localStorage:', err);
-    return [];
-  }
+  return farmerCases;
 }
-
-export function getFarmerCaseById(id: string): FarmerVerificationCase | null {
-  const cases = getAllFarmerCases();
-  return cases.find((c) => c.id === id) || null;
-}
-
-export function saveFarmerCase(caseData: FarmerVerificationCase): FarmerVerificationCase {
-  const cases = getAllFarmerCases();
-  const updatedData = {
-    ...caseData,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const existingIndex = cases.findIndex((c) => c.id === caseData.id);
-  if (existingIndex >= 0) {
-    cases[existingIndex] = updatedData;
-  } else {
-    cases.unshift(updatedData);
-  }
-
-  try {
-    localStorage.setItem(userKey(FARMER_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to save farmer case to localStorage:', err);
-  }
-
-  return updatedData;
-}
-
-export function deleteFarmerCase(id: string): void {
-  try {
-    const cases = getAllFarmerCases().filter((c) => c.id !== id);
-    localStorage.setItem(userKey(FARMER_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to delete farmer case from localStorage:', err);
-  }
-}
-
 
 export function createNewEmptyFarmerCase(): FarmerVerificationCase {
   const now = new Date().toISOString();

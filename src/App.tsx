@@ -25,6 +25,7 @@ import {
   createNewEmptyCase,
   getRIProfile,
   setKhana2CasesFromCloud,
+  setFarmerCasesFromCloud,
 } from './utils/storage';
 import {
   saveCloudCase,
@@ -93,6 +94,7 @@ export default function App() {
     if (!user) {
       setCases([]);
       setKhana2CasesFromCloud([]);
+      setFarmerCasesFromCloud([]);
       return;
     }
     return subscribeToCloudCases(

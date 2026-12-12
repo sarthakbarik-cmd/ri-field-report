@@ -41,6 +41,7 @@ import {
 } from '../services/cloudSyncService';
 import {
   getAllFarmerCases,
+  setFarmerCasesFromCloud,
   getAllLegalHeirCases,
   getAllDisasterRecords,
   getAllColumn2CampRecords,
@@ -103,7 +104,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
     if (user) {
       fetchCloudFarmerCases(user.uid)
         .then((fc) => {
-          if (fc && fc.length > 0) setFarmerCases(fc);
+          setFarmerCases(fc);
+          setFarmerCasesFromCloud(fc);
         })
         .catch(() => {});
 

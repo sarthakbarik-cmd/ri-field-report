@@ -232,6 +232,7 @@ export const subscribeToCloudCases = (
 // ==================== FARMER VERIFICATION & LAND SHARE CLOUD SYNC ====================
 
 export const saveCloudFarmerCase = async (userId: string, farmerData: FarmerVerificationCase): Promise<void> => {
+  assertOnline();
   try {
     const sanitized = JSON.parse(JSON.stringify({
       ...farmerData,
@@ -261,12 +262,14 @@ export const fetchCloudFarmerCases = async (userId: string): Promise<FarmerVerif
     });
     return results.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
   } catch (err) {
+    // Report the failure: an empty list would look like the account has no cases.
     console.error('Error fetching Farmer Verification cases:', err);
-    return [];
+    throw err;
   }
 };
 
 export const deleteCloudFarmerCase = async (userId: string, caseId: string): Promise<void> => {
+  assertOnline();
   try {
     const caseDocRef = doc(db, 'users', userId, 'cases', caseId);
     await deleteDoc(caseDocRef);
