@@ -3,8 +3,6 @@ import {
   CaseStatus,
   RIProfile,
   FarmerVerificationCase,
-  OLRCaseData,
-  DisasterCaseData,
   LegalHeirEnquiryCase,
   LegalHeirMember,
   LegalHeirWitness,
@@ -19,6 +17,7 @@ const STORAGE_KEY = 'khana2_correction_cases_v1';
 const RI_PROFILE_KEY = 'khana2_ri_profile_v1';
 const FARMER_STORAGE_KEY = 'farmer_verification_cases_v1';
 const LEGAL_HEIR_STORAGE_KEY = 'legal_heir_enquiry_cases_v1';
+// Kept only so leftover browser data from the removed OLR module is cleared.
 const OLR_STORAGE_KEY = 'olr_19_1c_cases_v1';
 const DISASTER_STORAGE_KEY = 'disaster_relief_cases_v1';
 const DISASTER_DELETED_IDS_KEY = 'disaster_relief_deleted_ids_v1';
@@ -235,192 +234,6 @@ export function createNewEmptyFarmerCase(): FarmerVerificationCase {
     riRemarks: '',
     letterNo: dispatch.letterNo,
   };
-}
-
-export function createNewEmptyOLRCase(): OLRCaseData {
-  const now = new Date().toISOString();
-  const riProfile = getRIProfile();
-  return {
-    id: `OLR19-1C-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
-    status: 'Draft',
-    createdAt: now,
-    updatedAt: now,
-    applicantName: '',
-    applicantFather: '',
-    applicantCaste: 'ST',
-    applicantAddress: '',
-    applicantPhone: '',
-    purchaserName: '',
-    purchaserFather: '',
-    purchaserCaste: 'GEN',
-    purchaserAddress: '',
-    district: riProfile.district || 'Kendujhar',
-    tahasil: riProfile.tahasil || 'Champua',
-    riCircle: riProfile.riCircle || '',
-    mouza: '',
-    khataNo: '',
-    plots: [
-      { plotNo: '', kisam: '', area: '', boundary: '' },
-    ],
-    totalArea: '',
-    proposedSaleArea: '',
-    purposeOfAlienation: '',
-    actualPossessionStatus: '',
-    marketValuationPerDec: '',
-    agreedConsideration: '',
-    balanceLandRemaining: '',
-    isNearResidentialOrCultivable: true,
-    localOppositionOrDispute: '',
-    riSpecificRecommendation: 'RECOMMENDED',
-    riRemarks: '',
-    witnesses: [],
-    enquiryDate: now.split('T')[0],
-    riName: riProfile.riName || '',
-    riCircleOffice: riProfile.officeName || (riProfile.riCircle ? `Office of the Revenue Inspector, ${riProfile.riCircle}` : ''),
-  };
-}
-
-export function createNewEmptyDisasterCase(): DisasterCaseData {
-  const now = new Date().toISOString();
-  const riProfile = getRIProfile();
-  return {
-    id: `DISASTER-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`,
-    status: 'Draft',
-    createdAt: now,
-    updatedAt: now,
-    disasterType: 'Cyclone',
-    incidentDate: now.split('T')[0],
-    headOfFamily: '',
-    fatherOrHusbandName: '',
-    category: 'General',
-    phone: '',
-    contactPhone: '',
-    alternatePhone: '',
-    aadhaarNumber: '',
-    bankAccountNo: '',
-    bankIfsc: '',
-    bankName: '',
-    address: '',
-    mouza: '',
-    gramPanchayat: '',
-    tahasil: riProfile.tahasil || 'Champua',
-    district: riProfile.district || 'Kendujhar',
-    houseDamageType: 'None',
-    estimatedHouseDamageAmount: 0,
-    cropDamagePlotNo: '',
-    cropAreaDamagedAcres: '',
-    cropType: '',
-    cropLossPercentage: 0,
-    cropReliefAmount: 0,
-    livestockLossDetails: '',
-    livestockReliefAmount: 0,
-    totalSanctionedRelief: 0,
-    reliefDisbursementMode: 'Direct Benefit Transfer (DBT)',
-    surveyOfficerName: riProfile.riName || '',
-    surveyOfficerDesignation: riProfile.designation || 'Revenue Inspector',
-    surveyDate: now.split('T')[0],
-    remarks: '',
-  };
-}
-
-// ==================== OLR 19(1)(c) STORAGE HELPERS ====================
-
-export function getAllOLRCases(): OLRCaseData[] {
-  try {
-    const raw = localStorage.getItem(userKey(OLR_STORAGE_KEY));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to load OLR cases from localStorage:', err);
-    return [];
-  }
-}
-
-export function getOLRCaseById(id: string): OLRCaseData | null {
-  const cases = getAllOLRCases();
-  return cases.find((c) => c.id === id) || null;
-}
-
-export function saveOLRCase(caseData: OLRCaseData): OLRCaseData {
-  const cases = getAllOLRCases();
-  const updatedData = {
-    ...caseData,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const existingIndex = cases.findIndex((c) => c.id === caseData.id);
-  if (existingIndex >= 0) {
-    cases[existingIndex] = updatedData;
-  } else {
-    cases.unshift(updatedData);
-  }
-
-  try {
-    localStorage.setItem(userKey(OLR_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to save OLR case to localStorage:', err);
-  }
-
-  return updatedData;
-}
-
-export function deleteOLRCase(id: string): void {
-  try {
-    const cases = getAllOLRCases().filter((c) => c.id !== id);
-    localStorage.setItem(userKey(OLR_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to delete OLR case from localStorage:', err);
-  }
-}
-
-// ==================== DISASTER DAMAGE & RELIEF HELPERS ====================
-
-export function getAllDisasterCases(): DisasterCaseData[] {
-  try {
-    const raw = localStorage.getItem(userKey(DISASTER_STORAGE_KEY));
-    if (!raw) return [];
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Failed to load Disaster cases from localStorage:', err);
-    return [];
-  }
-}
-
-export function getDisasterCaseById(id: string): DisasterCaseData | null {
-  const cases = getAllDisasterCases();
-  return cases.find((c) => c.id === id) || null;
-}
-
-export function saveDisasterCase(caseData: DisasterCaseData): DisasterCaseData {
-  const cases = getAllDisasterCases();
-  const updatedData = {
-    ...caseData,
-    updatedAt: new Date().toISOString(),
-  };
-
-  const existingIndex = cases.findIndex((c) => c.id === caseData.id);
-  if (existingIndex >= 0) {
-    cases[existingIndex] = updatedData;
-  } else {
-    cases.unshift(updatedData);
-  }
-
-  try {
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to save Disaster case to localStorage:', err);
-  }
-
-  return updatedData;
-}
-
-export function deleteDisasterCase(id: string): void {
-  try {
-    const cases = getAllDisasterCases().filter((c) => c.id !== id);
-    localStorage.setItem(userKey(DISASTER_STORAGE_KEY), JSON.stringify(cases));
-  } catch (err) {
-    console.error('Failed to delete Disaster case from localStorage:', err);
-  }
 }
 
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY HELPERS ====================
@@ -885,7 +698,4 @@ export function createNewEmptyColumn2CampRecord(): Column2CampRecord {
     remarks: '',
   };
 }
-
-
-
 

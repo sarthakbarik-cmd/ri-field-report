@@ -17,8 +17,6 @@ import {
 import { auth, googleProvider, db } from '../lib/firebase';
 import {
   CaseData,
-  OLRCaseData,
-  DisasterCaseData,
   FarmerVerificationCase,
   LegalHeirEnquiryCase,
   DisasterDamageRecord,
@@ -280,100 +278,6 @@ export const deleteCloudFarmerCase = async (userId: string, caseId: string): Pro
   }
 };
 
-// ==================== OLR 19(1)(c) CLOUD SYNC ====================
-
-export const saveCloudOLRCase = async (userId: string, olrData: OLRCaseData): Promise<void> => {
-  try {
-    const sanitized = JSON.parse(JSON.stringify({
-      ...olrData,
-      userId,
-      moduleType: 'OLR_19_1C',
-      updatedAt: new Date().toISOString(),
-    }));
-
-    const caseDocRef = doc(db, 'users', userId, 'cases', olrData.id);
-    await setDoc(caseDocRef, sanitized, { merge: true });
-  } catch (err) {
-    console.error('Error saving OLR case to Firestore:', err);
-    throw err;
-  }
-};
-
-export const fetchCloudOLRCases = async (userId: string): Promise<OLRCaseData[]> => {
-  try {
-    const casesRef = collection(db, 'users', userId, 'cases');
-    const snap = await getDocs(casesRef);
-    const results: OLRCaseData[] = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      if (data.moduleType === 'OLR_19_1C' || data.moduleType === 'OLR_19_1_C') {
-        results.push(data as OLRCaseData);
-      }
-    });
-    return results.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-  } catch (err) {
-    console.error('Error fetching OLR cases from Firestore:', err);
-    return [];
-  }
-};
-
-export const deleteCloudOLRCase = async (userId: string, caseId: string): Promise<void> => {
-  try {
-    const caseDocRef = doc(db, 'users', userId, 'cases', caseId);
-    await deleteDoc(caseDocRef);
-  } catch (err) {
-    console.error('Error deleting OLR case from Firestore:', err);
-    throw err;
-  }
-};
-
-// ==================== DISASTER DAMAGE & RELIEF CLOUD SYNC ====================
-
-export const saveCloudDisasterCase = async (userId: string, disasterData: DisasterCaseData): Promise<void> => {
-  try {
-    const sanitized = JSON.parse(JSON.stringify({
-      ...disasterData,
-      userId,
-      moduleType: 'DISASTER_RELIEF',
-      updatedAt: new Date().toISOString(),
-    }));
-
-    const caseDocRef = doc(db, 'users', userId, 'cases', disasterData.id);
-    await setDoc(caseDocRef, sanitized, { merge: true });
-  } catch (err) {
-    console.error('Error saving Disaster case to Firestore:', err);
-    throw err;
-  }
-};
-
-export const fetchCloudDisasterCases = async (userId: string): Promise<DisasterCaseData[]> => {
-  try {
-    const casesRef = collection(db, 'users', userId, 'cases');
-    const snap = await getDocs(casesRef);
-    const results: DisasterCaseData[] = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      if (data.moduleType === 'DISASTER_RELIEF' || data.moduleType === 'DISASTER_ASSESSMENT') {
-        results.push(data as DisasterCaseData);
-      }
-    });
-    return results.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());
-  } catch (err) {
-    console.error('Error fetching Disaster cases from Firestore:', err);
-    return [];
-  }
-};
-
-export const deleteCloudDisasterCase = async (userId: string, caseId: string): Promise<void> => {
-  try {
-    const caseDocRef = doc(db, 'users', userId, 'cases', caseId);
-    await deleteDoc(caseDocRef);
-  } catch (err) {
-    console.error('Error deleting Disaster case from Firestore:', err);
-    throw err;
-  }
-};
-
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY CLOUD SYNC ====================
 
 export const saveCloudLegalHeirCase = async (userId: string, legalHeirData: LegalHeirEnquiryCase): Promise<void> => {
@@ -629,9 +533,4 @@ export const deleteCloudColumn2CampRecord = async (
     handleFirestoreError(err, OperationType.DELETE, docPath);
   }
 };
-
-
-
-
-
 

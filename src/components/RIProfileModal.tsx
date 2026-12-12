@@ -180,7 +180,7 @@ export const RIProfileModal: React.FC<RIProfileModalProps> = ({
             <CheckCircle2 className="w-10 h-10 text-emerald-600 mx-auto animate-bounce" />
             <h4 className="font-bold text-emerald-900 text-sm">{user ? 'Profile saved to your Google account' : 'Profile saved on this device'}</h4>
             <p className="text-xs text-emerald-700">
-              All modules (Khana-2, Farmer Land Share, OLR 19, Disaster Relief) will now auto-fetch these details.
+              All modules (Khana-2, Farmer Land Share, Legal Heir, Disaster Relief) will now auto-fetch these details.
             </p>
           </div>
         ) : (
