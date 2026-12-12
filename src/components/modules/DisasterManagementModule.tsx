@@ -1683,7 +1683,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
             <h4 className="text-base font-bold text-slate-900">Delete Damage Record?</h4>
             <p className="text-xs text-slate-600 leading-relaxed">
               Permanently remove <strong>{recordToDelete.name || 'this beneficiary'}</strong>
-              {recordToDelete.village ? ` (${recordToDelete.village})` : ''} from both this device and Cloud storage?
+              {recordToDelete.village ? ` (${recordToDelete.village})` : ''} from the cloud?
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -1713,7 +1713,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
           <div className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 shadow-xl">
             <h4 className="text-base font-bold text-slate-900">Clear All {records.length} Records?</h4>
             <p className="text-xs text-slate-600 leading-relaxed">
-              This will permanently delete all <strong>{records.length}</strong> House Damage records from both local storage and Cloud Firestore. This cannot be undone.
+              This will permanently delete all <strong>{records.length}</strong> House Damage records from the cloud. This cannot be undone.
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <button

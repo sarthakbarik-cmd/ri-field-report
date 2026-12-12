@@ -105,12 +105,12 @@ export const Header: React.FC<HeaderProps> = ({
           {isCloudSynced ? (
             <>
               <Cloud className="w-3.5 h-3.5 text-emerald-300" />
-              <span className="text-emerald-200">{language === 'or' ? 'କ୍ଲାଉଡ୍ ସହ ସମନ୍ୱିତ' : 'Cloud Synced'}</span>
+              <span className="text-emerald-200">{language === 'or' ? 'କ୍ଲାଉଡ୍‌ରେ ସଞ୍ଚିତ' : 'Saved in cloud'}</span>
             </>
           ) : (
             <>
               <CloudOff className="w-3.5 h-3.5 text-amber-300" />
-              <span className="text-amber-200">{language === 'or' ? 'ଏହି ଡିଭାଇସ୍‌ରେ' : 'Local Only'}</span>
+              <span className="text-amber-200">{language === 'or' ? 'ସାଇନ୍ ଇନ୍ ହୋଇନାହିଁ' : 'Not signed in'}</span>
             </>
           )}
         </div>

@@ -6,6 +6,7 @@ import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { OfflineBanner } from './components/common/OfflineBanner';
+import { SignInScreen } from './components/SignInScreen';
 import { moveBrowserVaultToCloud } from './services/rtGenealogyRegistryService';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
 import { DispatchModule } from './components/modules/DispatchModule';
@@ -241,6 +242,15 @@ export default function App() {
   if (revenueLinkCode) return <RevenueWorkLink code={revenueLinkCode} />;
   if (window.location.hash === '#work-desk-calendar') return <WorkDeskCalendarConnection />;
 
+  // Everything is kept in the cloud, so every workspace needs a signed-in account.
+  // While Firebase restores a session the button shows "Please wait…".
+  if (!user) {
+    return <>
+      <OfflineBanner language={language} />
+      <SignInScreen language={language} onToggleLanguage={() => void toggleLanguage()} />
+    </>;
+  }
+
   return (
     <div className="ri-app min-h-screen bg-slate-100 text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">
       <OfflineBanner language={language} />
@@ -285,11 +295,6 @@ export default function App() {
         )}
 
         {/* MODULE 1: KHANA-2 RECORD CORRECTION */}
-        {activeModule === 'KHANA_2' && !loading && !user && (
-          <p role="status" className="mx-auto my-6 max-w-2xl rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-            {language === 'or' ? 'ଖାନା-୨ ମାମଲା ଦେଖିବା ଓ ସଞ୍ଚୟ କରିବା ପାଇଁ ସାଇନ୍ ଇନ୍ କରନ୍ତୁ।' : 'Sign in to see and save Khana-2 cases. Cases are kept only in the cloud.'}
-          </p>
-        )}
         {(activeModule === 'KHANA_2' || activeModule === 'HOME') && caseError && (
           <p role="alert" className="mx-auto my-3 max-w-5xl rounded-lg border border-red-300 bg-red-50 px-4 py-2 text-sm text-red-800 print:hidden">
             {caseError}
