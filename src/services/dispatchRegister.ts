@@ -41,6 +41,17 @@ export interface DispatchEntry extends LetterDraft {
   signedAt?: string;
   /** Each time a filed Drive PDF was replaced by a signed revision. Both Drive versions are kept forever. */
   driveRevisions?: DispatchDriveRevision[];
+  /** Saved pages of a report issued from a workspace: Rev. 0 is the original issue, later entries are revisions. */
+  snapshots?: IssuedSnapshot[];
+  /** A locked report opened for revision; it locks again when the revision is saved. */
+  revisionOpen?: boolean;
+}
+
+export interface IssuedSnapshot {
+  rev: number;
+  date: string;
+  savedAt: string;
+  parts: number;
 }
 
 export interface DispatchDriveRevision {
@@ -61,7 +72,7 @@ export function dispatchDate() {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(new Date());
 }
 
-function register(uid: string, year: string) {
+export function register(uid: string, year: string) {
   return doc(db, 'users', uid, 'dispatchYears', year);
 }
 
@@ -158,9 +169,11 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
   });
 }
 
-export type CaseDispatchKind = 'offline-correction' | 'legal-heir';
+/** Workspaces whose reports are issued with a Dispatch number and kept as page snapshots. */
+export type SnapshotReportKind = 'farmer-verification' | 'column-2-camp' | 'house-damage' | 'lrms-enquiry';
+export type CaseDispatchKind = 'offline-correction' | 'legal-heir' | SnapshotReportKind;
 
-function caseDispatchRef(uid: string, kind: CaseDispatchKind, caseId: string) {
+export function caseDispatchRef(uid: string, kind: CaseDispatchKind, caseId: string) {
   return doc(db, 'users', uid, 'caseDispatch', `${kind}:${encodeURIComponent(caseId)}`);
 }
 

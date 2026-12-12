@@ -1,4 +1,4 @@
-import { ReportPreviewAction } from '../common/ReportPreviewAction';
+import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet } from '../../utils/bhulekhCorrection';
@@ -54,7 +54,7 @@ import {
   getRIProfile,
   getAllCases,
 } from '../../utils/storage';
-import { deriveCircleTag, generateNextDispatchForModule } from '../../utils/dispatchNumberService';
+import { generateNextDispatchForModule } from '../../utils/dispatchNumberService';
 import {
   saveCloudFarmerCase,
   fetchCloudFarmerCases,
@@ -118,6 +118,9 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   const [caseData, setCaseData] = useState<FarmerVerificationCase>(() => {
     return createNewEmptyFarmerCase();
   });
+  // After issue the case is locked until the officer opens a revision.
+  const issuedReport = useIssuedReport('farmer-verification', user ? caseData.id : undefined);
+  const locked = issuedReport.locked;
 
   // Auto-detect matching RT genealogy from Vault
   useEffect(() => {
@@ -680,6 +683,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Save case
   const handleSave = async () => {
+    if (locked) {
+      setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report tab to change it.' });
+      return;
+    }
     if (!user) {
       setActionNotice({ type: 'error', message: 'Sign in to save PPAS cases. Cases are kept only in the cloud.' });
       return;
@@ -1410,7 +1417,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           {/* Quick Action: Link / Import from Khana-2 */}
           <button
             onClick={() => setShowKhana2Modal(true)}
-            disabled={Boolean(caseData.bhulekhSource)}
+            disabled={Boolean(caseData.bhulekhSource) || locked}
             className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg text-xs font-bold flex items-center space-x-1.5 transition"
             title="Prefill RT, Khata & Legal Heirs from Khana-2 Module"
           >
@@ -1445,7 +1452,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             </button>
           </div>
 
-          {savedCasesList.some((s) => s.id === caseData.id) && (
+          {savedCasesList.some((s) => s.id === caseData.id) && !issuedReport.entry && (
             <button
               type="button"
               onClick={() => setCaseToDelete(caseData)}
@@ -1459,7 +1466,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
           <button
             onClick={handleSave}
-            className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
+            disabled={locked}
+            className="disabled:opacity-50 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
           >
             <Save className="w-3.5 h-3.5" />
             <span>{savedSuccess ? 'Saved!' : 'Save Case'}</span>
@@ -1496,8 +1504,15 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       )}
 
       {/* ==================== TAB 1: FORM & INTERACTIVE GENEALOGY BUILDER ==================== */}
+      {issuedReport.entry && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 print:hidden">
+          {locked
+            ? `Issued as Dispatch No. ${issuedReport.entry.number}. This case is locked; use Revise on the report tab to change it.`
+            : `Revision open for Dispatch No. ${issuedReport.entry.number}. Edit the case, save it, then save the revision on the report tab.`}
+        </div>
+      )}
       {activeTab === 'form' && (
-        <div className="space-y-4 print:hidden">
+        <fieldset disabled={locked} className="m-0 min-w-0 space-y-4 border-0 p-0 print:hidden">
           {/* Quick Summary Card */}
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <div className="flex items-center space-x-3">
@@ -2122,7 +2137,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               </div>
             </div>
           </div>
-        </div>
+        </fieldset>
       )}
 
       {/* ==================== TAB 2: PRINTABLE SINGLE-PAGE FIELD REPORT ==================== */}
@@ -2136,16 +2151,14 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
 
           {/* THE SINGLE-PAGE REPORT CONTAINER */}
-          <ReportPreviewAction targetId="farmer-verification-single-page" workspace="farmer-verification" caseId={caseData.id} language={language} />
+          <ReportPreviewAction targetId="farmer-verification-single-page" workspace="farmer-verification" caseId={caseData.id} language={language}
+            subject={['PPAS field report', caseData.applicantName, caseData.mouza, caseData.khataNo && `Khata ${caseData.khataNo}`].filter(Boolean).join(' · ')} />
             <div
             id="farmer-verification-single-page" data-report-source
             className="bg-white p-6 sm:p-8 rounded-xl border border-slate-300 shadow-md text-slate-900 font-sans space-y-2.5 print:p-2 print:m-0 print:border-none print:shadow-none"
           >
             {/* Header Title */}
             {(() => {
-              const profile = getRIProfile();
-              const circleTag = deriveCircleTag(caseData.riCircle || profile.riCircle, profile.letterNoPrefix);
-              const effectiveLetterNo = caseData.letterNo || `${circleTag}/FR/01`;
               const effectiveCaseNo = caseData.caseNo || `PPAS/${new Date().getFullYear()}/01`;
               return (
                 <div className="text-center border-b-2 border-slate-900 pb-2 space-y-0.5">
@@ -2159,7 +2172,6 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                     କାର୍ଯ୍ୟାଳୟ: {caseData.riCircleOffice} | ତହସିଲ: {caseData.tahasil} | ଜିଲ୍ଲା: {caseData.district}
                   </div>
                   <div className="flex items-center justify-between text-[10px] font-sans font-semibold text-slate-800 pt-1 border-t border-slate-300 mt-1">
-                    <span>ପତ୍ର ସଂ. (Letter No): <strong className="text-slate-950 font-mono">{effectiveLetterNo}</strong></span>
                     <span>କେସ୍ ନଂ (Case No): <strong className="text-slate-950 font-mono">{effectiveCaseNo}</strong></span>
                     <span>ତାରିଖ: {caseData.enquiryDate || new Date().toISOString().split('T')[0]}</span>
                   </div>

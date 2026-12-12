@@ -12,6 +12,16 @@ import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
 import { cancelDispatch, fileSignedDispatch, stageSignedDispatch, dispatchDate, dispatchDeadline, downloadDispatchPdf, uploadDispatchPdf, issueDispatch, letterTypes, maxPdfSize, parseDispatchStart, readDispatchPdf, readDispatchScan, readFiledDispatchPdf, updateComposedDispatch, readIssuedSignature, saveDispatchPdf, saveDispatchSignature, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
 import type { DispatchEntry, LetterDraft, ScanPlacement } from '../../services/dispatchRegister';
+import { latestRevision, readSnapshot } from '../../services/issuedReports';
+import { displayDate, printSnapshot } from '../../utils/reportSnapshot';
+
+/** Reports issued from workspaces (kept as saved pages, not PDFs). */
+const snapshotKinds = {
+  'farmer-verification': { en: 'PPAS field report', or: 'PPAS କ୍ଷେତ୍ର ତଦନ୍ତ' },
+  'column-2-camp': { en: 'Column 2 camp report', or: 'ସ୍ତମ୍ଭ ୨ କ୍ୟାମ୍ପ' },
+  'house-damage': { en: 'House damage report', or: 'ଗୃହ କ୍ଷତି' },
+  'lrms-enquiry': { en: 'LRMS enquiry report', or: 'LRMS ତଦନ୍ତ' },
+} as const;
 
 import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
 import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, numberedFullLetter, parsePastedLetter, repeatedLetterHeadings } from '../../utils/dispatchLetter';
@@ -503,7 +513,21 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     </label> : <p>{t('No filed incoming letter matches this reference.', 'ଏହି ସଂଖ୍ୟାର ପ୍ରାପ୍ତ ପତ୍ର ମିଳିଲା ନାହିଁ।')}</p>}
   </div>;
 
+  function printSnapshotCopy(row: DispatchEntry, rev?: number) {
+    const latest = latestRevision(row);
+    const chosen = rev ?? latest?.rev ?? 0;
+    const snapshot = row.snapshots?.find(item => item.rev === chosen);
+    const label = [chosen < (latest?.rev ?? 0) ? t('Superseded copy', 'ପୂର୍ବ ସଂସ୍କରଣ') : t('Reprint', 'ପୁନଃମୁଦ୍ରଣ'),
+      `${t('No.', 'ସଂଖ୍ୟା')} ${row.number}${chosen ? ` (Rev. ${chosen})` : ''}`,
+      `${t('issued', 'ଜାରି')} ${displayDate(snapshot?.date ?? row.date)}`, `${t('printed', 'ମୁଦ୍ରଣ')} ${displayDate(dispatchDate())}`].join(' · ');
+    void readSnapshot(uid!, row, chosen).then(html => printSnapshot(html, label)).catch(error => setNotice(error.message));
+  }
+
   function archiveAction(row: DispatchEntry) {
+    if (row.snapshots?.length) return <button type="button" className="whitespace-nowrap text-emerald-900 underline" disabled={busy}
+      onClick={() => printSnapshotCopy(row)}>
+      {t('Print as issued', 'ଜାରି ପ୍ରତି ପ୍ରିଣ୍ଟ')}{(latestRevision(row)?.rev ?? 0) > 0 ? ` · Rev. ${latestRevision(row)!.rev}` : ''}
+    </button>;
     if ((row.filingStatus === 'draft' || row.filingStatus === 'signed-pending' || row.revision) && row.pdfParts) return <button type="button"
       className="text-emerald-900 underline" disabled={busy}
       onClick={() => void printReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
@@ -745,6 +769,14 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       </div>}
       {!issued.cancelledReason && uid && (issued.filingStatus === 'signed-pending' || issued.revision?.status === 'signed') && <button type="button" className={buttonClass}
         disabled={busy || !driveAccount} onClick={() => void finalize(issued, 'retry')}>File signed copy to Drive</button>}
+      {issued.sourceCase && snapshotKinds[issued.sourceCase.kind as keyof typeof snapshotKinds] && <p>
+        {t('From', 'ଉତ୍ସ')}: {snapshotKinds[issued.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en']}
+        {issued.revisionOpen ? ` · ${t('Revision open', 'ସଂଶୋଧନ ଖୋଲା')}` : ''}
+      </p>}
+      {(issued.snapshots?.length ?? 0) > 1 && <ul className="text-sm">{[...issued.snapshots!].sort((a, b) => b.rev - a.rev).map(item => <li key={item.rev}>
+        {item.rev ? `Rev. ${item.rev}` : t('Original', 'ମୂଳ')} · {displayDate(item.date)}{' '}
+        <button type="button" className="underline" disabled={busy} onClick={() => printSnapshotCopy(issued, item.rev)}>{t('Print', 'ପ୍ରିଣ୍ଟ')}</button>
+      </li>)}</ul>}
       {issued.type === 'Legal Heir Enquiry' && issued.reference && <p>Online Certificate Application Ref. {issued.reference}</p>}
       {issued.signedAt && <p>Signed {new Date(issued.signedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>}
       {uid && <div className="flex flex-wrap gap-3">
@@ -803,7 +835,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <thead><tr>{[t('Number', 'ସଂଖ୍ୟା'), t('Date', 'ତାରିଖ'), t('Type', 'ପ୍ରକାର'), t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା'), t('Subject', 'ବିଷୟ'), t('Status', 'ସ୍ଥିତି'), t('Archive', 'ସଂରକ୍ଷିତ ପ୍ରତି')].map(label => <th key={label} className="p-2" scope="col">{label}</th>)}</tr></thead>
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
-            <td>{entry.date}</td><td>{typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ') : entry.filingStatus === 'draft' ? 'Numbered · Unsigned' : entry.revision?.status === 'signed' ? 'Signed revision · Awaiting Drive filing' : entry.revision?.status === 'draft' ? 'Updated report · Awaiting signature' : entry.filingStatus === 'signed-pending' ? 'Signed · Awaiting Drive filing' : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
+            <td>{entry.date}</td><td>{entry.sourceCase && snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds]
+              ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ') : entry.filingStatus === 'draft' ? 'Numbered · Unsigned' : entry.revision?.status === 'signed' ? 'Signed revision · Awaiting Drive filing' : entry.revision?.status === 'draft' ? 'Updated report · Awaiting signature' : entry.filingStatus === 'signed-pending' ? 'Signed · Awaiting Drive filing' : entry.driveArchive && !entry.driveArchive.url ? t('Drive upload pending', 'Drive ଅପଲୋଡ୍ ବାକି') : !entry.driveArchive?.url && entry.pdfParts === 0 ? t('PDF pending', 'PDF ବାକି ଅଛି') : t('Issued', 'ଜାରି ହୋଇଛି')}</td>
             <td className="space-y-1 p-2">{archiveAction(entry)}
               {entry.incoming && <a className="block text-emerald-900 underline" href={entry.incoming.url} target="_blank" rel="noreferrer">
                 {t('Incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର')}

@@ -1982,7 +1982,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
                 </button>}
             </div>}
-            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} />
+            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} workspace="column-2-camp" caseId={user && record.completedAt ? record.id : undefined}
+              subject={`Column 2 camp report · ${record.mouza ?? ''}`} />
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">

@@ -422,7 +422,8 @@ export function LrmsMutation({ language }: { language: 'en' | 'or' }) {
           </article>
           {!reportReady
             ? <p role="status">{t('Complete the required enquiry answers and the case outcome before printing.', 'ପ୍ରିଣ୍ଟ ପୂର୍ବରୁ ଆବଶ୍ୟକ ତଦନ୍ତ ଉତ୍ତର ଓ ସୁପାରିସ ପୂରଣ କରନ୍ତୁ।')}</p>
-            : <ReportPreviewAction targetId="lrms-enquiry-report" workspace="lrms-enquiry" caseId={review.caseNumber.replace(/\s+/g, '').toUpperCase()} language={language} />}
+            : <ReportPreviewAction targetId="lrms-enquiry-report" workspace="lrms-enquiry" caseId={review.caseNumber.replace(/\s+/g, '').toUpperCase()} language={language}
+              subject={`LRMS enquiry · ${review.caseNumber}`} />}
         </>}
       </section>
       <section className={panel}>

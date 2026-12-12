@@ -547,6 +547,27 @@
   display: none;
 }
 
+/* A saved (issued) report page, mounted only while it prints. */
+.snapshot-print-sheet { display: none; }
+.report-print-footer-note { display: none; }
+
+@media print {
+  body:has(> .snapshot-print-sheet [data-print-target]) > :not(.snapshot-print-sheet) {
+    display: none !important;
+  }
+  .snapshot-print-sheet:has([data-print-target]) {
+    display: block !important;
+  }
+  /* Browsers without @page margin boxes get the label once, at the end. */
+  [data-print-target] > .report-print-footer-note {
+    display: block !important;
+    margin-top: 6mm;
+    font-size: 8pt;
+    color: #444;
+    text-align: center;
+  }
+}
+
 @media print {
   @page archived-portrait { size: A4 portrait; margin: 0; }
   @page archived-landscape { size: A4 landscape; margin: 0; }
