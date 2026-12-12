@@ -3,8 +3,8 @@ import {
   collection,
   doc,
   getDocs,
-  deleteDoc,
   runTransaction,
+  deleteField,
 } from 'firebase/firestore';
 import { db, auth } from '../lib/firebase';
 import { CampFamilySource, LegalHeir, FarmerHeirNode, SavedRtGenealogy, Column2CampHeir } from '../types';
@@ -136,8 +136,16 @@ export async function saveFamily(uid: string, entry: FamilyDraft): Promise<Famil
     if (currentUid() !== uid) throw new Error('The signed-in account changed.');
     const linked = linkedRef ? await transaction.get(linkedRef) : undefined;
     // A link to a family that was deleted from the Vault falls back to the case's own family.
-    const ref = linked?.exists() ? linkedRef! : doc(vaultCollection(uid), familyId(draft));
-    const existingSnap = linked?.exists() ? linked : await transaction.get(ref);
+    let ref = linked?.exists() ? linkedRef! : doc(vaultCollection(uid), familyId(draft));
+    let existingSnap = linked?.exists() ? linked : await transaction.get(ref);
+    // A family merged into another one forwards its saves to the family that was kept.
+    for (let hops = 0; existingSnap.exists() && (existingSnap.data() as SavedRtGenealogy).mergedInto && hops < 5; hops++) {
+      const target = doc(vaultCollection(uid), (existingSnap.data() as SavedRtGenealogy).mergedInto!);
+      const targetSnap = await transaction.get(target);
+      if (!targetSnap.exists()) break;
+      ref = target;
+      existingSnap = targetSnap;
+    }
     const existing = existingSnap.exists() ? existingSnap.data() as SavedRtGenealogy : undefined;
 
     const sources = [...(existing?.sources ?? [])];
@@ -177,6 +185,7 @@ export async function saveFamily(uid: string, entry: FamilyDraft): Promise<Famil
       sourceCaseId: existing ? existing.sourceCaseId : draft.sourceCaseId,
       sourceTenantId: existing ? existing.sourceTenantId : draft.sourceTenantId,
       sourceCampFamily: existing ? existing.sourceCampFamily : draft.sourceCampFamily,
+      ...(existing?.mergedFrom?.length ? { mergedFrom: existing.mergedFrom } : {}),
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       revision,
@@ -343,10 +352,14 @@ export async function findMatchingGenealogy(
   const name = normalizeRtName(rtName);
   if (!name) return null;
   const relative = normalizeRtName(fatherOrHusbandName);
-  const records = await getAllSavedGenealogies();
+  const uid = currentUid();
+  if (!uid) return null;
+  const all = await readVault(uid);
+  const records = all.filter(entry => !entry.mergedInto);
   if (sourceCampFamily) {
-    const id = sourceFamilyId('COLUMN_2_CAMP', sourceCampFamily.caseId, sourceCampFamily.tenantId);
-    return records.find(entry => entry.id === id) ?? null;
+    let found = all.find(entry => entry.id === sourceFamilyId('COLUMN_2_CAMP', sourceCampFamily.caseId, sourceCampFamily.tenantId));
+    for (let hops = 0; found?.mergedInto && hops < 5; hops++) found = all.find(entry => entry.id === found!.mergedInto);
+    return found && !found.mergedInto ? found : null;
   }
   const matches = records.filter(entry => {
     const entryRelative = normalizeRtName(entry.rtFatherOrHusbandName);
@@ -376,9 +389,8 @@ export function getVaultReviewIds(records: readonly SavedRtGenealogy[]) {
   return review;
 }
 
-export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
-  const uid = currentUid();
-  if (!uid) return [];
+/** Every family document in the account's Vault, merged ones included. */
+async function readVault(uid: string): Promise<SavedRtGenealogy[]> {
   try {
     await moveBrowserVaultToCloud(uid);
   } catch (err) {
@@ -392,9 +404,97 @@ export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
+/** The Vault as officers see it: families merged into another are hidden. */
+export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
+  const uid = currentUid();
+  if (!uid) return [];
+  return (await readVault(uid)).filter(record => !record.mergedInto);
+}
+
+/** Families hidden by a merge, so the merge can be undone. */
+export async function getMergedGenealogies(): Promise<SavedRtGenealogy[]> {
+  const uid = currentUid();
+  if (!uid) return [];
+  return (await readVault(uid)).filter(record => record.mergedInto)
+    .sort((a, b) => (b.mergedAt || '').localeCompare(a.mergedAt || ''));
+}
+
+/**
+ * Groups of families that look like the same real family: same RT name,
+ * father/husband name and mouza (village when no mouza). Only suggestions;
+ * nothing is merged until an officer chooses.
+ */
+export function getPossibleDuplicateGroups(records: readonly SavedRtGenealogy[]): SavedRtGenealogy[][] {
+  const groups = new Map<string, SavedRtGenealogy[]>();
+  for (const record of records) {
+    if (record.mergedInto) continue;
+    const name = normalizeRtName(record.rtName);
+    if (!name) continue;
+    const key = [name, normalizeRtName(record.rtFatherOrHusbandName), normalizeRtName(record.mouza || record.village)].join('|');
+    groups.set(key, [...(groups.get(key) ?? []), record]);
+  }
+  return [...groups.values()].filter(group => group.length > 1);
+}
+
+/**
+ * Keeps one family and hides the others. Hidden families are marked as merged,
+ * never deleted; cases linked to them save into the kept family from then on.
+ */
+export async function mergeGenealogies(keepId: string, mergeIds: string[]): Promise<void> {
+  const uid = requireOnlineUser('merge Vault families');
+  const ids = [...new Set(mergeIds)].filter(id => id !== keepId);
+  if (!ids.length) throw new Error('Choose at least one other family to merge.');
+  const keepRef = doc(vaultCollection(uid), keepId);
+  const refs = ids.map(id => doc(vaultCollection(uid), id));
+  await runTransaction(db, async transaction => {
+    if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+    const keep = await transaction.get(keepRef);
+    const others = await Promise.all(refs.map(ref => transaction.get(ref)));
+    const kept = keep.data() as SavedRtGenealogy | undefined;
+    if (!kept || kept.mergedInto) throw new Error('The family to keep is no longer in the Vault. Reload and try again.');
+    if (others.some(snap => !snap.exists() || (snap.data() as SavedRtGenealogy).mergedInto)) {
+      throw new Error('One of these families has changed. Reload the Vault and try again.');
+    }
+    const now = new Date().toISOString();
+    transaction.update(keepRef, { mergedFrom: [...new Set([...(kept.mergedFrom ?? []), ...ids])], updatedAt: now });
+    for (const ref of refs) transaction.update(ref, { mergedInto: keepId, mergedAt: now });
+  });
+}
+
+/** Undoes a merge: the family appears in the Vault again and its cases save into it again. */
+export async function undoGenealogyMerge(id: string): Promise<void> {
+  const uid = requireOnlineUser('undo this merge');
+  const ref = doc(vaultCollection(uid), id);
+  await runTransaction(db, async transaction => {
+    if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+    const snap = await transaction.get(ref);
+    const record = snap.data() as SavedRtGenealogy | undefined;
+    if (!record?.mergedInto) throw new Error('This family is not merged.');
+    const keepRef = doc(vaultCollection(uid), record.mergedInto);
+    const keep = await transaction.get(keepRef);
+    if (keep.exists()) {
+      transaction.update(keepRef, { mergedFrom: ((keep.data() as SavedRtGenealogy).mergedFrom ?? []).filter(item => item !== id) });
+    }
+    transaction.update(ref, { mergedInto: deleteField(), mergedAt: deleteField() });
+  });
+}
+
 export async function deleteSavedGenealogy(id: string): Promise<void> {
   const uid = requireOnlineUser('remove this family');
-  await deleteDoc(doc(vaultCollection(uid), id));
+  const ref = doc(vaultCollection(uid), id);
+  await runTransaction(db, async transaction => {
+    if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+    const record = (await transaction.get(ref)).data() as SavedRtGenealogy | undefined;
+    const merged = (record?.mergedFrom ?? []).map(other => doc(vaultCollection(uid), other));
+    const snaps = await Promise.all(merged.map(other => transaction.get(other)));
+    // Families merged into this one come back into the Vault rather than staying hidden.
+    snaps.forEach((snap, index) => {
+      if (snap.exists() && (snap.data() as SavedRtGenealogy).mergedInto === id) {
+        transaction.update(merged[index], { mergedInto: deleteField(), mergedAt: deleteField() });
+      }
+    });
+    transaction.delete(ref);
+  });
 }
 
 // ==================== CONVERSION ADAPTERS ====================

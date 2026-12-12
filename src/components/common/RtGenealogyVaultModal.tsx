@@ -4,6 +4,10 @@ import {
   getVaultReviewIds,
   normalizeRtName,
   deleteSavedGenealogy,
+  getMergedGenealogies,
+  getPossibleDuplicateGroups,
+  mergeGenealogies,
+  undoGenealogyMerge,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
 import { SavedRtGenealogy } from '../../types';
@@ -15,6 +19,8 @@ import {
   X,
   Sparkles,
   GitBranch,
+  Merge,
+  Undo2,
 } from 'lucide-react';
 
 interface RtGenealogyVaultModalProps {
@@ -41,6 +47,11 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [selectedRecord, setSelectedRecord] = useState<SavedRtGenealogy | null>(null);
+  const [duplicatesView, setDuplicatesView] = useState(false);
+  const [merged, setMerged] = useState<SavedRtGenealogy[]>([]);
+  const [keepChoice, setKeepChoice] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
   const { user } = useAuth();
   const owner = user?.uid ?? 'guest';
@@ -54,9 +65,12 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     setError('');
     setSearchQuery(currentRtName ?? '');
     setReviewOnly(false);
-    void getAllSavedGenealogies().then(data => {
+    setDuplicatesView(false);
+    setNotice('');
+    void Promise.all([getAllSavedGenealogies(), getMergedGenealogies().catch(() => [])]).then(([data, hidden]) => {
       if (!active) return;
       setGenealogies(data);
+      setMerged(hidden);
       setSelectedRecord(data[0] ?? null);
       setLoadedOwner(owner);
     }).catch(() => {
@@ -70,14 +84,60 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     if (!window.confirm(t('Remove this saved genealogy from the Vault?', 'ଏହି ବଂଶାବଳୀକୁ ଭଣ୍ଡାରରୁ ହଟାଇବେ କି?'))) return;
     try {
       await deleteSavedGenealogy(id);
-      setGenealogies(previous => previous.filter(record => record.id !== id));
       setSelectedRecord(previous => previous?.id === id ? null : previous);
+      // Families merged into a deleted family come back into the Vault, so read it again.
+      await reload().catch(() => setGenealogies(previous => previous.filter(record => record.id !== id)));
     } catch {
       setError('delete');
     }
   };
 
   const reviewIds = useMemo(() => getVaultReviewIds(genealogies), [genealogies]);
+  const duplicateGroups = useMemo(() => getPossibleDuplicateGroups(genealogies), [genealogies]);
+  const nameOf = (id?: string) => genealogies.find(record => record.id === id)?.rtName ?? t('another family', 'ଅନ୍ୟ ଏକ ପରିବାର');
+
+  const reload = async () => {
+    const [data, hidden] = await Promise.all([getAllSavedGenealogies(), getMergedGenealogies()]);
+    setGenealogies(data);
+    setMerged(hidden);
+    setSelectedRecord(previous => data.find(record => record.id === previous?.id) ?? null);
+  };
+
+  const handleMerge = async (group: SavedRtGenealogy[], keepId: string) => {
+    const keep = group.find(record => record.id === keepId);
+    const others = group.filter(record => record.id !== keepId);
+    if (!keep || !others.length) return;
+    if (!window.confirm(t(
+      `Keep the family of ${keep.rtName} (${keep.totalHeirsCount} heirs) and hide ${others.length} other ${others.length === 1 ? 'copy' : 'copies'}?\n\nCases that used the hidden copies will save into the kept family. Nothing is deleted, and you can undo this.`,
+      `${keep.rtName}ଙ୍କ ପରିବାର (${keep.totalHeirsCount} ଉତ୍ତରାଧିକାରୀ) ରଖି ଅନ୍ୟ ${others.length}ଟି ପ୍ରତିଲିପି ଲୁଚାଇବେ କି?\n\nଲୁଚାଯାଇଥିବା ପ୍ରତିଲିପି ବ୍ୟବହାର କରୁଥିବା ମାମଲା ରଖାଯାଇଥିବା ପରିବାରରେ ସଂରକ୍ଷିତ ହେବ। କିଛି ବିଲୋପ ହେବ ନାହିଁ, ଏବଂ ଏହାକୁ ପୂର୍ବାବସ୍ଥାକୁ ଫେରାଇହେବ।`,
+    ))) return;
+    setBusy(true);
+    setNotice('');
+    try {
+      await mergeGenealogies(keepId, others.map(record => record.id));
+      await reload();
+      setNotice(t(`Merged ${others.length + 1} copies of ${keep.rtName} into one family.`, `${keep.rtName}ଙ୍କ ${others.length + 1}ଟି ପ୍ରତିଲିପି ଗୋଟିଏ ପରିବାରରେ ମିଶାଗଲା।`));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : t('Could not merge these families.', 'ଏହି ପରିବାରଗୁଡ଼ିକୁ ମିଶାଇହେଲା ନାହିଁ।'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleUndoMerge = async (record: SavedRtGenealogy) => {
+    setBusy(true);
+    setNotice('');
+    try {
+      await undoGenealogyMerge(record.id);
+      await reload();
+      setNotice(t(`The family of ${record.rtName} is back in the Vault.`, `${record.rtName}ଙ୍କ ପରିବାର ଭଣ୍ଡାରକୁ ଫେରିଲା।`));
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : t('Could not undo this merge.', 'ଏହି ମିଶ୍ରଣକୁ ପୂର୍ବାବସ୍ଥାକୁ ଫେରାଇହେଲା ନାହିଁ।'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const errorMessage = error === 'read' ? t('Could not read the family Vault.', 'ବଂଶାବଳୀ ଭଣ୍ଡାର ଖୋଲିହେଲା ନାହିଁ।')
     : error === 'delete' ? t('Could not remove this family.', 'ଏହି ବଂଶାବଳୀକୁ ହଟାଇହେଲା ନାହିଁ।') : '';
   const filteredGenealogies = genealogies.filter((g) => {
@@ -106,6 +166,7 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
       <div className="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200 animate-in fade-in zoom-in-95 duration-150">
         {errorMessage && <p role="status" className="p-2 text-sm text-rose-800">{errorMessage}</p>}
+        {notice && <p role="status" className="p-2 text-sm text-indigo-900 bg-indigo-50">{notice}</p>}
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
           <div className="flex items-center space-x-3">
@@ -158,6 +219,11 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                   }} />
                   {t('Needs review', 'ଯାଞ୍ଚ ଆବଶ୍ୟକ')} ({reviewIds.size})
                 </label>
+                <button type="button" aria-pressed={duplicatesView}
+                  className={`rounded-lg border px-2 py-0.5 font-semibold ${duplicatesView ? 'border-amber-600 bg-amber-100 text-amber-950' : 'border-slate-300 bg-white text-slate-800'}`}
+                  onClick={() => { setDuplicatesView(value => !value); setSelectedRecord(null); }}>
+                  {t('Possible duplicates', 'ସମ୍ଭାବ୍ୟ ଦ୍ୱିତୀୟ ପ୍ରତିଲିପି')} ({duplicateGroups.length})
+                </button>
               </div>
               {reviewOnly && <p className="mt-2 text-xs text-slate-600">{t(
                 'Compare the source case, location and heirs before choosing a record.',
@@ -166,6 +232,68 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
             </div>
 
             {/* List View */}
+            {duplicatesView ? (
+              <div className="flex-1 overflow-y-auto p-2 space-y-3">
+                <p className="px-1 text-xs text-slate-700">{t(
+                  'Families with the same RT name, father/husband name and mouza. Tap a family to see its heirs, choose the one to keep, then merge. Hidden copies are not deleted.',
+                  'ସମାନ ରୟତ ନାମ, ପିତା/ସ୍ୱାମୀ ନାମ ଓ ମୌଜା ଥିବା ପରିବାର। ଉତ୍ତରାଧିକାରୀ ଦେଖିବାକୁ ପରିବାର ଉପରେ ଟାପ୍ କରନ୍ତୁ, ରଖିବାକୁ ଥିବାଟି ବାଛନ୍ତୁ, ତାପରେ ମିଶାନ୍ତୁ। ଲୁଚାଯାଇଥିବା ପ୍ରତିଲିପି ବିଲୋପ ହୁଏ ନାହିଁ।'
+                )}</p>
+                {duplicateGroups.length === 0 && <p className="p-6 text-center text-xs font-semibold text-slate-500">
+                  {t('No possible duplicates found.', 'କୌଣସି ସମ୍ଭାବ୍ୟ ଦ୍ୱିତୀୟ ପ୍ରତିଲିପି ମିଳିଲା ନାହିଁ।')}
+                </p>}
+                {duplicateGroups.map(group => {
+                  const groupKey = group.map(record => record.id).join('|');
+                  const keepId = keepChoice[groupKey] ?? group[0].id;
+                  return (
+                    <fieldset key={groupKey} className="rounded-xl border border-amber-300 bg-white p-2.5">
+                      <legend className="px-1 text-xs font-bold text-slate-900">
+                        {group[0].rtName} · {group[0].rtFatherOrHusbandName || '---'}{(group[0].mouza || group[0].village) && ` · ${group[0].mouza || group[0].village}`}
+                        <span className="ml-1 font-normal text-slate-600">({group.length} {t('copies', 'ପ୍ରତିଲିପି')})</span>
+                      </legend>
+                      <div className="space-y-1">
+                        {group.map(record => (
+                          <div key={record.id} className={`flex items-start gap-2 rounded-lg border p-2 text-xs ${selectedRecord?.id === record.id ? 'border-indigo-500 bg-indigo-50/80' : 'border-slate-200'}`}>
+                            <input type="radio" className="mt-0.5" name={`keep-${groupKey}`} checked={keepId === record.id}
+                              aria-label={t(`Keep this copy (${record.totalHeirsCount} heirs)`, `ଏହି ପ୍ରତିଲିପି ରଖନ୍ତୁ (${record.totalHeirsCount} ଉତ୍ତରାଧିକାରୀ)`)}
+                              onChange={() => setKeepChoice(previous => ({ ...previous, [groupKey]: record.id }))} />
+                            <button type="button" className="flex-1 text-left" onClick={() => setSelectedRecord(record)}>
+                              <span className="font-semibold text-slate-900">{record.totalHeirsCount} {t('heirs', 'ଉତ୍ତରାଧିକାରୀ')} ({record.livingHeirsCount} {t('living', 'ଜୀବିତ')})</span>
+                              <span className="block text-[11px] text-slate-600">
+                                {record.sourceModule}{record.sourceCaseId && ` · ${t('Case', 'ମାମଲା')} ${record.sourceCaseId}`}
+                                {' · '}{t('Updated', 'ଅଦ୍ୟତନ')} {new Date(record.updatedAt).toLocaleDateString(or ? 'or-IN' : 'en-IN')}
+                              </span>
+                              <span className="block truncate text-[11px] text-slate-500">{record.heirs.map(heir => heir.name).join(', ')}</span>
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      <button type="button" disabled={busy} onClick={() => void handleMerge(group, keepId)}
+                        className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50">
+                        <Merge className="h-3.5 w-3.5" />
+                        {t('Keep selected, merge the others', 'ବଛାଯାଇଥିବାଟି ରଖି ଅନ୍ୟଗୁଡ଼ିକ ମିଶାନ୍ତୁ')}
+                      </button>
+                    </fieldset>
+                  );
+                })}
+                {merged.length > 0 && <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+                  <h4 className="text-xs font-bold text-slate-900">{t('Merged families', 'ମିଶାଯାଇଥିବା ପରିବାର')} ({merged.length})</h4>
+                  <ul className="mt-1 space-y-1">
+                    {merged.map(record => (
+                      <li key={record.id} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+                        <span>
+                          {record.rtName} · {record.totalHeirsCount} {t('heirs', 'ଉତ୍ତରାଧିକାରୀ')} → {t('merged into', 'ମିଶାଯାଇଛି')} {nameOf(record.mergedInto)}
+                          {record.mergedAt && ` · ${new Date(record.mergedAt).toLocaleDateString(or ? 'or-IN' : 'en-IN')}`}
+                        </span>
+                        <button type="button" disabled={busy} onClick={() => void handleUndoMerge(record)}
+                          className="inline-flex shrink-0 items-center gap-1 text-indigo-800 underline disabled:opacity-50">
+                          <Undo2 className="h-3 w-3" /> {t('Undo', 'ପୂର୍ବାବସ୍ଥା')}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>}
+              </div>
+            ) : (
             <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
               {loading ? (
                 <div className="p-8 text-center text-xs text-slate-400">{t('Loading saved trees…', 'ସଂରକ୍ଷିତ ବଂଶାବଳୀ ଖୋଲାଯାଉଛି…')}</div>
@@ -235,6 +363,7 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                 })
               )}
             </div>
+            )}
           </div>
 
           {/* Right Panel: Selected Record Preview & Quick Import */}
@@ -262,6 +391,11 @@ export const RtGenealogyVaultModal: React.FC<RtGenealogyVaultModalProps> = ({
                       {selectedRecord.sourceCaseId && ` · ${t('Case', 'ମାମଲା')} ${selectedRecord.sourceCaseId}`}
                       {selectedRecord.sourceTenantId && ` · ${t('Tenant', 'ରୟତ')} ${selectedRecord.sourceTenantId}`}
                     </p>
+                    {(Boolean(selectedRecord.sources && selectedRecord.sources.length > 1) || Boolean(selectedRecord.mergedFrom?.length)) && <p className="text-xs text-slate-600">
+                      {selectedRecord.sources && selectedRecord.sources.length > 1 && t(`Used in ${selectedRecord.sources.length} cases`, `${selectedRecord.sources.length}ଟି ମାମଲାରେ ବ୍ୟବହୃତ`)}
+                      {selectedRecord.sources && selectedRecord.sources.length > 1 && Boolean(selectedRecord.mergedFrom?.length) && ' · '}
+                      {Boolean(selectedRecord.mergedFrom?.length) && t(`${selectedRecord.mergedFrom!.length} duplicate ${selectedRecord.mergedFrom!.length === 1 ? 'copy' : 'copies'} merged in`, `${selectedRecord.mergedFrom!.length}ଟି ପ୍ରତିଲିପି ମିଶାଯାଇଛି`)}
+                    </p>}
                   </div>
 
                   {onSelectGenealogy && (

@@ -174,6 +174,11 @@ export interface SavedRtGenealogy {
   revision?: number;
   /** Every case that has saved or reused this family. */
   sources?: VaultFamilySource[];
+  /** Set when an officer merged this family into another. It is hidden, not deleted, and the merge can be undone. */
+  mergedInto?: string;
+  mergedAt?: string;
+  /** Families merged into this one. */
+  mergedFrom?: string[];
 }
 
 export interface VaultFamilySource {
