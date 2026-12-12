@@ -17,6 +17,22 @@ const field = 'mt-1 block w-full rounded-lg border border-emerald-900/25 bg-whit
 const button = 'rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const plain = 'rounded-lg border border-emerald-900/30 px-3 py-2 text-sm disabled:opacity-50';
 const unclearCount = (text: string) => text.split('[unclear]').length - 1;
+const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+
+/** Dates that look misread (e.g. ୨୦୨୬ read as ୨୦୨୨): worth checking against the paper. */
+function dateWarnings(details: IncomingDetails) {
+  const warnings: string[] = [];
+  const valid = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  if (valid(details.letterDate) && valid(details.received)) {
+    const age = daysBetween(details.letterDate, details.received);
+    if (age < 0) warnings.push('The letter date is after the received date.');
+    else if (age > 180) warnings.push('The letter date is more than six months before it was received.');
+  }
+  if (valid(details.due) && valid(details.received) && daysBetween(details.received, details.due) < 0) {
+    warnings.push('The deadline is before the received date.');
+  }
+  return warnings;
+}
 
 /** Shows [unclear] marks highlighted, so they are easy to check against the paper. */
 function MarkedText({ text }: { text: string }) {
@@ -139,6 +155,10 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
               const selected = event.target.files?.[0];
               setFile(selected);
               setSaved(undefined);
+              // A new letter: drop what was read from the previous one.
+              setReading(undefined);
+              setText('');
+              setDetails(previous => ({ ...blank(), received: previous.received }));
               if (selected) void read(selected);
             }} />
         </label>
@@ -151,6 +171,9 @@ export function IncomingLetters({ uid, language }: { uid: string; language: 'or'
           <input type={type} required={required} disabled={busy || readState.busy} className={field}
             value={details[key]} onChange={event => setDetails(previous => ({ ...previous, [key]: event.target.value }))} />
         </label>)}
+        {dateWarnings(details).length > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950 sm:col-span-2">
+          {t('Check the dates against the paper letter:', 'କାଗଜ ପତ୍ର ସହ ତାରିଖ ମିଳାନ୍ତୁ:')} {dateWarnings(details).join(' ')}
+        </p>}
         <label className="sm:col-span-2">{reading
           ? t('Text copy (machine transcription: correct anything misread)', 'ପାଠ୍ୟ ପ୍ରତି (ଯନ୍ତ୍ର ଲିପ୍ୟନ୍ତର: ଭୁଲ ପଢ଼ାଯାଇଥିଲେ ସଂଶୋଧନ କରନ୍ତୁ)')
           : t('Text copy (optional: type or paste the letter)', 'ପାଠ୍ୟ ପ୍ରତି (ଇଚ୍ଛାଧୀନ: ପତ୍ର ଟାଇପ୍ ବା ପେଷ୍ଟ କରନ୍ତୁ)')}

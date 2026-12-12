@@ -16,6 +16,8 @@ The letter may be in Odia, English, or both. Return JSON only, following the sch
 - Where a word or number cannot be read with confidence, write [unclear] instead of guessing.
 - Write [signature], [seal: <readable text>], [stamp: <readable text>] or [handwritten: <text>] for those marks.
 - Write tables row by row, separating cells with " | ".
+- Read every digit on its own, Odia digits (୦ ୧ ୨ ୩ ୪ ୫ ୬ ୭ ୮ ୯) included; ୨ and ୬, ୧ and ୯, ୩ and ୬ look alike in some fonts.
+  Copy numbers, dates and years exactly as printed. If you are not sure of a digit, write [unclear] for that number.
 
 Register fields, copied from the letter in its own language (empty string if not stated):
 - "sender": the issuing office or officer.
@@ -92,8 +94,9 @@ export async function countReading(db, uid, day) {
 }
 
 /** Sends the letter to Gemini and returns its cleaned reading. */
-export async function readLetter({ mimeType, base64 }, { apiKey, model, fetchImpl = fetch, timeoutMs = 100_000 }) {
+export async function readLetter({ mimeType, base64 }, { apiKey, model, fetchImpl = fetch, timeoutMs = 100_000, retryDelayMs = 2_000 }) {
   let response;
+  for (let attempt = 0; attempt < 2; attempt++) {
   try {
     response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -105,15 +108,22 @@ export async function readLetter({ mimeType, base64 }, { apiKey, model, fetchImp
       }),
     });
   } catch (error) {
+    if (attempt === 0 && error?.name !== 'TimeoutError') { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
     throw new LetterError('unavailable', error?.name === 'TimeoutError' ? 'Reading the letter took too long. Try again or fill in the details by hand.'
       : 'Gemini could not be reached. Try again or fill in the details by hand.');
+  }
+  // Gemini is briefly overloaded now and then (500/503/504): try once more.
+  if (attempt === 0 && [500, 503, 504].includes(response.status)) { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
+  break;
   }
   if (!response.ok) {
     const status = response.status;
     if (status === 402) throw new LetterError('failed-precondition', 'The Gemini key has no free or prepaid quota (its Google project needs billing credits or a no-billing project key). Fill in the details by hand.');
     if (status === 429) throw new LetterError('resource-exhausted', 'Gemini is busy or its free limit is used. Try again later or fill in the details by hand.');
     if (status === 400) throw new LetterError('invalid-argument', 'Gemini could not read this file. Try a clearer scan or fill in the details by hand.');
-    throw new LetterError('unavailable', `Gemini returned an error (${status}). Try again or fill in the details by hand.`);
+    throw new LetterError('unavailable', status === 503 || status === 500 || status === 504
+      ? 'Gemini is busy right now. Try "Read again" in a minute, or fill in the details by hand.'
+      : `Gemini returned an error (${status}). Try again or fill in the details by hand.`);
   }
   const body = await response.json().catch(() => ({}));
   const candidate = body?.candidates?.[0];
