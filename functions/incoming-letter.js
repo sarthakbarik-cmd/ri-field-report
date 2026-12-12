@@ -110,6 +110,7 @@ export async function readLetter({ mimeType, base64 }, { apiKey, model, fetchImp
   }
   if (!response.ok) {
     const status = response.status;
+    if (status === 402) throw new LetterError('failed-precondition', 'The Gemini key has no free or prepaid quota (its Google project needs billing credits or a no-billing project key). Fill in the details by hand.');
     if (status === 429) throw new LetterError('resource-exhausted', 'Gemini is busy or its free limit is used. Try again later or fill in the details by hand.');
     if (status === 400) throw new LetterError('invalid-argument', 'Gemini could not read this file. Try a clearer scan or fill in the details by hand.');
     throw new LetterError('unavailable', `Gemini returned an error (${status}). Try again or fill in the details by hand.`);
