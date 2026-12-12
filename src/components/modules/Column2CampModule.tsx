@@ -1,6 +1,6 @@
 import { PrintReportButton } from '../common/PrintReport';
 import { dispatchDate } from '../../services/dispatchRegister';
-import { ReportPreviewAction } from '../common/ReportPreviewAction';
+import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet, buildCampTenantBranches } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
@@ -8,6 +8,11 @@ import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, hei
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
+import { watchOfflineLetters } from '../../services/issuedReports';
+import {
+  column2Counts, column2Items, defaultColumn2View, filterColumn2, villagesOf,
+  type Column2Item, type Column2Route, type Column2Stage, type Column2Sort, type Column2View, type IssuedLetter,
+} from '../../utils/column2List';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   ArrowLeft,
@@ -66,10 +71,42 @@ import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 
 interface Column2CampModuleProps {
   initialReport?: Column2CampRecord;
-  onOpenLegacyCases?: () => void;
+  /** Offline correction (Khana-2) cases; those with no camp record are listed as old offline cases. */
+  offlineCases?: CaseData[];
+  onOpenOfflineCase?: (id: string) => void;
+  onViewOfflineReport?: (id: string) => void;
+  onDeleteOfflineCase?: (id: string) => Promise<void> | void;
   onBackToDashboard: () => void;
   onOpenInKhana2?: (correction: CaseData) => void;
   language: 'en' | 'or';
+}
+
+// Filters and sort stay while the RI moves around the app (kept in memory only, never stored).
+let savedColumn2View: Column2View = defaultColumn2View;
+
+const routeLabels: Record<Column2Route, string> = {
+  portal: 'Official portal', offline: 'Offline correction', comma: 'Comma correction', none: 'Route not chosen',
+};
+const stageLabels: Record<Column2Stage, string> = {
+  draft: 'Draft', collected: 'Info collected', 'offline-issued': 'Offline · Letter issued', 'offline-pending': 'Offline · Not issued',
+  'portal-entered': 'Official portal · Entered', 'portal-pending': 'Official portal · Pending',
+};
+const sortLabels: Record<Column2Sort, string> = {
+  village: 'Village, then khata', updated: 'Last updated', enquiry: 'Enquiry date', record: 'Record number',
+};
+const shortDate = (date?: string) => date && /^\d{4}-\d{2}-\d{2}/.test(date) ? date.slice(0, 10).split('-').reverse().join('.') : date ?? '';
+const letterText = (letter: IssuedLetter) => `Letter No. ${letter.number}${letter.rev ? ` (Rev. ${letter.rev})` : ''} · ${shortDate(letter.date)}`;
+
+function RouteTag({ item }: { item: Column2Item }) {
+  const tone = item.route === 'portal' ? (item.portalEntered ? 'bg-blue-50 text-blue-800 border-blue-200' : 'bg-slate-50 text-slate-700 border-slate-200')
+    : item.route === 'offline' ? (item.letter ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-amber-50 text-amber-900 border-amber-200')
+    : item.route === 'comma' ? 'bg-violet-50 text-violet-800 border-violet-200' : 'bg-slate-50 text-slate-600 border-slate-200';
+  const detail = item.route === 'portal' ? (item.portalEntered ? `Entered${item.portalDate ? ' ' + shortDate(item.portalDate) : ''}` : 'Not entered yet')
+    : item.route === 'offline' ? (item.letter ? letterText(item.letter) : 'Not issued yet')
+    : item.route === 'comma' ? (item.commaIntimation ? `Intimation ${item.commaIntimation}` : 'Intimation pending') : '';
+  return <p data-route={item.route} className={`rounded-md border px-2 py-1 text-xs ${tone}`}>
+    <strong>{item.kind === 'old-offline' ? 'Offline correction (old)' : routeLabels[item.route]}</strong>{detail && ` · ${detail}`}
+  </p>;
 }
 
 const RELATIONSHIP_OPTIONS: Column2CampHeir['relationship'][] = [
@@ -142,7 +179,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   initialReport,
   onBackToDashboard,
   onOpenInKhana2,
-  onOpenLegacyCases,
+  offlineCases = [],
+  onOpenOfflineCase,
+  onViewOfflineReport,
+  onDeleteOfflineCase,
   language,
 }) => {
   const { user } = useAuth();
@@ -151,8 +191,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const [viewMode, setViewMode] = useState<'list' | 'editor'>('list');
   const [activeTab, setActiveTab] = useState<'collect' | 'print' | 'annexure3'>('collect');
   const [records, setRecords] = useState<Column2CampRecord[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'All' | Column2CampRecord['status']>('All');
+  const [listView, setListViewState] = useState<Column2View>(savedColumn2View);
+  const setListView = (change: Partial<Column2View>) => setListViewState(current => (savedColumn2View = { ...current, ...change }));
+  const [letters, setLetters] = useState<Map<string, IssuedLetter>>(new Map());
+  const [offlineToDelete, setOfflineToDelete] = useState<Column2Item | null>(null);
 
   const [record, setRecord] = useState<Column2CampRecord>(() => createNewEmptyColumn2CampRecord());
   const [recordToDelete, setRecordToDelete] = useState<Column2CampRecord | null>(null);
@@ -164,10 +206,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const [khana2SearchQuery, setKhana2SearchQuery] = useState('');
   const [foundVaultMatches, setFoundVaultMatches] = useState<Record<string, SavedRtGenealogy>>({});
   const [isExtractingPdf, setIsExtractingPdf] = useState(false);
-  const [maskAadhaarInPrint, setMaskAadhaarInPrint] = useState(false);
   const [copiedFieldKey, setCopiedFieldKey] = useState<string | null>(null);
 
   const rorPdfInputRef = useRef<HTMLInputElement | null>(null);
+  const annexureIssue = useIssuedReport('column-2-camp', user && viewMode === 'editor' && record.completedAt ? record.id : undefined);
 
   const showNotice = (type: 'success' | 'error', message: string) => {
     setActionNotice({ type, message });
@@ -238,44 +280,17 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     };
   }, [rtMatchSignature, viewMode]);
 
-  // Stats & filtered list
-  const stats = useMemo(() => {
-    const total = records.length;
-    const collected = records.filter(
-      (r) => r.status === 'Info Collected' || r.status === 'Signed & Verified' || r.status === 'Entered in Annexure-III'
-    ).length;
-    const ann3Done = records.filter((r) => r.status === 'Entered in Annexure-III' || r.annexure3Entered).length;
-    const pendingAnn3 = records.filter((r) => r.status !== 'Entered in Annexure-III' && !r.annexure3Entered).length;
-    return { total, collected, ann3Done, pendingAnn3 };
-  }, [records]);
-
-  const filteredRecords = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return records.filter((r) => {
-      const matchesStatus =
-        statusFilter === 'All' ||
-        r.status === statusFilter ||
-        (statusFilter === 'Info Collected' && r.status === 'Signed & Verified');
-      if (!matchesStatus) return false;
-      if (!q) return true;
-      const groups = getNormalizedRtGroups(r);
-      const allHeirs = groups.flatMap((g) => g.heirs);
-      return (
-        r.recordNo.toLowerCase().includes(q) ||
-        r.mouza.toLowerCase().includes(q) ||
-        r.khataNo.toLowerCase().includes(q) ||
-        r.deceasedRtName.toLowerCase().includes(q) ||
-        r.recordedTenantsText.toLowerCase().includes(q) ||
-        groups.some((g) => g.deceasedRtName.toLowerCase().includes(q)) ||
-        allHeirs.some(
-          (h) =>
-            h.name.toLowerCase().includes(q) ||
-            (h.mobileNumber || '').includes(q) ||
-            (h.aadhaarNumber || '').includes(q)
-        )
-      );
-    });
-  }, [records, searchQuery, statusFilter]);
+  // The list: camp records and old offline cases, with their route and issued letter.
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) { setLetters(new Map()); return; }
+    return watchOfflineLetters(uid, setLetters, error => console.warn('Could not load issued offline corrections:', error));
+  }, [user?.uid]);
+  const listItems = useMemo(() => column2Items(records, offlineCases, letters), [records, offlineCases, letters]);
+  const counts = useMemo(() => column2Counts(listItems), [listItems]);
+  const villages = useMemo(() => villagesOf(listItems), [listItems]);
+  const filteredItems = useMemo(() => filterColumn2(listItems, listView), [listItems, listView]);
+  const filtersOn = listView.search.trim() !== '' || listView.route !== 'all' || listView.stage !== 'all' || listView.village !== '';
 
   // Living heirs & contact coverage metrics across ALL Deceased RTs
   const livingHeirsWithBranch = useMemo(() => {
@@ -987,7 +1002,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       <div className="min-h-screen bg-slate-50 text-slate-800 p-4 sm:p-6 lg:p-8">
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="flex flex-wrap gap-3 print:hidden">
-            {onOpenLegacyCases && <button type="button" className="rounded border px-3 py-2" onClick={onOpenLegacyCases}>Saved Offline Correction cases</button>}
             {pendingComma.length > 0 && <PrintReportButton targetId="column2-comma-intimation" language={language} label={`Print comma-correction intimation (${pendingComma.length})`} />}
           </div>
           {pendingComma.length > 0 && <section id="column2-comma-intimation" data-report-source className="rounded border bg-white p-4">
@@ -1053,82 +1067,77 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </div>
           )}
 
-          {/* 4-Column KPI Strip */}
+          {/* Counts */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="bg-white p-4 rounded-xl border border-slate-200">
-              <span className="text-xs font-medium text-slate-500 block">Camp Records</span>
-              <span className="text-2xl font-bold text-slate-900 tabular-nums mt-1 block">
-                {stats.total}
-              </span>
-            </div>
-            <div className="bg-white p-4 rounded-xl border border-slate-200">
-              <span className="text-xs font-medium text-slate-500 block">Info Collected</span>
-              <span className="text-2xl font-bold text-emerald-700 tabular-nums mt-1 block">
-                {stats.collected}
-              </span>
-            </div>
-            <div className="bg-white p-4 rounded-xl border border-slate-200">
-              <span className="text-xs font-medium text-slate-500 block">Entered in Annexure-III</span>
-              <span className="text-2xl font-bold text-blue-700 tabular-nums mt-1 block">
-                {stats.ann3Done}
-              </span>
-            </div>
-            <div className="bg-white p-4 rounded-xl border border-slate-200">
-              <span className="text-xs font-medium text-slate-500 block">Pending Annexure-III</span>
-              <span className="text-2xl font-bold text-amber-700 tabular-nums mt-1 block">
-                {stats.pendingAnn3}
-              </span>
-            </div>
+            {([
+              ['Total', counts.total, 'text-slate-900'],
+              ['Official portal entered', counts.portalEntered, 'text-blue-700'],
+              ['Offline issued', counts.offlineIssued, 'text-emerald-700'],
+              ['Pending', counts.pending, 'text-amber-700'],
+            ] as const).map(([label, value, tone]) => <div key={label} className="bg-white p-4 rounded-xl border border-slate-200">
+              <span className="text-xs font-medium text-slate-500 block">{label}</span>
+              <span className={`text-2xl font-bold tabular-nums mt-1 block ${tone}`}>{value}</span>
+            </div>)}
           </div>
 
-          {/* Search & Filter */}
-          <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-4">
-            <div className="relative w-full md:w-96">
+          {/* Search, filters & sort */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-wrap items-end gap-3">
+            <div className="relative w-full md:w-80">
               <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
               <input
                 type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search Mouza, Khata No, RT, Heir, Mobile or Aadhaar..."
+                aria-label="Search cases"
+                value={listView.search}
+                onChange={(e) => setListView({ search: e.target.value })}
+                placeholder="Search village, khata, RT, heir, mobile or Aadhaar..."
                 className="w-full pl-9 pr-4 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-slate-50 focus:bg-white"
               />
             </div>
-
-            <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-full md:w-auto overflow-x-auto">
-              {(['All', 'Draft', 'Info Collected', 'Entered in Annexure-III'] as const).map((st) => (
-                <button
-                  key={st}
-                  type="button"
-                  onClick={() => setStatusFilter(st)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition whitespace-nowrap ${
-                    statusFilter === st
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {st}
-                </button>
-              ))}
-            </div>
+            <label className="text-xs text-slate-600">Route
+              <select className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-2 text-xs ml-1" value={listView.route} onChange={e => setListView({ route: e.target.value as Column2View['route'] })}>
+                <option value="all">All</option>
+                {(Object.keys(routeLabels) as Column2Route[]).map(route => <option key={route} value={route}>{route === 'none' ? 'Not chosen' : routeLabels[route]}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-600">Stage
+              <select className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-2 text-xs ml-1" value={listView.stage} onChange={e => setListView({ stage: e.target.value as Column2View['stage'] })}>
+                <option value="all">All</option>
+                {(Object.keys(stageLabels) as Column2Stage[]).map(stage => <option key={stage} value={stage}>{stageLabels[stage]}</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-slate-600">Village
+              <select className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-2 text-xs ml-1" value={listView.village} onChange={e => setListView({ village: e.target.value })}>
+                <option value="">All villages</option>
+                {villages.map(village => <option key={village} value={village}>{village}</option>)}
+                {listView.village && !villages.includes(listView.village) && <option value={listView.village}>{listView.village}</option>}
+              </select>
+            </label>
+            <label className="text-xs text-slate-600">Sort
+              <select className="rounded-lg border border-slate-300 bg-slate-50 px-2 py-2 text-xs ml-1" value={listView.sort} onChange={e => setListView({ sort: e.target.value as Column2Sort })}>
+                {(Object.keys(sortLabels) as Column2Sort[]).map(sort => <option key={sort} value={sort}>{sortLabels[sort]}</option>)}
+              </select>
+            </label>
+            {filtersOn && <button type="button" className="rounded-lg border px-3 py-2 text-xs" onClick={() => setListView({ ...defaultColumn2View, sort: listView.sort })}>Clear filters</button>}
+            <p className="text-xs text-slate-500 w-full" role="status">Showing {filteredItems.length} of {listItems.length}</p>
           </div>
 
           {/* Records Grid or Empty State */}
-          {filteredRecords.length === 0 ? (
+          {filteredItems.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-200 p-12 text-center space-y-4">
               <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
                 <FileText className="w-6 h-6" />
               </div>
               <div className="space-y-1">
                 <h3 className="text-base font-bold text-slate-900">
-                  {searchQuery || statusFilter !== 'All'
-                    ? 'No matching Column 2 Camp records'
+                  {filtersOn
+                    ? 'No matching Column 2 cases'
                     : 'No Annexure-II Camp records collected yet'}
                 </h3>
                 <p className="text-xs text-slate-500 max-w-md mx-auto">
                   Capture readable genealogy trees and heir Mobile &amp; Aadhaar numbers in the field now, then take signatures later when preparing Annexure-III.
                 </p>
               </div>
-              {!searchQuery && statusFilter === 'All' && (
+              {!filtersOn && (
                 <button
                   type="button"
                   onClick={handleCreateNew}
@@ -1141,7 +1150,35 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredRecords.map((rec) => {
+              {filteredItems.map((item) => {
+                if (item.kind === 'old-offline') return <div key={item.id} data-kind="old-offline"
+                  className="bg-white rounded-xl border border-slate-200 hover:border-blue-400 transition flex flex-col justify-between overflow-hidden">
+                  <div className="p-5 space-y-3">
+                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+                      <span className="font-mono font-semibold text-slate-700">{item.recordNo || 'Offline case'}</span>
+                      <span>{item.caseData?.status}</span>
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900 truncate">{item.village || 'Unnamed Mouza'} · Khata {item.khata || '—'}</h3>
+                      <p className="text-xs text-slate-600 truncate mt-0.5">RT: <strong className="text-slate-900">{item.tenants || '—'}</strong></p>
+                    </div>
+                    <RouteTag item={item} />
+                    <p className="text-xs text-slate-500 pt-2 border-t border-slate-100">Updated {shortDate(item.updatedAt)}</p>
+                  </div>
+                  <div className="bg-slate-50 px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <button type="button" onClick={() => onViewOfflineReport?.(item.id)}
+                      className="px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200 rounded-lg transition flex items-center gap-1">
+                      <Printer className="w-3.5 h-3.5" /><span>Report</span>
+                    </button>
+                    <div className="flex items-center gap-1.5">
+                      <button type="button" onClick={() => setOfflineToDelete(item)} title="Delete case"
+                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition"><Trash2 className="w-4 h-4" /></button>
+                      <button type="button" onClick={() => onOpenOfflineCase?.(item.id)}
+                        className="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-bold transition">Open</button>
+                    </div>
+                  </div>
+                </div>;
+                const rec = item.record!;
                 const groups = getNormalizedRtGroups(rec);
                 const livingHeirRows = groups
                   .flatMap((g) => g.heirs)
@@ -1191,6 +1228,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         </p>
                       </div>
 
+                      <RouteTag item={item} />
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 pt-2 border-t border-slate-100 tabular-nums">
                         <span>{livingCount} Living Heirs</span>
                         <span aria-hidden="true">·</span>
@@ -1241,6 +1279,24 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {offlineToDelete && (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+              <div role="dialog" aria-label="Delete offline correction case" className="bg-white rounded-2xl border border-slate-200 max-w-sm w-full p-6 space-y-4 shadow-xl">
+                <h4 className="text-base font-bold text-slate-900">Delete offline correction case?</h4>
+                <p className="text-sm text-slate-600">{offlineToDelete.village || 'Unnamed Mouza'} · Khata {offlineToDelete.khata || '—'}. This removes the case from your cloud records.
+                  {offlineToDelete.letter && ` Its issued letter (${letterText(offlineToDelete.letter)}) stays in the Dispatch register.`}</p>
+                <div className="flex justify-end gap-2">
+                  <button type="button" className="rounded-lg border px-3 py-2 text-xs" onClick={() => setOfflineToDelete(null)}>Cancel</button>
+                  <button type="button" className="rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white" onClick={() => {
+                    const target = offlineToDelete;
+                    setOfflineToDelete(null);
+                    void Promise.resolve(onDeleteOfflineCase?.(target.id)).catch(error => showNotice('error', error instanceof Error ? error.message : 'Could not delete the case.'));
+                  }}>Delete</button>
+                </div>
+              </div>
             </div>
           )}
 
@@ -1958,23 +2014,6 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {/* ==================== TAB 2: OFFICIAL A4 ANNEXURE-II PRINT VIEW ==================== */}
         {activeTab === 'print' && (
           <div className="case-report space-y-5 print:space-y-0">
-            {/* Print Controls Bar */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3 print:hidden">
-              <div className="flex items-center gap-3 text-xs text-slate-600">
-                <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={maskAadhaarInPrint}
-                    onChange={(e) => setMaskAadhaarInPrint(e.target.checked)}
-                    className="rounded text-blue-600"
-                  />
-                  <span>Mask First 8 Digits of Aadhaar on Printout (XXXX-XXXX-1234)</span>
-                </label>
-              </div>
-
-              
-            </div>
-
             {user && <div className="print:hidden">
               {record.completedAt ? <p className="text-sm text-emerald-800">{language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ' : 'Camp enquiry completed'}</p> :
                 <button type="button" className="rounded-lg bg-emerald-900 px-3 py-2 text-sm text-white"
@@ -1982,8 +2021,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
                 </button>}
             </div>}
-            <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} workspace="column-2-camp" caseId={user && record.completedAt ? record.id : undefined}
-              subject={`Column 2 camp report · ${record.mouza ?? ''}`} />
+            {/* Annexure-II takes no issue number; one given earlier stays printable as issued. */}
+            {annexureIssue.entry || annexureIssue.legacy
+              ? <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} workspace="column-2-camp" caseId={record.id}
+                subject={`Column 2 camp report · ${record.mouza ?? ''}`} />
+              : <ReportPreviewAction targetId="column2-camp-annexure2-print" language={language} />}
 
             {livingHeirs.length > 0 && !contactCoverage.hasAtLeastOneContact && (
               <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 print:hidden">

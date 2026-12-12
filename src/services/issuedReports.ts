@@ -1,4 +1,4 @@
-import { doc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import {
   caseDispatchRef, dispatchDate, register,
@@ -35,6 +35,25 @@ export function watchIssuedSnapshotReport(uid: string, kind: CaseDispatchKind, c
       entry => receive(entry.exists() ? entry.data() as DispatchEntry : undefined), fail);
   }, fail);
   return () => { stopEntry?.(); stopIndex(); };
+}
+
+/** Issued offline corrections (Khana-2 reports) by case id: their Dispatch number, date and latest revision. */
+export function watchOfflineLetters(uid: string, receive: (letters: Map<string, { number: number; date: string; rev?: number }>) => void,
+  fail: (error: Error) => void) {
+  const prefix = 'offline-correction:';
+  let latest = 0;
+  return onSnapshot(collection(db, 'users', uid, 'caseDispatch'), snapshot => {
+    const run = ++latest;
+    const indexes = snapshot.docs.filter(item => item.id.startsWith(prefix) && typeof item.get('year') === 'string');
+    Promise.all(indexes.map(async index => {
+      const entry = await getDoc(doc(register(uid, index.get('year') as string), 'entries', (index.get('entryId') as string | undefined) ?? index.id));
+      if (!entry.exists()) return undefined;
+      const data = entry.data() as DispatchEntry;
+      return [decodeURIComponent(index.id.slice(prefix.length)), { number: data.number, date: data.date, rev: latestRevision(data)?.rev || undefined }] as const;
+    })).then(rows => {
+      if (run === latest) receive(new Map(rows.filter((row): row is NonNullable<typeof row> => Boolean(row))));
+    }, fail);
+  }, fail);
 }
 
 export function issueSnapshotReport(uid: string, kind: CaseDispatchKind, caseId: string, details: {

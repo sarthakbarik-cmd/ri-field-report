@@ -17,7 +17,6 @@ import { NewCaseWorkflow } from './components/workflow/NewCaseWorkflow';
 import { ReportPDFView } from './components/ReportPDFView';
 import { AIExtractionLogModal } from './components/AIExtractionLogModal';
 import { RIProfileModal } from './components/RIProfileModal';
-import { Khana2Module } from './components/modules/Khana2Module';
 import { FarmerVerificationModule } from './components/modules/FarmerVerificationModule';
 import { LegalHeirEnquiryModule } from './components/modules/LegalHeirEnquiryModule';
 import { DisasterManagementModule } from './components/modules/DisasterManagementModule';
@@ -65,6 +64,12 @@ export default function App() {
   const [languageError, setLanguageError] = useState(false);
   const language = user ? userProfile?.interfaceLanguage ?? 'or' : guestLanguage;
   useEffect(() => { document.documentElement.lang = language; }, [language]);
+  // Offline correction cases are listed in Column 2: leaving a case returns there.
+  useEffect(() => {
+    if (activeModule === 'KHANA_2' && (currentView === 'dashboard' || ((currentView === 'workflow' || currentView === 'report') && !activeCase))) {
+      setActiveModule('COLUMN_2_CAMP');
+    }
+  }, [activeModule, currentView, activeCase]);
   async function toggleLanguage() {
     if (savingLanguage) return;
     const next = language === 'or' ? 'en' : 'or';
@@ -302,18 +307,6 @@ export default function App() {
         )}
         {activeModule === 'KHANA_2' && user && (
           <>
-            {currentView === 'dashboard' && (
-              <Khana2Module
-                cases={cases}
-                onNewCase={() => handleSelectModule('COLUMN_2_CAMP')}
-                onOpenCase={handleOpenCase}
-                onViewReport={handleViewReport}
-                onDeleteCase={handleDeleteCase}
-                onBackToDashboard={() => setActiveModule('HOME')}
-                language={language}
-              />
-            )}
-
             {currentView === 'workflow' && activeCase && (
               <NewCaseWorkflow
                 caseData={activeCase}
@@ -409,7 +402,10 @@ export default function App() {
 
         {activeModule === 'COLUMN_2_CAMP' && (
           <Column2CampModule
-            onOpenLegacyCases={() => { setActiveModule('KHANA_2'); setCurrentView('dashboard'); }}
+            offlineCases={cases}
+            onOpenOfflineCase={(id) => { setActiveModule('KHANA_2'); handleOpenCase(id); }}
+            onViewOfflineReport={(id) => { setActiveModule('KHANA_2'); handleViewReport(id); }}
+            onDeleteOfflineCase={handleDeleteCase}
             initialReport={workSource?.module === 'COLUMN_2_CAMP' ? workSource.case : undefined}
             onBackToDashboard={() => setActiveModule('HOME')}
             onOpenInKhana2={(correction) => {
