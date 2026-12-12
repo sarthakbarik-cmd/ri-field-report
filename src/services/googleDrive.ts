@@ -109,12 +109,24 @@ export function createGoogleDriveConnection(uid: string, onExpired: () => void) 
       if (!response.ok) await read(response);
       return response.blob();
     },
-    async replacePdf(id: string, file: File) {
-      const stored = await read<{ id: string; trashed?: boolean }>(await driveFetch(
-        `${uploads}/files/${encodeURIComponent(id)}?uploadType=media&fields=id,trashed`,
+    /**
+     * Uploads a new version of a filed PDF. Drive normally deletes old versions
+     * after 30 days, so the version being replaced and the new one are both kept
+     * forever. Returns the revision IDs so the register can record the change.
+     */
+    async replacePdf(id: string, file: File): Promise<{ previousRevisionId: string; revisionId: string }> {
+      const fileUrl = `${api}/files/${encodeURIComponent(id)}`;
+      const before = await read<{ headRevisionId?: string; trashed?: boolean }>(await driveFetch(`${fileUrl}?fields=headRevisionId,trashed`));
+      if (before.trashed || !before.headRevisionId) throw new Error('The filed Drive copy is unavailable.');
+      await read(await driveFetch(`${fileUrl}/revisions/${encodeURIComponent(before.headRevisionId)}?fields=id,keepForever`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ keepForever: true }),
+      }));
+      const stored = await read<{ id: string; trashed?: boolean; headRevisionId?: string }>(await driveFetch(
+        `${uploads}/files/${encodeURIComponent(id)}?uploadType=media&keepRevisionForever=true&fields=id,trashed,headRevisionId`,
         { method: 'PATCH', headers: { 'Content-Type': 'application/pdf' }, body: file },
       ));
-      if (stored.id !== id || stored.trashed) throw new Error('The updated Drive file is unavailable.');
+      if (stored.id !== id || stored.trashed || !stored.headRevisionId) throw new Error('The updated Drive file is unavailable.');
+      return { previousRevisionId: before.headRevisionId, revisionId: stored.headRevisionId };
     },
     async upload(folder: 'incoming' | 'dispatch', id: string, name: string, file: File) {
       const metadata = { id, name, mimeType: 'application/pdf', parents: [await getFolder(folder)] };

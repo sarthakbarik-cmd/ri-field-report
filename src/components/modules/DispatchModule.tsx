@@ -292,7 +292,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         return;
       }
       setIssued(await fileSignedDispatch(uid, staged, driveSession?.connection));
-      setNotice(row.driveArchive?.url ? `Letter ${row.number} updated at its existing Google Drive link.` : `Letter ${row.number} issued and saved in Google Drive.`);
+      setNotice(row.driveArchive?.url ? `Letter ${row.number} updated at its existing Google Drive link. The earlier version is kept in Drive's version history.` : `Letter ${row.number} issued and saved in Google Drive.`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       setNotice((staged.filingStatus === 'signed-pending' || staged.revision?.status === 'signed') ? `Signed copy saved. Drive upload pending. ${message}` : message);
@@ -509,10 +509,16 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       onClick={() => void printReportPdf(() => readDispatchPdf(uid!, row)).catch(error => setNotice(error.message))}>
       {row.revision?.status === 'draft' ? 'Preview updated report' : row.filingStatus === 'draft' ? 'Print numbered draft' : 'Preview signed copy'}
     </button>;
-    if (row.driveArchive?.url) return <button type="button" className="text-emerald-900 underline" disabled={busy}
-      onClick={() => void printReportPdf(() => readFiledDispatchPdf(row, driveSession?.connection)).catch(error => setNotice(error.message))}>
-      {t('Print filed PDF', 'ଜାରି PDF ପ୍ରିଣ୍ଟ')}
-    </button>;
+    if (row.driveArchive?.url) return <span className="inline-flex flex-col items-start">
+      <button type="button" className="text-emerald-900 underline" disabled={busy}
+        onClick={() => void printReportPdf(() => readFiledDispatchPdf(row, driveSession?.connection)).catch(error => setNotice(error.message))}>
+        {t('Print filed PDF', 'ଜାରି PDF ପ୍ରିଣ୍ଟ')}
+      </button>
+      {Boolean(row.driveArchive && row.driveRevisions?.length) && <span className="text-xs text-slate-600"
+        title={t('Earlier versions are kept in Google Drive: open the file, then File → Version history.', 'ପୂର୍ବ ସଂସ୍କରଣ Google Driveରେ ରଖାଯାଇଛି: ଫାଇଲ୍ ଖୋଲି File → Version history ଦେଖନ୍ତୁ।')}>
+        {t(`Revised ${row.driveRevisions!.length}× · earlier versions kept in Drive`, `${row.driveRevisions!.length} ଥର ସଂଶୋଧିତ · ପୂର୍ବ ସଂସ୍କରଣ Driveରେ ସୁରକ୍ଷିତ`)}
+      </span>}
+    </span>;
     return <button type="button" className="whitespace-nowrap text-emerald-900 underline disabled:opacity-50"
       disabled={busy || Boolean(row.driveArchive && !driveAccount)} onClick={() => void openPdf(row)}>
       {row.driveArchive ? t('Retry Drive upload', 'Drive ଅପଲୋଡ୍ ପୁଣି କରନ୍ତୁ') :

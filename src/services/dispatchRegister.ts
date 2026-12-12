@@ -39,6 +39,16 @@ export interface DispatchEntry extends LetterDraft {
   scanParts?: number;
   signedBy?: string;
   signedAt?: string;
+  /** Each time a filed Drive PDF was replaced by a signed revision. Both Drive versions are kept forever. */
+  driveRevisions?: DispatchDriveRevision[];
+}
+
+export interface DispatchDriveRevision {
+  replacedAt: string;
+  previousRevisionId: string;
+  revisionId: string;
+  signedAt?: string;
+  signedBy?: string;
 }
 
 export function parseDispatchStart(value: string): number | null {
@@ -379,13 +389,22 @@ export async function uploadDispatchPdf(uid: string, entry: DispatchEntry, conne
       throw new Error('This replacement is no longer pending.');
     }
     const pdf = await readDispatchPdf(uid, current);
-    await connection.replacePdf(archive.id, new File([pdf], filename, { type: 'application/pdf' }));
+    const replaced = await connection.replacePdf(archive.id, new File([pdf], filename, { type: 'application/pdf' }));
     return runTransaction(db, async transaction => {
       const latest = (await transaction.get(ref)).data() as DispatchEntry | undefined;
       if (!latest || auth.currentUser?.uid !== uid) throw new Error('The dispatch entry is unavailable.');
       if (latest.revision?.id !== revision.id) return latest;
       for (let index = 0; index < (latest.pdfParts ?? 0); index++) transaction.delete(doc(ref, 'files', `pdf-${index}`));
-      const fields = { revision: null, pdfParts: 0, signedAt: revision.signedAt!, signedBy: revision.signedBy ?? '' };
+      const record: DispatchDriveRevision = {
+        replacedAt: new Date().toISOString(),
+        ...replaced,
+        ...(revision.signedAt ? { signedAt: revision.signedAt } : {}),
+        ...(revision.signedBy ? { signedBy: revision.signedBy } : {}),
+      };
+      const fields = {
+        revision: null, pdfParts: 0, signedAt: revision.signedAt!, signedBy: revision.signedBy ?? '',
+        driveRevisions: [...(latest.driveRevisions ?? []), record],
+      };
       transaction.delete(doc(ref, 'files', 'signature'));
       transaction.update(ref, { ...fields, pdfSavedAt: serverTimestamp() });
       return { ...latest, ...fields };
