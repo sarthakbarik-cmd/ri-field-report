@@ -51,7 +51,8 @@ export function clearUserLocalData(uid: string): void {
   try {
     for (const base of USER_SCOPED_KEYS) localStorage.removeItem(userKey(base, uid));
     localStorage.removeItem(riProfileKey(uid));
-    localStorage.removeItem(`${RT_VAULT_KEY}:${uid}`);
+    // The account's old Vault copy is not removed here: it may hold families saved
+    // offline that are moved to the cloud (and then removed) at the next sign-in.
   } catch (err) {
     console.error('Failed to clear local case data:', err);
   }
@@ -64,6 +65,8 @@ export function clearUserLocalData(uid: string): void {
 export function removeLegacySharedLocalData(): void {
   try {
     for (const base of USER_SCOPED_KEYS) localStorage.removeItem(base);
+    // Vault families saved while signed out could belong to anyone on this device.
+    localStorage.removeItem(`${RT_VAULT_KEY}:guest`);
   } catch (err) {
     console.error('Failed to remove legacy local case data:', err);
   }

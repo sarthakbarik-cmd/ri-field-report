@@ -6,6 +6,7 @@ import type { WorkSource } from './services/workDeskHistory';
 import { WorkDesk } from './components/modules/WorkDesk';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { OfflineBanner } from './components/common/OfflineBanner';
+import { moveBrowserVaultToCloud } from './services/rtGenealogyRegistryService';
 import { EncroachmentModule } from './components/modules/EncroachmentModule';
 import { DispatchModule } from './components/modules/DispatchModule';
 import React, { useState, useEffect } from 'react';
@@ -101,6 +102,8 @@ export default function App() {
       setColumn2CampRecordsFromCloud([]);
       return;
     }
+    // Families an older version saved offline in this browser go to this account's cloud Vault.
+    moveBrowserVaultToCloud(user.uid).catch((err) => console.warn('Offline Vault families not moved yet:', err));
     return subscribeToCloudCases(
       user.uid,
       (cloudCases) => {

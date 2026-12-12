@@ -2,7 +2,6 @@ import { canonicalHeirRelationship } from '../utils/heirLineage';
 import {
   collection,
   doc,
-  setDoc,
   getDocs,
   deleteDoc,
   runTransaction,
@@ -11,9 +10,20 @@ import { db, auth } from '../lib/firebase';
 import { CampFamilySource, LegalHeir, FarmerHeirNode, SavedRtGenealogy, Column2CampHeir } from '../types';
 export type { SavedRtGenealogy };
 
+// The Vault is online-only (users/{uid}/rtGenealogies). This key only names the
+// browser copy older versions kept, so families saved offline can be moved to the cloud.
 const STORAGE_KEY = 'offline_rt_genealogies_vault_v2';
-const vaultKey = (uid: string | null) => `${STORAGE_KEY}:${uid ?? 'guest'}`;
+const vaultKey = (uid: string) => `${STORAGE_KEY}:${uid}`;
 const currentUid = () => auth.currentUser?.uid ?? null;
+
+function requireOnlineUser(action: string): string {
+  const uid = currentUid();
+  if (!uid) throw new Error(`Sign in to ${action}. The family Vault is kept only in the cloud.`);
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error(`You are offline. Reconnect to ${action}.`);
+  }
+  return uid;
+}
 const vaultCollection = (uid: string) => collection(db, 'users', uid, 'rtGenealogies');
 
 /**
@@ -43,25 +53,31 @@ export function generateRtMatchKey(
   return `${normName}__${normFather}`.trim();
 }
 
-// ==================== LOCAL STORAGE HELPERS ====================
+// ==================== ONE-TIME MOVE OF OLD BROWSER COPIES ====================
 
-function getLocalVault(uid: string | null): Record<string, SavedRtGenealogy> {
+/**
+ * Older versions kept Vault families in this account's browser slot and some
+ * saved offline never reached the cloud. Upload them to the same account
+ * (never overwriting a cloud family), then remove the browser copy.
+ */
+export async function moveBrowserVaultToCloud(uid: string): Promise<void> {
+  let local: Record<string, SavedRtGenealogy>;
   try {
     const raw = localStorage.getItem(vaultKey(uid));
-    if (!raw) return {};
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Error reading RT Genealogy Vault from localStorage:', err);
-    return {};
+    if (!raw) return;
+    local = JSON.parse(raw);
+  } catch {
+    return;
   }
-}
-
-function setLocalVault(uid: string | null, vault: Record<string, SavedRtGenealogy>) {
-  try {
-    localStorage.setItem(vaultKey(uid), JSON.stringify(vault));
-  } catch (err) {
-    console.error('Error writing RT Genealogy Vault to localStorage:', err);
+  for (const record of Object.values(local)) {
+    if (!record?.id || !record.rtName) continue;
+    const ref = doc(vaultCollection(uid), record.id);
+    await runTransaction(db, async transaction => {
+      if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+      if (!(await transaction.get(ref)).exists()) transaction.set(ref, JSON.parse(JSON.stringify(record)));
+    });
   }
+  if (currentUid() === uid) localStorage.removeItem(vaultKey(uid));
 }
 
 // ==================== REPOSITORY SERVICE METHODS ====================
@@ -85,9 +101,8 @@ function familyId(entry: FamilyDraft) {
 }
 
 export async function saveCompletedFamily(uid: string, entry: FamilyDraft): Promise<boolean> {
-  if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+  if (requireOnlineUser('save families to the Vault') !== uid) throw new Error('The signed-in account changed.');
   const id = familyId(entry);
-  const vault = getLocalVault(uid);
   const now = new Date().toISOString();
   const record: SavedRtGenealogy = {
     ...entry,
@@ -98,25 +113,13 @@ export async function saveCompletedFamily(uid: string, entry: FamilyDraft): Prom
     createdAt: now,
     updatedAt: now,
   };
-  if (!navigator.onLine) {
-    if (vault[id]) return false;
-    localStorage.setItem(vaultKey(uid), JSON.stringify({ ...vault, [id]: record }));
-    return true;
-  }
   const ref = doc(vaultCollection(uid), id);
-  const result = await runTransaction(db, async transaction => {
+  return runTransaction(db, async transaction => {
     if (currentUid() !== uid) throw new Error('The signed-in account changed.');
-    const existing = await transaction.get(ref);
-    if (existing.exists()) return { created: false, family: existing.data() as SavedRtGenealogy };
-    const family = vault[id] ?? record;
-    transaction.set(ref, JSON.parse(JSON.stringify(family)));
-    return { created: true, family };
+    if ((await transaction.get(ref)).exists()) return false;
+    transaction.set(ref, JSON.parse(JSON.stringify(record)));
+    return true;
   });
-  if (currentUid() === uid) {
-    const current = getLocalVault(uid);
-    if (!current[id]) setLocalVault(uid, { ...current, [id]: result.family });
-  }
-  return result.created;
 }
 
 export async function saveRtGenealogy(
@@ -125,8 +128,7 @@ export async function saveRtGenealogy(
   }
 ): Promise<SavedRtGenealogy> {
   const matchKey = generateRtMatchKey(entry.rtName, entry.rtFatherOrHusbandName);
-  const uid = currentUid();
-  const vault = getLocalVault(uid);
+  const uid = requireOnlineUser('save families to the Vault');
   const id = familyId(entry);
   const now = new Date().toISOString();
 
@@ -148,22 +150,23 @@ export async function saveRtGenealogy(
     sourceModule: entry.sourceModule,
     sourceCaseId: entry.sourceCaseId,
     sourceTenantId: entry.sourceTenantId,
-    createdAt: vault[id]?.createdAt ?? now,
+    createdAt: now,
     updatedAt: now,
   };
 
-  vault[id] = savedRecord;
-  setLocalVault(uid, vault);
-
-  if (uid && navigator.onLine) {
-    try {
-      await setDoc(doc(vaultCollection(uid), id), JSON.parse(JSON.stringify(savedRecord)));
-    } catch (err) {
-      console.warn('RT genealogy was saved on this device. Cloud sync failed:', err);
-    }
+  const ref = doc(vaultCollection(uid), id);
+  try {
+    return await runTransaction(db, async transaction => {
+      if (currentUid() !== uid) throw new Error('The signed-in account changed.');
+      const existing = await transaction.get(ref);
+      const record = { ...savedRecord, createdAt: (existing.data() as SavedRtGenealogy | undefined)?.createdAt ?? now };
+      transaction.set(ref, JSON.parse(JSON.stringify(record)));
+      return record;
+    });
+  } catch (err) {
+    console.error('Saving family to the Vault failed:', err);
+    throw new Error('The family was not saved to the Vault. Check your connection and try again.');
   }
-
-  return savedRecord;
 }
 
 /**
@@ -344,35 +347,23 @@ export function getVaultReviewIds(records: readonly SavedRtGenealogy[]) {
 
 export async function getAllSavedGenealogies(): Promise<SavedRtGenealogy[]> {
   const uid = currentUid();
-  let vault = getLocalVault(uid);
-  if (uid && navigator.onLine) {
-    try {
-      const snapshot = await getDocs(vaultCollection(uid));
-      if (currentUid() !== uid) return [];
-      // Keep any newer local save made while the read was in flight.
-      vault = getLocalVault(uid);
-      for (const document of snapshot.docs) {
-        const record = document.data() as SavedRtGenealogy;
-        if (!record.id || !record.rtName) continue;
-        if (!vault[record.id] || record.updatedAt > vault[record.id].updatedAt) vault[record.id] = record;
-      }
-      setLocalVault(uid, vault);
-    } catch (err) {
-      console.warn('Could not fetch cloud RT genealogies:', err);
-    }
+  if (!uid) return [];
+  try {
+    await moveBrowserVaultToCloud(uid);
+  } catch (err) {
+    // Keep the browser copy for the next try; the cloud Vault still opens.
+    console.warn('Could not move offline Vault families to the cloud yet:', err);
   }
+  const snapshot = await getDocs(vaultCollection(uid));
   if (currentUid() !== uid) return [];
-  return Object.values(vault).filter(record => record.id && record.rtName)
+  return snapshot.docs.map(document => document.data() as SavedRtGenealogy)
+    .filter(record => record.id && record.rtName)
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
 }
 
 export async function deleteSavedGenealogy(id: string): Promise<void> {
-  const uid = currentUid();
-  if (uid && !navigator.onLine) throw new Error('Reconnect to remove this family.');
-  if (uid) await deleteDoc(doc(vaultCollection(uid), id));
-  const vault = getLocalVault(uid);
-  delete vault[id];
-  setLocalVault(uid, vault);
+  const uid = requireOnlineUser('remove this family');
+  await deleteDoc(doc(vaultCollection(uid), id));
 }
 
 // ==================== CONVERSION ADAPTERS ====================
