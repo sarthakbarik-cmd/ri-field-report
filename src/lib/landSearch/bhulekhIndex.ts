@@ -1,14 +1,11 @@
 // Builds temporary, in-memory search lists for one village from Bhulekh's public pages,
 // read from the user's own browser. Nothing here is saved to storage or to the cloud.
 import { fetchBhulekhKhatas, fetchBhulekhLocations } from '../../utils/bhulekhLocations.js';
-import { normalizeNumber } from '../../utils/bhulekhRor.js';
+import { fetchBrowserRoR, normalizeNumber } from '../../utils/bhulekhRor.js';
+import { parseRecordedTenants, type RecordedTenant as OwnerEntry } from '../../utils/recordedTenants';
 
-export interface Holder {
-  name: string;
-  /** Relation label as written in the RoR, e.g. ପି (father) or ସ୍ୱା (husband). */
-  relation?: string;
-  relative?: string;
-}
+/** One recorded owner, as read by the app's shared RoR owner parser. */
+export type Holder = OwnerEntry;
 
 export interface KhataOwners {
   khata: string;
@@ -32,42 +29,43 @@ export function rorUrl(v: VillageRef, khata: string, type: 'front' | 'back' = 'f
   return `${BHULEKH}/ViewRoR.aspx?` + new URLSearchParams({ DistCode: v.district, TehCode: v.tahasil, VillCode: v.village, KhataNo: khata, type });
 }
 
-/** Splits the RoR "name of tenant" cell into holders with their father's or husband's name. */
-export function parseHolders(text: string): Holder[] {
-  const flat = text.normalize('NFC').replace(/\s+/g, ' ').trim();
-  // Caste (ଜା / ଜାତି) and residence (ବା / ବାସିନ୍ଦା) come after the names.
-  const namesPart = flat.split(/\s(?:ଜା|ଜାତି)\s*:/u)[0].split(/\s(?:ବା|ବାସିନ୍ଦା)\s*:/u)[0];
-  const holders: Holder[] = [];
-  let pending: string[] = [];
-  for (const raw of namesPart.split(',')) {
-    const chunk = raw.trim();
-    if (!chunk) continue;
-    const labelled = chunk.match(/^(.*?)\s+([଀-୿]{1,8})\s*:\s*(.*)$/u) ?? (chunk.includes(':') ? [chunk, '', '', ''] : null);
-    if (labelled && labelled[1].trim()) {
-      const [, name, relation, relative] = labelled;
-      for (const each of [...pending, name.trim()]) holders.push({ name: each, relation, relative: relative.trim() || undefined });
-      pending = [];
-    } else if (!labelled) pending.push(chunk);
-  }
-  for (const each of pending) holders.push({ name: each });
-  return holders.filter(holder => holder.name);
+export function relationLabel(holder: Holder, language: 'en' | 'or') {
+  if (!holder.relative) return '';
+  if (holder.relative.kind === 'husband') return language === 'or' ? 'ସ୍ୱାମୀ:' : 'W/o';
+  return language === 'or' ? 'ପିତା:' : 'S/D/o';
 }
 
-export function relationLabel(relation: string | undefined, language: 'en' | 'or') {
-  if (!relation) return '';
-  if (language === 'or') return relation + ':';
-  if (relation.startsWith('ପି')) return 'S/D/o';
-  if (relation.startsWith('ସ୍ୱା') || relation.startsWith('ସ୍ଵା')) return 'W/o';
-  if (relation.startsWith('ମା')) return 'Mother:';
-  return relation + ':';
-}
-
-export function holdersFromRoR(html: string): Holder[] {
+/** Owners from a RoR front page, using the same parser as the case modules. */
+export function holdersFromRoR(html: string, mouza = ''): Holder[] {
   const page = new DOMParser().parseFromString(html, 'text/html');
   const cell = page.querySelector('#gvfront [id$="_lblName"]');
   if (!cell) throw new Error('No owner details on this RoR page.');
-  cell.querySelectorAll('br').forEach(br => br.replaceWith(', '));
-  return parseHolders(cell.textContent ?? '');
+  cell.querySelectorAll('br').forEach(br => br.replaceWith('\n'));
+  return parseRecordedTenants(cell.textContent ?? '', mouza);
+}
+
+export interface RoRRecord {
+  khata: string;
+  rows: { plot: string; kisam: string; area: string }[];
+  complete: boolean;
+  fetchedAt: number;
+  recordedTenantsText?: string;
+  thana?: string;
+  source: string;
+}
+
+/** Reads one khata's full RoR (front and, if needed, back page) from Bhulekh. */
+export async function fetchRoR(v: VillageRef, khata: string, signal: AbortSignal, allowFrontOnly = true): Promise<RoRRecord> {
+  const source = rorUrl(v, khata);
+  const record = await fetchBrowserRoR(source, signal, allowFrontOnly) as RoRRecord;
+  if (record.khata !== normalizeNumber(khata)) throw new Error('Bhulekh returned a different khata.');
+  return { ...record, source };
+}
+
+/** Total of the plot rows, only when every row was read and no plot repeats. */
+export function totalArea(record: Pick<RoRRecord, 'rows' | 'complete'>) {
+  return record.complete && record.rows.length && new Set(record.rows.map(row => row.plot)).size === record.rows.length
+    ? (record.rows.reduce((sum, row) => sum + Math.round(Number(row.area) * 10000), 0) / 10000).toFixed(4) : '';
 }
 
 async function getText(url: string, signal: AbortSignal) {
@@ -125,7 +123,7 @@ export async function loadVillageOwners(v: VillageRef, signal: AbortSignal, onPr
   const key = villageKey(v);
   const previous = ownerCache.get(key);
   const khatas = retryOnly && previous ? previous.failed : await khatasOf(v, signal);
-  const { results, failed } = await pool(khatas, async khata => holdersFromRoR(await getText(rorUrl(v, khata), signal)), signal, onProgress);
+  const { results, failed } = await pool(khatas, async khata => holdersFromRoR(await getText(rorUrl(v, khata), signal), v.villageName), signal, onProgress);
   const owners = [...(retryOnly && previous ? previous.owners : []), ...[...results].map(([khata, holders]) => ({ khata, holders }))]
     .sort((a, b) => a.khata.localeCompare(b.khata, 'en', { numeric: true }));
   const entry = { owners, failed };
@@ -157,7 +155,7 @@ export async function loadVillagePlots(v: VillageRef, signal: AbortSignal, onPro
 }
 
 export async function fetchOwnersOfKhata(v: VillageRef, khata: string, signal: AbortSignal) {
-  return holdersFromRoR(await getText(rorUrl(v, khata), signal));
+  return holdersFromRoR(await getText(rorUrl(v, khata), signal), v.villageName);
 }
 
 const villageListCache = new Map<string, [string, string][]>();

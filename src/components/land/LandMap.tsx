@@ -2,40 +2,38 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair, Layers } from 'lucide-react';
-import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../../../lib/landSearch/orsac';
+import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../../lib/landSearch/orsac';
 
 const PLOT_ZOOM = 15;
 
-export default function LandMap({ district, tahasil, focus, onPlot, language }: {
-  district: string; tahasil: string; focus: PlotFeature[]; language: 'en' | 'or';
-  onPlot: (feature: PlotFeature | null) => void;
+/** Satellite / street map with 4kGeo plot outlines. A chosen village's sheet is drawn on top and can be tapped. */
+export default function LandMap({ district, tahasil, sheet, highlight, onPick, language }: {
+  district: string; tahasil: string; language: 'en' | 'or';
+  /** All plots of the chosen village (drawn bright, tappable). */
+  sheet: PlotFeature[];
+  /** Plot(s) to outline in yellow and zoom to. */
+  highlight: PlotFeature[];
+  onPick: (feature: PlotFeature | null) => void;
 }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const box = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
-  const highlight = useRef<L.GeoJSON | null>(null);
+  const sheetLayer = useRef<L.GeoJSON | null>(null);
+  const highlightLayer = useRef<L.GeoJSON | null>(null);
+  const plotsLayer = useRef<L.TileLayer.WMS | null>(null);
   const you = useRef<L.CircleMarker | null>(null);
   const bases = useRef<{ satellite: L.TileLayer; street: L.TileLayer } | null>(null);
-  const onPlotRef = useRef(onPlot);
-  onPlotRef.current = onPlot;
+  const onPickRef = useRef(onPick);
+  onPickRef.current = onPick;
   const [base, setBase] = useState<'satellite' | 'street'>('satellite');
   const [zoom, setZoom] = useState(0);
   const [status, setStatus] = useState('');
-
-  const show = (features: PlotFeature[], fit = true) => {
-    if (!map.current) return;
-    highlight.current?.remove();
-    if (!features.length) { highlight.current = null; return; }
-    highlight.current = L.geoJSON(features as never, { style: { color: '#facc15', weight: 3, fillColor: '#facc15', fillOpacity: 0.18 } }).addTo(map.current);
-    if (fit) map.current.fitBounds(highlight.current.getBounds(), { maxZoom: 18, padding: [40, 40] });
-  };
 
   const identify = async (lat: number, lng: number) => {
     setStatus(t('Finding the plot here…', 'ଏଠାର ପ୍ଲଟ ଖୋଜୁଛି…'));
     try {
       const feature = await plotAt(lat, lng);
-      show(feature ? [feature] : [], false);
-      onPlotRef.current(feature);
+      onPickRef.current(feature);
       setStatus(feature ? '' : t('No plot found at this point.', 'ଏଠାରେ କୌଣସି ପ୍ଲଟ ମିଳିଲା ନାହିଁ।'));
     } catch {
       setStatus(t('The map service did not answer. Try again.', 'ମାନଚିତ୍ର ସେବା ଉତ୍ତର ଦେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।'));
@@ -44,20 +42,19 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
 
   useEffect(() => {
     if (!box.current) return;
-    const m = L.map(box.current, { zoomControl: true, maxZoom: 21, attributionControl: true });
+    const m = L.map(box.current, { zoomControl: true, maxZoom: 21, preferCanvas: true });
     const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       // Rural Odisha imagery stops around zoom 17; stretch that rather than show 'no data' tiles.
       maxNativeZoom: 17, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
     });
-    const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxNativeZoom: 19, maxZoom: 21, attribution: '© OpenStreetMap contributors',
-    });
+    const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 21, attribution: '© OpenStreetMap contributors' });
     bases.current = { satellite, street };
     satellite.addTo(m);
     const plots = L.tileLayer.wms(`${ORSAC}wms`, {
       layers: '', format: 'image/png', transparent: true, version: '1.1.1', minZoom: PLOT_ZOOM - 1, maxZoom: 21,
       attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha',
     } as L.WMSOptions);
+    plotsLayer.current = plots;
     const refreshLayers = () => {
       const b = m.getBounds();
       const names = layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).map(l => 'revenue:' + l.layer).join(',');
@@ -78,16 +75,38 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Tahasil view when nothing else is chosen.
   useEffect(() => {
-    const box = tahasilBox(district, tahasil);
-    if (map.current && box && !focus.length) {
-      const [w, s, e, n] = box;
-      map.current.fitBounds([[s, w], [n, e]]);
-    }
+    const area = tahasilBox(district, tahasil);
+    if (map.current && area && !sheet.length && !highlight.length) map.current.fitBounds([[area[1], area[0]], [area[3], area[2]]]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [district, tahasil]);
 
-  useEffect(() => { show(focus); }, [focus]);
+  // Village sheet: bright outlines, tappable without a network request; other villages fade.
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    sheetLayer.current?.remove();
+    sheetLayer.current = null;
+    plotsLayer.current?.setOpacity(sheet.length ? 0.45 : 1);
+    if (!sheet.length) return;
+    sheetLayer.current = L.geoJSON(sheet as never, {
+      style: { color: '#fde047', weight: 1.2, fillOpacity: 0.04, fillColor: '#fde047' },
+      onEachFeature: (feature, layer) => layer.on('click', event => { L.DomEvent.stopPropagation(event); onPickRef.current(feature as unknown as PlotFeature); }),
+    }).addTo(m);
+    if (!highlight.length) m.fitBounds(sheetLayer.current.getBounds(), { padding: [20, 20] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheet]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    highlightLayer.current?.remove();
+    highlightLayer.current = null;
+    if (!highlight.length) return;
+    highlightLayer.current = L.geoJSON(highlight as never, { interactive: false, style: { color: '#f97316', weight: 4, fillColor: '#f97316', fillOpacity: 0.2 } }).addTo(m);
+    m.fitBounds(highlightLayer.current.getBounds(), { maxZoom: 18, padding: [40, 40] });
+  }, [highlight]);
 
   useEffect(() => {
     if (!map.current || !bases.current) return;
@@ -121,7 +140,7 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
         <Layers aria-hidden="true" className="h-4 w-4" />{base === 'satellite' ? t('Street map', 'ରାସ୍ତା ମାନଚିତ୍ର') : t('Satellite', 'ଉପଗ୍ରହ ଚିତ୍ର')}
       </button>
       <span role="status" className="text-sm text-slate-700">
-        {status || (zoom < PLOT_ZOOM - 1 ? t('Zoom in to see plot outlines.', 'ପ୍ଲଟ ସୀମା ଦେଖିବାକୁ ଜୁମ୍ କରନ୍ତୁ।') : t('Tap a plot to see its details.', 'ବିବରଣୀ ପାଇଁ ପ୍ଲଟ ଉପରେ ଟାପ୍ କରନ୍ତୁ।'))}
+        {status || (zoom < PLOT_ZOOM - 1 && !sheet.length ? t('Zoom in to see plot outlines.', 'ପ୍ଲଟ ସୀମା ଦେଖିବାକୁ ଜୁମ୍ କରନ୍ତୁ।') : t('Tap a plot to see its details.', 'ବିବରଣୀ ପାଇଁ ପ୍ଲଟ ଉପରେ ଟାପ୍ କରନ୍ତୁ।'))}
       </span>
     </div>
     <div ref={box} className="land-map h-[60vh] min-h-[360px] w-full overflow-hidden rounded-xl border" role="application"

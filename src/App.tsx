@@ -38,16 +38,17 @@ import {
 import { useAuth } from './lib/AuthContext';
 import { guardedLeave, setNavHash, useNavKey } from './lib/navigation';
 import { LeaveDialog, PageBar } from './components/common/Navigation';
-import { QuickLandLookup } from './components/modules/QuickLandLookup';
 import { LandSearch } from './components/modules/landSearch/LandSearch';
 
 /** Addresses of the workspaces (after #). Old #work-desk and #dispatch links open Office Desk. */
 const moduleHashes: Partial<Record<ModuleType, string>> = {
   CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', ENCROACHMENT: 'g-form',
-  COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage', LAND_LOOKUP: 'land-lookup', LAND_SEARCH: 'land-search',
+  COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage', LAND_SEARCH: 'land-search',
 };
 function moduleFromHash(hash: string): ModuleType {
   if (hash === '#dispatch') return 'WORK_DESK';
+  // Old Quick Land Lookup links, and map links that carry a village and plot (#land-search?v=…&plot=…).
+  if (hash === '#land-lookup' || hash.startsWith('#land-search?')) return 'LAND_SEARCH';
   const found = (Object.entries(moduleHashes) as [ModuleType, string][]).find(([module, value]) => `#${value}` === hash && module !== 'KHANA_2');
   return found?.[0] ?? 'HOME';
 }
@@ -466,7 +467,6 @@ export default function App() {
           {extensionStatus && <p role="status">{extensionStatus}</p>}
         </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar('Certificate Forwarding')}<CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
-        {activeModule === 'LAND_LOOKUP' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar(language === 'or' ? 'ଭୂଲେଖ ଓ ଭୂନକ୍ଷା ଖୋଜା' : 'Quick Land Lookup')}<div className="mx-auto max-w-6xl px-4 py-4"><QuickLandLookup page uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div></div>}
         {activeModule === 'LAND_SEARCH' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar(language === 'or' ? 'ଜମି ଖୋଜା (ପରୀକ୍ଷାମୂଳକ)' : 'Land Search (Beta)')}<div className="mx-auto max-w-6xl px-4 py-4"><LandSearch uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}>{workspaceBar('LRMS')}<LrmsWorkspace language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={JSON.stringify([user?.uid ?? 'guest', officeTab === 'outward' ? workDispatch : null])}>

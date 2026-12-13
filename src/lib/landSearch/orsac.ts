@@ -108,3 +108,22 @@ export function areaAcres(feature: PlotFeature) {
   const m2 = polygons.reduce((sum, rings) => sum + ring(rings[0]) - rings.slice(1).reduce((s, r) => s + ring(r), 0), 0);
   return m2 / 4046.8564224;
 }
+
+const sheetCache = new Map<string, PlotFeature[]>();
+
+/** Every plot outline of one village (its "village sheet"), cached for the session. About 1–2 MB per village. */
+export async function villageSheet(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<PlotFeature[]> {
+  const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
+  if (sheetCache.has(code)) return sheetCache.get(code) as PlotFeature[];
+  for (const layer of searchLayers(district, tahasil)) {
+    const query = new URLSearchParams({
+      service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'revenue:' + layer.layer, outputFormat: 'application/json',
+      srsName: 'EPSG:4326', CQL_FILTER: `revenue_village_code='${code}'`,
+      propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_name,district_name,grampanchayat_name,shape_spa',
+    });
+    const features = ((await getJson(`${ORSAC}wfs?${query}`, signal)).features ?? []) as PlotFeature[];
+    if (features.length) { sheetCache.set(code, features); return features; }
+  }
+  sheetCache.set(code, []);
+  return [];
+}
