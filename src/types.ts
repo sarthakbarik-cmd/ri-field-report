@@ -14,7 +14,8 @@ export type ModuleType =
   | 'DISASTER_MANAGEMENT'
   | 'COLUMN_2_CAMP'
   | 'DISPATCH'
-  | 'ENCROACHMENT';
+  | 'ENCROACHMENT'
+  | 'LAND_LOOKUP';
 
 export interface RIJurisdiction {
   districtCode: string;

@@ -1,4 +1,3 @@
-import { QuickLandLookup } from './modules/QuickLandLookup';
 import { odiaProfileLabels } from '../utils/profileOdia';
 import React, { useState, useEffect } from 'react';
 import { modules } from '../modules';
@@ -285,8 +284,6 @@ export const Dashboard: React.FC<DashboardProps> = ({
             ))}
           </div>
         </section>
-
-        <QuickLandLookup uid={user?.uid} profile={riProfile} language={language} onProfile={onOpenRIProfile} />
 
       </div>
     </div>

@@ -4,22 +4,26 @@ import type { RIProfile } from '../../types';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { GFormPlotLookup } from './GFormPlotLookup';
 
-export function QuickLandLookup({ uid, profile, language, onProfile }: {
+export function QuickLandLookup({ uid, profile, language, onProfile, page = false }: {
   uid?: string; profile: RIProfile; language: 'en' | 'or'; onProfile?: () => void;
+  /** Shown as its own workspace page: always open, with a page heading. */
+  page?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = page || opened;
+  const Heading = page ? 'h1' : 'h2';
   const [mode, setMode] = useState<'khata' | 'plot'>('khata');
   const t = (en: string, or: string) => language === 'or' ? or : en;
   return <section className="jade-glass rounded-2xl p-4 sm:p-5">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 className="flex items-center gap-2 font-bold"><MapPin aria-hidden="true" className="h-5 w-5" />
+      <Heading className={`flex items-center gap-2 font-bold ${page ? 'text-xl' : ''}`}><MapPin aria-hidden="true" className="h-5 w-5" />
         {t('Quick Land Lookup', 'ଭୂଲେଖ ଓ ଭୂନକ୍ଷା ଖୋଜା')}
-      </h2>
-      <button type="button" aria-expanded={open} aria-controls="daily-land-lookup"
+      </Heading>
+      {!page && <button type="button" aria-expanded={open} aria-controls="daily-land-lookup"
         className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white"
         onClick={() => setOpen(value => !value)}>
         {open ? t('Close lookup', 'ଖୋଜା ବନ୍ଦ କରନ୍ତୁ') : t('Open lookup', 'ଖୋଜନ୍ତୁ')}
-      </button>
+      </button>}
     </div>
     {open && <div id="daily-land-lookup" className="mt-4 space-y-3">
       {!uid ? <p>{t('Sign in to use your RI jurisdiction.', 'ନିଜ ମଣ୍ଡଳର ତଥ୍ୟ ଖୋଜିବା ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ।')}</p>

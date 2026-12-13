@@ -1,4 +1,4 @@
-import { CalendarDays, CloudRain, FileText, MapPin, TreeDeciduous, Users } from 'lucide-react';
+import { CalendarDays, CloudRain, FileText, MapPin, Search, TreeDeciduous, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ModuleType } from './types';
 
@@ -10,6 +10,7 @@ export const modules = [
   { id: 'KHANA_2', icon: FileText, title: 'Column 2 Correction', odia: 'ଖାନା-୨ ସଂଶୋଧନ', description: 'Start with Annexure II and choose the correction route.', odiaDescription: 'କ୍ୟାମ୍ପ ତଦନ୍ତ ତଥ୍ୟ ସଂଗ୍ରହ କରନ୍ତୁ କିମ୍ବା ଅଫଲାଇନ୍ ସଂଶୋଧନ କାଗଜପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
   { id: 'FARMER_VERIFICATION', icon: TreeDeciduous, title: 'Farmer Land Share (PPAS)', odia: 'କୃଷକ ବଂଶାବଳୀ ଓ ଜମି ଭାଗ', description: 'Verify farmer genealogy and prepare land-share reports.', odiaDescription: 'କୃଷକଙ୍କ ବଂଶାବଳୀ ଯାଞ୍ଚ କରି ଜମି ଭାଗ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
   { id: 'LEGAL_HEIR_ENQUIRY', icon: Users, title: 'Legal Heir Enquiry', odia: 'ଉତ୍ତରାଧିକାରୀ ପ୍ରମାଣପତ୍ର ତଦନ୍ତ', description: 'Record family details and prepare legal-heir enquiry reports.', odiaDescription: 'ପରିବାର ତଥ୍ୟ ଲେଖନ୍ତୁ ଓ ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
+  { id: 'LAND_LOOKUP', icon: Search, title: 'Quick Land Lookup', odia: 'ଭୂଲେଖ ଓ ଭୂନକ୍ଷା ଖୋଜା', description: 'Look up a khata or plot from Bhulekh for your RI circle.', odiaDescription: 'ନିଜ ରାଜସ୍ୱ ମଣ୍ଡଳର ଖତିୟାନ କିମ୍ବା ପ୍ଲଟ ଭୂଲେଖରୁ ଖୋଜନ୍ତୁ।' },
   { id: 'DISASTER_MANAGEMENT', icon: CloudRain, title: 'Disaster Damage & Relief', odia: 'ବିପର୍ଯ୍ୟୟ ଓ ଗୃହ କ୍ଷତିଗ୍ରସ୍ତ ତଦନ୍ତ', description: 'Record damage, photo evidence, and assistance details.', odiaDescription: 'କ୍ଷୟକ୍ଷତି, ଫଟୋ ପ୍ରମାଣ ଓ ସହାୟତା ବିବରଣୀ ଲେଖନ୍ତୁ।' },
 ] as const satisfies readonly {
   id: Exclude<ModuleType, 'HOME'>;

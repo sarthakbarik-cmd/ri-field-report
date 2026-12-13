@@ -38,11 +38,12 @@ import {
 import { useAuth } from './lib/AuthContext';
 import { guardedLeave, setNavHash, useNavKey } from './lib/navigation';
 import { LeaveDialog, PageBar } from './components/common/Navigation';
+import { QuickLandLookup } from './components/modules/QuickLandLookup';
 
 /** Addresses of the workspaces (after #). Old #work-desk and #dispatch links open Office Desk. */
 const moduleHashes: Partial<Record<ModuleType, string>> = {
   CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', ENCROACHMENT: 'g-form',
-  COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage',
+  COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage', LAND_LOOKUP: 'land-lookup',
 };
 function moduleFromHash(hash: string): ModuleType {
   if (hash === '#dispatch') return 'WORK_DESK';
@@ -464,6 +465,7 @@ export default function App() {
           {extensionStatus && <p role="status">{extensionStatus}</p>}
         </section>}
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar('Certificate Forwarding')}<CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
+        {activeModule === 'LAND_LOOKUP' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar(language === 'or' ? 'ଭୂଲେଖ ଓ ଭୂନକ୍ଷା ଖୋଜା' : 'Quick Land Lookup')}<div className="mx-auto max-w-6xl px-4 py-4"><QuickLandLookup page uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}>{workspaceBar('LRMS')}<LrmsWorkspace language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={JSON.stringify([user?.uid ?? 'guest', officeTab === 'outward' ? workDispatch : null])}>
           <OfficeDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)}
