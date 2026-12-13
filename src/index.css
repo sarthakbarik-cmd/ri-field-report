@@ -850,3 +850,62 @@
 }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* ---- Sign-in page (Liquid Glass) ---- */
+@media screen {
+  .ri-signin::after {
+    content: ""; position: absolute; inset: auto -20% -30% -20%; height: 60%;
+    background: radial-gradient(ellipse at 50% 100%, rgba(255, 255, 255, .55), transparent 65%);
+    pointer-events: none;
+  }
+  .ri-signin-card {
+    position: relative; z-index: 1;
+    padding: 34px 28px 26px;
+    border-radius: 30px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .72), rgba(240, 250, 244, .42));
+    border: 1px solid rgba(255, 255, 255, .85);
+    box-shadow: inset 0 1px 0 #fff, inset 0 -1px 0 rgba(255, 255, 255, .3), 0 30px 60px rgba(18, 58, 34, .18), 0 2px 6px rgba(18, 58, 34, .06);
+    backdrop-filter: blur(28px) saturate(1.8);
+    -webkit-backdrop-filter: blur(28px) saturate(1.8);
+    animation: glass-in .45s ease both;
+  }
+  .ri-signin-card::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .55), transparent 38%);
+    mix-blend-mode: soft-light;
+  }
+  .ri-signin-logo {
+    display: grid; place-items: center; padding: 10px; border-radius: 24px;
+    background: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(255, 255, 255, .5));
+    border: 1px solid rgba(255, 255, 255, .95);
+    box-shadow: inset 0 1px 0 #fff, 0 10px 24px rgba(18, 58, 34, .16);
+  }
+  .ri-signin-chip {
+    display: flex; align-items: center; gap: 8px; min-width: 0;
+    padding: 8px 12px; border-radius: 14px;
+    font-size: 13px; font-weight: 600; color: var(--glass-ink);
+    background: rgba(255, 255, 255, .5);
+    border: 1px solid rgba(255, 255, 255, .85);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
+  }
+  .ri-app button.ri-signin-google {
+    display: flex; width: 100%; align-items: center; justify-content: center; gap: 12px;
+    min-height: 52px; padding: 0 20px; border-radius: 999px;
+    font-size: 15px; font-weight: 700; color: #1f2d24;
+    background: linear-gradient(180deg, #fff, #f3f7f4);
+    border: 1px solid rgba(31, 90, 55, .18);
+    box-shadow: inset 0 1px 0 #fff, 0 8px 20px rgba(18, 58, 34, .16);
+  }
+  .ri-app button.ri-signin-google:not(:disabled):hover { box-shadow: inset 0 1px 0 #fff, 0 12px 26px rgba(18, 58, 34, .22); transform: translateY(-1px); }
+  .ri-app button.ri-signin-google:focus-visible { outline: 3px solid rgba(75, 145, 104, .55); outline-offset: 3px; }
+  .ri-app button.ri-signin-google:disabled { opacity: .7; }
+  .ri-app button.ri-signin-lang {
+    z-index: 2; padding: 7px 16px; border-radius: 999px; font-size: 13px; font-weight: 700; color: var(--glass-ink);
+    background: rgba(255, 255, 255, .55); border: 1px solid rgba(255, 255, 255, .9);
+    box-shadow: inset 0 1px 0 #fff, 0 4px 12px rgba(18, 58, 34, .1);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  @media (max-width: 640px) {
+    .ri-signin-card { padding: 28px 20px 22px; border-radius: 26px; }
+  }
+}
