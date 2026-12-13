@@ -128,7 +128,7 @@ export function LandLookup(props: LandLookupProps) {
       {tab === 'plot' && <PlotTab current={current} language={language} initialPlot={initialPlot} onChoose={choose} onPending={purpose === 'verifiedPlot' ? props.onPending : undefined} />}
       {tab === 'village' && <VillageTab villages={villages} language={language} onPick={code => { setVillage(code); setChosen(null); setTab('khata'); }} />}
       {tab === 'owner' && <OwnerTab current={current} circle={villages.map(v => ref(v.code))} language={language} onChoose={choose} />}
-      {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circleCodes={villages.map(v => v.code)}
+      {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circle={villages}
         focusPlot={mapFocus && mapFocus.village === village ? mapFocus.plot : undefined} language={language} onChoose={choose} />}
     </div>
   </div>;
@@ -500,9 +500,13 @@ function OwnerTab({ current, circle, language, onChoose }: {
   </div>;
 }
 
-/** Tab 5: map with the selected village's sheet; search or tap a plot, then open its khata. */
-function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, onChoose }: {
-  district: string; tahasil: string; current: VillageRef | null; circleCodes: string[]; focusPlot?: string; language: Lang;
+/** Tab 5: map with the selected village's sheet. Choosing a plot (tap or search) shows its khata, owners,
+ *  kisam, area and the official RoR link straight away. The village's plot lists load in the background
+ *  when its sheet opens, so later taps only need one RoR read. */
+type PlotIndex = { plots: Map<string, string[]>; failed: string[] };
+type PlotDetail = { khata: string; record: RoRRecord; row?: Plot; rows: number };
+function MapTab({ district, tahasil, current, circle, focusPlot, language, onChoose }: {
+  district: string; tahasil: string; current: VillageRef | null; circle: { code: string; name: string }[]; focusPlot?: string; language: Lang;
   onChoose: (village: string, khata: string, plot: string) => void;
 }) {
   const t = useT(language);
@@ -511,10 +515,29 @@ function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, 
   const [plot, setPlot] = useState(focusPlot ?? '');
   const [highlight, setHighlight] = useState<PlotFeature[]>([]);
   const [picked, setPicked] = useState<PlotFeature | null>(null);
-  const [progress, setProgress] = useState<Progress | null>(null);
+  const [indexProgress, setIndexProgress] = useState<(Progress & { village: string }) | null>(null);
+  const [details, setDetails] = useState<{ state: 'loading' | 'ready' | 'error'; items: PlotDetail[]; message?: string } | null>(null);
+  const [retry, setRetry] = useState(0);
   const [note, setNote] = useState('');
-  const controller = useRef<AbortController | null>(null);
-  useEffect(() => () => controller.current?.abort(), []);
+  // Plot-list loads shared by background preloading and plot taps; stopped when the tab closes.
+  const loads = useRef(new Map<string, Promise<PlotIndex>>());
+  const rorCache = useRef(new Map<string, RoRRecord>());
+  const life = useRef(new AbortController());
+  useEffect(() => () => life.current.abort(), []);
+
+  const plotIndex = (v: VillageRef): Promise<PlotIndex> => {
+    const cached = cachedPlots(v);
+    if (cached) return Promise.resolve(cached);
+    const key = `${v.district}/${v.tahasil}/${v.village}`;
+    let load = loads.current.get(key);
+    if (!load) {
+      load = loadVillagePlots(v, life.current.signal, progress => setIndexProgress({ ...progress, village: v.village }))
+        .finally(() => setIndexProgress(value => value?.village === v.village ? null : value));
+      load.catch(() => loads.current.delete(key));
+      loads.current.set(key, load);
+    }
+    return load;
+  };
 
   const findOnSheet = (features: PlotFeature[], number: string) => {
     const wanted = cleanPlot(number);
@@ -528,6 +551,7 @@ function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, 
     if (!current) { setSheetState('idle'); return; }
     const c = new AbortController();
     setSheetState('loading');
+    plotIndex(current).catch(() => undefined);
     villageSheet(current.district, current.tahasil, current.village, c.signal).then(features => {
       if (c.signal.aborted) return;
       setSheet(features); setSheetState('ready');
@@ -539,24 +563,47 @@ function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, 
   }, [current?.village]);
 
   const codes = bhulekhCodes(picked?.properties.revenue_village_code);
-  const inCircle = !!codes && codes.district === String(Number(district)) && codes.tahasil === String(Number(tahasil)) && circleCodes.includes(codes.village);
-  const openKhata = async () => {
-    if (!codes || !picked?.properties.revenue_plot) return;
-    const plotNo = picked.properties.revenue_plot;
-    controller.current?.abort();
-    const c = new AbortController(); controller.current = c;
-    setNote('');
-    try {
-      const v: VillageRef = { ...codes };
-      const entry = cachedPlots(v) ?? await loadVillagePlots(v, c.signal, setProgress);
-      const list = entry.plots.get(plotNo) ?? [];
-      if (list.length === 1) onChoose(codes.village, list[0], plotNo);
-      else if (list.length > 1) setNote(t(`Plot ${plotNo} is in khatas ${list.join(', ')}. Use the Plot tab to pick one.`, `ପ୍ଲଟ ${plotNo} ଖତିୟାନ ${list.join(', ')} ରେ ଅଛି। ପ୍ଲଟ ଟ୍ୟାବରେ ବାଛନ୍ତୁ।`));
-      else setNote(t('Bhulekh has no khata listing this plot number.', 'ଭୂଲେଖରେ ଏହି ପ୍ଲଟ ନମ୍ବର ଥିବା ଖତିୟାନ ନାହିଁ।'));
-    } catch (e) { setNote(isAbort(e) ? t('Stopped.', 'ବନ୍ଦ କରାଗଲା।') : (e as Error).message); } finally { setProgress(null); }
-  };
+  const circleVillage = codes && codes.district === String(Number(district)) && codes.tahasil === String(Number(tahasil))
+    ? circle.find(v => v.code === codes.village) : undefined;
+  const plotNo = picked?.properties.revenue_plot ?? '';
+  const villageRef: VillageRef | null = codes && circleVillage ? { ...codes, villageName: circleVillage.name } : null;
+
+  // Every newly chosen plot inside the circle: plot → khata(s) → RoR, shown in the card below the map.
+  useEffect(() => {
+    setDetails(null);
+    if (!villageRef || !plotNo) return;
+    const c = new AbortController();
+    const signal = AbortSignal.any([c.signal, life.current.signal]);
+    setDetails({ state: 'loading', items: [] });
+    (async () => {
+      const index = await plotIndex(villageRef);
+      if (signal.aborted) return;
+      const khatas = index.plots.get(plotNo) ?? [];
+      if (!khatas.length) {
+        setDetails({ state: 'error', items: [], message: index.failed.length
+          ? t(`Plot ${plotNo} was not found; ${index.failed.length} khata lists could not be read.`, `ପ୍ଲଟ ${plotNo} ମିଳିଲା ନାହିଁ; ${index.failed.length}ଟି ଖତିୟାନ ତାଲିକା ପଢ଼ିହେଲା ନାହିଁ।`)
+          : t('Bhulekh has no khata listing this plot number.', 'ଭୂଲେଖରେ ଏହି ପ୍ଲଟ ନମ୍ବର ଥିବା ଖତିୟାନ ନାହିଁ।') });
+        return;
+      }
+      const items: PlotDetail[] = [];
+      for (const khata of khatas.slice(0, 4)) {
+        const key = `${villageRef.village}/${khata}`;
+        const record = rorCache.current.get(key) ?? await fetchRoR(villageRef, khata, signal, true);
+        rorCache.current.set(key, record);
+        const rows = record.rows.filter(r => r.plot === plotNo);
+        items.push({ khata, record, row: rows[0], rows: rows.length });
+      }
+      if (!signal.aborted) setDetails({ state: 'ready', items });
+    })().catch(error => {
+      if (!signal.aborted) setDetails({ state: 'error', items: [], message: (error as Error)?.name === 'TimeoutError'
+        ? t('Bhulekh took too long to answer.', 'ଭୂଲେଖ ଉତ୍ତର ଦେବାରେ ବିଳମ୍ବ କଲା।') : (error as Error).message || t('Could not read Bhulekh.', 'ଭୂଲେଖ ପଢ଼ିହେଲା ନାହିଁ।') });
+    });
+    return () => c.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [villageRef?.village, plotNo, retry]);
 
   const p = picked?.properties;
+  const waitingForIndex = details?.state === 'loading' && indexProgress && indexProgress.village === villageRef?.village;
   return <div className="space-y-3">
     {current ? <SearchRow onRun={() => { if (plot.trim() && sheet.length) findOnSheet(sheet, plot); }}>
       <label className="text-sm font-semibold">{t('Plot on this village sheet', 'ଏହି ଗ୍ରାମ ନକ୍ସାରେ ପ୍ଲଟ')}
@@ -570,13 +617,53 @@ function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, 
       <LandMap district={district} tahasil={tahasil} sheet={sheet} highlight={highlight} language={language}
         onPick={feature => { setPicked(feature); setHighlight(feature ? [feature] : []); setNote(''); }} />
     </Suspense>
-    {p && <div className="space-y-2 rounded-xl border bg-white/90 p-3 text-sm">
-      <p className="font-bold">{t('Plot', 'ପ୍ଲଟ')} {p.revenue_plot} · {cleanVillageName(p.revenue_village_name)}</p>
-      <p className="text-slate-700">{[p.grampanchayat_name && `GP ${p.grampanchayat_name}`, p.tehsil_name && `${p.tehsil_name} ${t('tahasil', 'ତହସିଲ')}`, p.district_name].filter(Boolean).join(' · ')}</p>
-      <p className="text-slate-700">{t('Map area (approximate):', 'ମାନଚିତ୍ର ଅନୁସାରେ ପରିମାଣ (ଆନୁମାନିକ):')} {areaAcres(picked as PlotFeature).toFixed(3)} {t('acres', 'ଏକର')}</p>
-      {inCircle ? !progress && <button type="button" className={primary} onClick={openKhata}><FileText aria-hidden="true" className="h-4 w-4" />{t('Open khata and owners', 'ଖତିୟାନ ଓ ମାଲିକ ଦେଖନ୍ତୁ')}</button>
-        : <p className="text-amber-800">{t('Outside your RI circle: khata and owners are not shown.', 'ଆପଣଙ୍କ ମଣ୍ଡଳ ବାହାରେ: ଖତିୟାନ ଓ ମାଲିକ ଦେଖାଯିବ ନାହିଁ।')}</p>}
-      {progress && <ProgressBar progress={progress} label={t('Reading plot lists', 'ପ୍ଲଟ ତାଲିକା ପଢ଼ୁଛି')} language={language} onStop={() => controller.current?.abort()} />}
+    {p && <div className="space-y-3 rounded-xl border-2 border-emerald-600 bg-white p-3 text-sm" aria-live="polite">
+      <div>
+        <p className="text-base font-bold">{t('Plot', 'ପ୍ଲଟ')} {p.revenue_plot} · {villageRef ? <span lang="or">{villageRef.villageName}</span> : cleanVillageName(p.revenue_village_name)}</p>
+        <p className="text-slate-700">{[p.grampanchayat_name && `GP ${p.grampanchayat_name}`, p.tehsil_name && `${p.tehsil_name} ${t('tahasil', 'ତହସିଲ')}`, p.district_name].filter(Boolean).join(' · ')}
+          {' · '}{t('map area', 'ମାନଚିତ୍ର ପରିମାଣ')} ≈ {areaAcres(picked as PlotFeature).toFixed(3)} {t('ac', 'ଏକର')}</p>
+      </div>
+      {!villageRef ? <p className="text-amber-800">{t('Outside your RI circle: khata and owners are not shown.', 'ଆପଣଙ୍କ ମଣ୍ଡଳ ବାହାରେ: ଖତିୟାନ ଓ ମାଲିକ ଦେଖାଯିବ ନାହିଁ।')}</p>
+        : details?.state === 'loading' ? <div className="space-y-1" role="status">
+          <p>{waitingForIndex ? t(`Reading this village's plot lists from Bhulekh (first time only): ${indexProgress.done} of ${indexProgress.total}`, `ଏହି ଗ୍ରାମର ପ୍ଲଟ ତାଲିକା ପଢ଼ୁଛି (କେବଳ ପ୍ରଥମ ଥର): ${indexProgress.total} ରୁ ${indexProgress.done}`)
+            : t('Reading the khata from Bhulekh… (a large khata can take up to a minute)', 'ଭୂଲେଖରୁ ଖତିୟାନ ପଢ଼ୁଛି… (ବଡ଼ ଖତିୟାନ ପାଇଁ ଏକ ମିନିଟ ଲାଗିପାରେ)')}</p>
+          {waitingForIndex && <div className="h-2 overflow-hidden rounded-full bg-slate-200"><div className="h-full bg-emerald-600 transition-all" style={{ width: `${indexProgress.total ? Math.round(indexProgress.done / indexProgress.total * 100) : 0}%` }} /></div>}
+        </div>
+        : details?.state === 'error' ? <p className="text-red-700" role="status">{details.message}{' '}
+          <button type="button" className="font-semibold underline" onClick={() => setRetry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>
+        : details?.items.map(item => <PlotKhataDetail key={item.khata} item={item} village={villageRef} plot={plotNo} language={language} many={details.items.length > 1}
+          onOpen={() => onChoose(villageRef.village, item.khata, plotNo)} />)}
     </div>}
+  </div>;
+}
+
+function PlotKhataDetail({ item, village, plot, language, many, onOpen }: {
+  item: PlotDetail; village: VillageRef; plot: string; language: Lang; many: boolean; onOpen: () => void; key?: string;
+}) {
+  const t = useT(language);
+  const tenants = useMemo(() => readBhulekhTenants(item.record.recordedTenantsText ?? '', village.villageName ?? ''), [item.record, village.villageName]);
+  const owner = (row: RecordedTenant) => <p key={row.id}><OwnerLine language={language}
+    holder={{ name: row.name, ...(row.fatherOrHusbandName ? { relative: { kind: row.relativeKind ?? 'father', name: row.fatherOrHusbandName } } : {}) }} /></p>;
+  return <div className={`space-y-2 ${many ? 'border-t pt-2' : ''}`}>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <p className="text-base font-bold">{t('Khata', 'ଖତିୟାନ')} {item.khata}{item.record.thana ? <span className="font-normal text-slate-600"> · {t('Thana', 'ଥାନା')} {item.record.thana}</span> : null}</p>
+      <div className="flex flex-wrap gap-2">
+        <a className={secondary} href={item.record.source} target="_blank" rel="noopener"><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />{t('Open official RoR', 'ସରକାରୀ ଖତିୟାନ ଖୋଲନ୍ତୁ')}</a>
+        <button type="button" className={secondary} onClick={onOpen}><FileText aria-hidden="true" className="h-3.5 w-3.5" />{t(`All ${item.record.rows.length} plots of this khata`, `ଏହି ଖତିୟାନର ସମସ୍ତ ${item.record.rows.length}ଟି ପ୍ଲଟ`)}</button>
+      </div>
+    </div>
+    <div>
+      <p className="font-semibold">{t('Recorded tenant (RT)', 'ଖାତା ରୟତ')}</p>
+      {tenants.length ? <>{tenants.slice(0, 3).map(owner)}
+        {tenants.length > 3 && <details><summary className="cursor-pointer text-emerald-900 underline">{t(`+ ${tenants.length - 3} more`, `+ ଆଉ ${tenants.length - 3} ଜଣ`)}</summary>{tenants.slice(3).map(owner)}</details>}</>
+        : <p className="whitespace-pre-wrap">{item.record.recordedTenantsText || '—'}</p>}
+    </div>
+    {item.row ? <dl className="grid grid-cols-2 gap-2 sm:max-w-md">
+      <div><dt className="text-slate-600">{t('Kisam', 'କିସମ')}</dt><dd lang="or" className="font-semibold">{item.row.kisam || '—'}</dd></div>
+      <div><dt className="text-slate-600">{t('Area (acres, RoR)', 'ରକବା (ଏକର, ଖତିୟାନ)')}</dt><dd className="font-semibold">{item.row.area || '—'}</dd></div>
+    </dl> : <p className="text-amber-800">{item.record.rows.length
+      ? t(`Plot ${plot} is not in this RoR's plot rows; check the official RoR.`, `ପ୍ଲଟ ${plot} ଏହି ଖତିୟାନର ପ୍ଲଟ ତାଲିକାରେ ନାହିଁ; ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।`)
+      : t('Kisam and area could not be read from Bhulekh just now; open the official RoR.', 'କିସମ ଓ ରକବା ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ; ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
+    {item.rows > 1 && <p className="text-amber-800">{t('This plot number appears more than once in the RoR; check the official RoR.', 'ଏହି ପ୍ଲଟ ନମ୍ବର ଖତିୟାନରେ ଏକାଧିକ ଥର ଅଛି; ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
   </div>;
 }

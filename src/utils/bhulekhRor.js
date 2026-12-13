@@ -76,7 +76,8 @@ export function rorCacheKey(codes, khata, uid) {
 }
 
 export async function fetchBrowserRoR(source, abortSignal, allowFrontOnly = false, request = fetch) {
-  const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(15000)]);
+  // Large khatas run to ~2 MB per page and Bhulekh can take 20+ seconds to send them.
+  const signal = AbortSignal.any([abortSignal, AbortSignal.timeout(60000)]);
   const read = async url => {
     const response = await request(url, { credentials: 'omit', signal });
     if (!response.ok) throw new Error('Bhulekh did not return the RoR.');
