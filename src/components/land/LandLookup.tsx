@@ -253,6 +253,44 @@ function ResultCard(props: LandLookupProps & {
   };
   const plotUse = purpose === 'plot' || purpose === 'verifiedPlot';
 
+  // G-form: a plot search shows just that plot's card; the khata's full list stays one tap away.
+  const [focus, setFocus] = useState(purpose === 'verifiedPlot' ? highlightPlot : undefined);
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => { setFocus(purpose === 'verifiedPlot' ? highlightPlot : undefined); setShowAll(false); setMessage(''); }, [record, highlightPlot, purpose]);
+  if (purpose === 'verifiedPlot' && focus && !showAll) {
+    const rows = record.rows.filter(r => r.plot === focus);
+    const row = rows[0];
+    const problem = !record.rows.length ? t('The plot rows (kisam and area) could not be read from Bhulekh just now. Press Refresh to try again.', 'ପ୍ଲଟ ବିବରଣୀ (କିସମ ଓ ରକବା) ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଆଣନ୍ତୁ ଦବାନ୍ତୁ।')
+      : !row ? t(`Plot ${focus} is not in this khata's RoR. Choose from all plots below.`, `ପ୍ଲଟ ${focus} ଏହି ଖତିୟାନରେ ନାହିଁ। ତଳ ତାଲିକାରୁ ବାଛନ୍ତୁ।`)
+      : rows.length > 1 ? t('More than one RoR row has this plot number; check the official RoR.', 'ଏହି ପ୍ଲଟ ନମ୍ବର ଏକାଧିକ ଥର ଅଛି; ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')
+      : !row.kisam ? t('Kisam is blank in the RoR for this plot.', 'ଏହି ପ୍ଲଟର କିସମ ଖତିୟାନରେ ଖାଲି ଅଛି।') : '';
+    const owner = (row: RecordedTenant) => <p key={row.id}><OwnerLine language={language}
+      holder={{ name: row.name, ...(row.fatherOrHusbandName ? { relative: { kind: row.relativeKind ?? 'father', name: row.fatherOrHusbandName } } : {}) }} /></p>;
+    return <div className="space-y-3 rounded-xl border-2 border-emerald-600 bg-white p-3">
+      <p className="text-lg font-bold">{t('Plot', 'ପ୍ଲଟ')} {focus} · <span lang="or">{villageName}</span> · {t('Khata', 'ଖତିୟାନ')} {record.khata}</p>
+      <div className="text-sm">
+        <p className="font-semibold">{t('Recorded tenant (RT)', 'ଖାତା ରୟତ')}</p>
+        {tenants.length ? <>{tenants.slice(0, 2).map(owner)}
+          {tenants.length > 2 && <details><summary className="cursor-pointer text-emerald-900 underline">{t(`+ ${tenants.length - 2} more`, `+ ଆଉ ${tenants.length - 2} ଜଣ`)}</summary>{tenants.slice(2).map(owner)}</details>}</>
+          : <p className="whitespace-pre-wrap">{record.recordedTenantsText || '—'}</p>}
+      </div>
+      {row && <dl className="grid grid-cols-2 gap-2 text-sm sm:max-w-md">
+        <div><dt className="text-slate-600">{t('Kisam', 'କିସମ')}</dt><dd lang="or" className="font-semibold">{row.kisam || '—'}</dd></div>
+        <div><dt className="text-slate-600">{t('Area (acres)', 'ରକବା (ଏକର)')}</dt><dd className="font-semibold">{row.area || '—'}</dd></div>
+      </dl>}
+      <div className="flex flex-wrap gap-2">
+        <a className={secondary} href={record.source} target="_blank" rel="noopener"><ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />{t('Open official RoR', 'ସରକାରୀ ଖତିୟାନ ଖୋଲନ୍ତୁ')}</a>
+        <button type="button" className={secondary} onClick={() => props.showOnMap(village.village, focus)}><MapIcon aria-hidden="true" className="h-3.5 w-3.5" />{t('Map', 'ମାନଚିତ୍ର')} ↗</button>
+        <button type="button" className={secondary} disabled={props.pending} onClick={props.onRefresh}><RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />{t('Refresh', 'ପୁଣି ଆଣନ୍ତୁ')}</button>
+      </div>
+      {problem && <p className="text-sm text-amber-800" role="status">{problem}</p>}
+      <button type="button" className={primary} disabled={!!problem} onClick={() => row && usePlot(row)}>{t('Use these details', 'ଏହି ତଥ୍ୟ ନିଅନ୍ତୁ')}</button>
+      {message && <p className="text-sm text-emerald-900" role="status">{message}</p>}
+      {record.rows.length > 1 && <p><button type="button" className="text-sm text-emerald-900 underline" onClick={() => setShowAll(true)}>
+        {t(`Show all ${record.rows.length} plots of this khata`, `ଏହି ଖତିୟାନର ସମସ୍ତ ${record.rows.length}ଟି ପ୍ଲଟ ଦେଖନ୍ତୁ`)}</button></p>}
+    </div>;
+  }
+
   return <div className="space-y-3 rounded-xl border bg-white/90 p-3">
     <div className="flex flex-wrap items-start justify-between gap-2">
       <p className="font-bold"><span lang="or">{villageName}</span> · {t('Khata', 'ଖତିୟାନ')} {record.khata}{record.thana ? <span className="font-normal text-slate-600"> · {t('Thana', 'ଥାନା')} {record.thana}</span> : null}</p>
@@ -288,7 +326,8 @@ function ResultCard(props: LandLookupProps & {
         <td className="p-2">{row.plot}</td><td className="p-2">{row.kisam}</td><td className="p-2">{row.area}</td>
         <td className="p-2"><div className="flex flex-wrap justify-end gap-1.5">
           <button type="button" className={secondary} onClick={() => props.showOnMap(village.village, row.plot)}><MapIcon aria-hidden="true" className="h-3.5 w-3.5" />{t('Map', 'ମାନଚିତ୍ର')}</button>
-          {plotUse && <button type="button" className={primary} onClick={() => usePlot(row)}>{t('Use this plot', 'ଏହି ପ୍ଲଟ ନିଅନ୍ତୁ')}</button>}
+          {purpose === 'verifiedPlot' ? <button type="button" className={primary} onClick={() => { setFocus(row.plot); setShowAll(false); setMessage(''); }}>{t('Choose', 'ବାଛନ୍ତୁ')}</button>
+            : plotUse && <button type="button" className={primary} onClick={() => usePlot(row)}>{t('Use this plot', 'ଏହି ପ୍ଲଟ ନିଅନ୍ତୁ')}</button>}
         </div></td>
       </tr>)}</tbody>
     </table></div>}
