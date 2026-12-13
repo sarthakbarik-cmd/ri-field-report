@@ -33,6 +33,14 @@ const isAbort = (error: unknown) => (error as Error)?.name === 'AbortError';
 const cleanPlot = (value: string) => normalizeNumber(value).replace(/\s+/g, '');
 const validNumber = (value: string) => /^\d+(?:\/\d+)*$/.test(value);
 
+/** A search row that never submits a surrounding form (the G-form wraps this lookup in its own form).
+ *  Enter in a text box runs the search here and is stopped from reaching the outer form. */
+function SearchRow({ onRun, children }: { onRun: () => void; children: unknown }) {
+  return <div role="search" className="flex flex-wrap items-end gap-2" onKeyDown={event => {
+    if (event.key === 'Enter' && (event.target as HTMLElement).tagName === 'INPUT') { event.preventDefault(); event.stopPropagation(); onRun(); }
+  }}>{children}</div>;
+}
+
 function ProgressBar({ progress, label, onStop, language }: { progress: Progress; label: string; onStop: () => void; language: Lang }) {
   const t = useT(language);
   const percent = progress.total ? Math.round(progress.done / progress.total * 100) : 0;
@@ -140,6 +148,7 @@ function KhataTab(props: LandLookupProps & {
   const [retry, setRetry] = useState(0);
   const [record, setRecord] = useState<RoRRecord | null>(null);
   const [status, setStatus] = useState('');
+  const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
@@ -159,6 +168,7 @@ function KhataTab(props: LandLookupProps & {
   const read = async (number = khata) => {
     request.current?.abort();
     setRecord(null);
+    setFailed(false);
     const wanted = normalizeNumber(number);
     if (!current || !validNumber(wanted)) { setStatus(t('Select a village and a valid khata number.', 'ମୌଜା ଓ ଠିକ୍ ଖତିୟାନ ନମ୍ବର ବାଛନ୍ତୁ।')); return; }
     const controller = new AbortController();
@@ -166,13 +176,19 @@ function KhataTab(props: LandLookupProps & {
     setPending(true); props.onPending?.(true);
     setStatus(t('Reading the official Bhulekh RoR…', 'ସରକାରୀ ଭୂଲେଖ ଖତିୟାନ ପଢ଼ାଯାଉଛି…'));
     try {
-      const result = await fetchRoR(current, wanted, controller.signal, purpose !== 'plot' && purpose !== 'verifiedPlot');
+      // Owners from the front page are shown even if the plot rows (back page) do not load; the card then offers Refresh.
+      const result = await fetchRoR(current, wanted, controller.signal, true);
       if (controller.signal.aborted) return;
       setRecord(result);
       const date = new Date(result.fetchedAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' });
       setStatus(t(`${result.rows.length} plot rows · Bhulekh RoR · ${date}${result.complete ? '' : ' · Some plot rows could not be read.'}`, `${result.rows.length} ପ୍ଲଟ · ଭୂଲେଖ · ${date}`));
     } catch (error) {
-      if (!controller.signal.aborted) setStatus(error instanceof Error ? error.message : t('Could not read the Bhulekh RoR.', 'ଭୂଲେଖ ଖତିୟାନ ପଢ଼ିହେଲା ନାହିଁ।'));
+      if (!controller.signal.aborted) {
+        setFailed(true);
+        const reason = (error as Error)?.name === 'TimeoutError' ? t('Bhulekh took too long to answer.', 'ଭୂଲେଖ ଉତ୍ତର ଦେବାରେ ବିଳମ୍ବ କଲା।')
+          : error instanceof Error ? error.message : t('Could not read the Bhulekh RoR.', 'ଭୂଲେଖ ଖତିୟାନ ପଢ଼ିହେଲା ନାହିଁ।');
+        setStatus(`${reason} ${t('Try again in a moment.', 'କିଛି ସମୟ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।')}`);
+      }
     } finally {
       if (!controller.signal.aborted) { setPending(false); props.onPending?.(false); }
     }
@@ -186,7 +202,7 @@ function KhataTab(props: LandLookupProps & {
 
   if (!current) return <p className="text-sm">{t('Select a village above, or find one in the Village tab.', 'ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ଗ୍ରାମ ଟ୍ୟାବରେ ଖୋଜନ୍ତୁ।')}</p>;
   return <div className="space-y-3">
-    <form className="flex flex-wrap items-end gap-2" onSubmit={event => { event.preventDefault(); if (!pending) void read(); }}>
+    <SearchRow onRun={() => { if (!pending && khata.trim()) void read(); }}>
       <label className="min-w-40 flex-1 text-sm font-semibold">{t('Khata', 'ଖତିୟାନ')}
         {typed ? <input className={field} value={khata} maxLength={24} inputMode="numeric" onChange={event => { setKhata(event.target.value); setRecord(null); }} />
           : <select className={field} value={khata} disabled={listState !== 'ready'} onChange={event => { setKhata(event.target.value); setRecord(null); }}>
@@ -195,13 +211,14 @@ function KhataTab(props: LandLookupProps & {
             {khata && !options.includes(khata) && listState === 'ready' && <option value={khata}>{khata}</option>}
           </select>}
       </label>
-      <button type="submit" className={primary} disabled={pending || !khata.trim()}><Search aria-hidden="true" className="h-4 w-4" />{t('Fetch RoR', 'ଖତିୟାନ ଆଣନ୍ତୁ')}</button>
+      <button type="button" className={primary} disabled={pending || !khata.trim()} onClick={() => void read()}><Search aria-hidden="true" className="h-4 w-4" />{t('Fetch RoR', 'ଖତିୟାନ ଆଣନ୍ତୁ')}</button>
       <button type="button" className="text-sm text-emerald-900 underline" onClick={() => setTyped(value => !value)}>{typed ? t('Choose from list', 'ତାଲିକାରୁ ବାଛନ୍ତୁ') : t('Type the number', 'ନମ୍ବର ଲେଖନ୍ତୁ')}</button>
-    </form>
+    </SearchRow>
     {listState === 'error' && <p className="text-sm" role="status">{t('Bhulekh’s khata list could not be loaded; type the khata number.', 'ଭୂଲେଖ ଖତିୟାନ ତାଲିକା ଆସିଲା ନାହିଁ; ନମ୍ବର ଲେଖନ୍ତୁ।')}
       {' '}<button type="button" className="underline" onClick={() => setRetry(value => value + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>}
     {listState === 'ready' && !options.length && <p className="text-sm" role="status">{t('Bhulekh returned no khatas for this village.', 'ଏହି ମୌଜାରେ ଭୂଲେଖ କୌଣସି ଖତିୟାନ ଦେଲା ନାହିଁ।')}</p>}
-    {status && <p className="text-sm" role="status">{status}</p>}
+    {status && <p className={`text-sm ${failed ? 'text-red-700' : ''}`} role="status">{status}
+      {failed && !pending && <> <button type="button" className="font-semibold underline" onClick={() => void read()}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></>}</p>}
     {record && <ResultCard {...props} village={current} record={record} highlightPlot={chosen?.khata === record.khata ? chosen?.plot : undefined}
       pending={pending} onRefresh={() => void read(record.khata)} />}
   </div>;
@@ -276,7 +293,8 @@ function ResultCard(props: LandLookupProps & {
       </tr>)}</tbody>
     </table></div>}
     {area && <p className="text-sm">{t('Total of plot rows (acres)', 'ପ୍ଲଟଗୁଡ଼ିକର ମୋଟ ରକବା (ଏକର)')} · {area}</p>}
-    {!record.complete && <p className="text-sm text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
+    {plotUse && !record.rows.length && <p className="text-sm text-amber-800" role="status">{t('The plot rows (kisam and area) could not be read from Bhulekh just now. Press Refresh to try again.', 'ପ୍ଲଟ ବିବରଣୀ (କିସମ ଓ ରକବା) ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଆଣନ୍ତୁ ଦବାନ୍ତୁ।')}</p>}
+    {!record.complete && record.rows.length > 0 && <p className="text-sm text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
     {message && <p className="text-sm text-emerald-900" role="status">{message}</p>}
 
     {(purpose === 'khata' || purpose === 'correction') && <button type="button" className={primary} onClick={() => {
@@ -320,11 +338,11 @@ function PlotTab({ current, language, initialPlot, onChoose, onPending }: {
     } catch (e) { setMessage(isAbort(e) ? t('Stopped.', 'ବନ୍ଦ କରାଗଲା।') : (e as Error).message); } finally { setProgress(null); onPending?.(false); }
   };
   return <div className="space-y-3">
-    <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); void find(); }}>
+    <SearchRow onRun={() => { if (!progress) void find(); }}>
       <label className="text-sm font-semibold">{t('Plot number', 'ପ୍ଲଟ ନମ୍ବର')}
         <input className={field} inputMode="numeric" value={plot} onChange={e => setPlot(e.target.value)} placeholder="125" /></label>
-      <button type="submit" className={primary} disabled={!!progress}><Search aria-hidden="true" className="h-4 w-4" />{t('Find khata', 'ଖତିୟାନ ଖୋଜନ୍ତୁ')}</button>
-    </form>
+      <button type="button" className={primary} disabled={!!progress} onClick={() => void find()}><Search aria-hidden="true" className="h-4 w-4" />{t('Find khata', 'ଖତିୟାନ ଖୋଜନ୍ତୁ')}</button>
+    </SearchRow>
     {!cachedPlots(current) && !progress && <p className="text-xs text-slate-600">{t("The first search reads the village's plot lists from Bhulekh (about 15–30 seconds); later searches are instant.",
       'ପ୍ରଥମ ଥର ଗ୍ରାମର ପ୍ଲଟ ତାଲିକା ଭୂଲେଖରୁ ପଢ଼ାଯାଏ (ପ୍ରାୟ ୧୫–୩୦ ସେକେଣ୍ଡ); ପରେ ତୁରନ୍ତ ମିଳେ।')}</p>}
     {progress && <ProgressBar progress={progress} label={t('Reading plot lists', 'ପ୍ଲଟ ତାଲିକା ପଢ଼ୁଛି')} language={language} onStop={() => controller.current?.abort()} />}
@@ -501,13 +519,13 @@ function MapTab({ district, tahasil, current, circleCodes, focusPlot, language, 
 
   const p = picked?.properties;
   return <div className="space-y-3">
-    {current ? <form className="flex flex-wrap items-end gap-2" onSubmit={e => { e.preventDefault(); if (plot.trim()) findOnSheet(sheet, plot); }}>
+    {current ? <SearchRow onRun={() => { if (plot.trim() && sheet.length) findOnSheet(sheet, plot); }}>
       <label className="text-sm font-semibold">{t('Plot on this village sheet', 'ଏହି ଗ୍ରାମ ନକ୍ସାରେ ପ୍ଲଟ')}
         <input className={field} inputMode="numeric" value={plot} onChange={e => setPlot(e.target.value)} placeholder="125" /></label>
-      <button type="submit" className={primary} disabled={sheetState !== 'ready' || !sheet.length}><Search aria-hidden="true" className="h-4 w-4" />{t('Show plot', 'ପ୍ଲଟ ଦେଖନ୍ତୁ')}</button>
+      <button type="button" className={primary} disabled={sheetState !== 'ready' || !sheet.length || !plot.trim()} onClick={() => findOnSheet(sheet, plot)}><Search aria-hidden="true" className="h-4 w-4" />{t('Show plot', 'ପ୍ଲଟ ଦେଖନ୍ତୁ')}</button>
       {sheetState === 'loading' && <span className="text-sm text-slate-700" role="status">{t('Loading the village sheet…', 'ଗ୍ରାମ ନକ୍ସା ଆସୁଛି…')}</span>}
       {sheetState === 'ready' && sheet.length > 0 && <span className="text-sm text-slate-700">{t(`${sheet.length} plots on the sheet`, `ନକ୍ସାରେ ${sheet.length}ଟି ପ୍ଲଟ`)}</span>}
-    </form> : <p className="text-sm">{t('Select a village above to open its sheet, or tap anywhere on the map.', 'ଗ୍ରାମ ନକ୍ସା ପାଇଁ ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ମାନଚିତ୍ରରେ ଟାପ୍ କରନ୍ତୁ।')}</p>}
+    </SearchRow> : <p className="text-sm">{t('Select a village above to open its sheet, or tap anywhere on the map.', 'ଗ୍ରାମ ନକ୍ସା ପାଇଁ ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ମାନଚିତ୍ରରେ ଟାପ୍ କରନ୍ତୁ।')}</p>}
     {note && <p className="text-sm text-amber-800" role="status">{note}</p>}
     <Suspense fallback={<p className="text-sm">{t('Loading map…', 'ମାନଚିତ୍ର ଆସୁଛି…')}</p>}>
       <LandMap district={district} tahasil={tahasil} sheet={sheet} highlight={highlight} language={language}

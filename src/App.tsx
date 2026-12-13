@@ -154,16 +154,33 @@ export default function App() {
     }
     // Families an older version saved offline in this browser go to this account's cloud Vault.
     moveBrowserVaultToCloud(user.uid).catch((err) => console.warn('Offline Vault families not moved yet:', err));
-    return subscribeToCloudCases(
-      user.uid,
-      (cloudCases) => {
-        setCaseError('');
-        setCases(cloudCases);
-        setCasesLoaded(true);
-        setKhana2CasesFromCloud(cloudCases);
-      },
-      () => setCaseError('Could not load Khana-2 cases from the cloud. Check your connection and reload.'),
-    );
+    // A Firestore listener stops for good after one error (a dropped connection, a sign-in token refresh),
+    // so reconnect with a growing pause and only show the error if it keeps failing.
+    let stop: (() => void) | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let closed = false;
+    const listen = () => {
+      stop = subscribeToCloudCases(
+        user.uid,
+        (cloudCases) => {
+          failures = 0;
+          setCaseError('');
+          setCases(cloudCases);
+          setCasesLoaded(true);
+          setKhana2CasesFromCloud(cloudCases);
+        },
+        (err) => {
+          failures += 1;
+          console.warn(`Khana-2 cloud list stopped (${(err as { code?: string }).code ?? err.name}); reconnecting, attempt ${failures}.`);
+          if (failures >= 3) setCaseError('Could not load Khana-2 cases from the cloud. Check your connection; the app keeps retrying.');
+          stop?.();
+          if (!closed) retry = setTimeout(listen, Math.min(30000, 2000 * 2 ** (failures - 1)));
+        },
+      );
+    };
+    listen();
+    return () => { closed = true; clearTimeout(retry); stop?.(); };
   }, [user]);
 
   /** Saves a Khana-2 case to Firestore. Returns false (and shows why) if it was not saved. */
