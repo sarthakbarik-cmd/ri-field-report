@@ -67,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
         <button type="button" onClick={goHome} aria-current={activeModule === 'HOME' ? 'page' : undefined}
           className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold hover:bg-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
           <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
-          {homeLabel}
+          <span className="max-sm:sr-only">{homeLabel}</span>
         </button>
         <div className="relative min-w-0">
           <button type="button" onClick={() => setShowModuleMenu(!showModuleMenu)}

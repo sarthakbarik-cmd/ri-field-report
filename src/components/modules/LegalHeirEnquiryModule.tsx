@@ -735,7 +735,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-6 lg:p-8 print:max-w-none print:p-0">
       {/* ==================== 1. TOP MODULE NAVIGATION HEADER ==================== */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
@@ -747,9 +747,6 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
               ...(viewMode === 'editor' ? [{ label: caseData.deceasedName || 'New case' }] : [])]} />
             {unsaved.dirty && <span className="text-xs font-semibold text-amber-800">{language === 'or' ? 'ସଂରକ୍ଷଣ ହୋଇନାହିଁ' : 'Unsaved changes'}</span>}
             <div className="flex items-center space-x-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                Module 3 • Statutory Enquiry
-              </span>
               <span className="text-xs text-slate-500 font-medium">Odisha Revenue Standards</span>
             </div>
             <h1 className="text-lg sm:text-xl font-bold text-slate-900 flex items-center gap-2">
@@ -771,10 +768,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
           <button
             type="button"
             onClick={() => setIsVaultModalOpen(true)}
-            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 font-semibold text-xs transition"
+            className="inline-flex items-center space-x-1.5 px-3 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs transition"
             title="Open Master RT Genealogy Vault"
           >
-            <Database className="w-3.5 h-3.5 text-purple-600" />
+            <Database className="w-3.5 h-3.5 text-emerald-700" />
             <span>RT Vault</span>
           </button>
 
@@ -785,7 +782,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
               className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition shadow-sm"
             >
               <Plus className="w-4 h-4" />
-              <span>+ New Legal Heir Inquiry</span>
+              <span>New Legal Heir Inquiry</span>
             </button>
           ) : (
             <>
@@ -837,14 +834,14 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
       {/* Vault matching alert banner */}
       {foundSavedGenealogy && viewMode === 'editor' && (
-        <div className="bg-purple-50 border border-purple-300 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-purple-900">
+        <div className="bg-emerald-50 border border-emerald-200 p-4 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-emerald-950">
           <div className="flex items-center space-x-2.5">
-            <Sparkles className="w-5 h-5 text-purple-600 shrink-0" />
+            <Sparkles className="w-5 h-5 text-emerald-700 shrink-0" />
             <div>
               <p className="font-bold text-sm">
                 Master RT Genealogy Record Found in Vault: "{foundSavedGenealogy.rtName}"
               </p>
-              <p className="text-purple-700">
+              <p className="text-emerald-800">
                 Contains {foundSavedGenealogy.totalHeirsCount} heirs ({foundSavedGenealogy.livingHeirsCount} living) from{' '}
                 {foundSavedGenealogy.mouza || foundSavedGenealogy.village || 'previous enquiry'}.
               </p>
@@ -854,14 +851,14 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
             <button
               type="button"
               onClick={() => handleApplySavedGenealogy(foundSavedGenealogy)}
-              className="px-3.5 py-1.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-bold transition shadow-xs"
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition shadow-xs"
             >
               Auto-Fill Family Tree
             </button>
             <button
               type="button"
               onClick={() => setFoundSavedGenealogy(null)}
-              className="px-2.5 py-1.5 rounded-xl border border-purple-300 text-purple-700 hover:bg-purple-100 transition"
+              className="px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition"
             >
               Dismiss
             </button>
@@ -905,7 +902,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
           {filteredCases.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center space-y-4">
-              <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 mx-auto flex items-center justify-center">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-50 text-emerald-700 mx-auto flex items-center justify-center">
                 <FileText className="w-8 h-8" />
               </div>
               <div className="max-w-md mx-auto space-y-1">
@@ -1461,7 +1458,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
               <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                    <Edit3 className="w-4 h-4 text-purple-600" />
+                    <Edit3 className="w-4 h-4 text-emerald-700" />
                     <span>୬. ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମନ୍ତବ୍ୟ (R.I. Statutory Remark)</span>
                   </span>
                   <button

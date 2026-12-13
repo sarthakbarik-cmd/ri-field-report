@@ -153,7 +153,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
           <h1 className="text-2xl font-bold text-emerald-950">{t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି')}</h1>
         </div>
       </div>
-      <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="flex flex-wrap gap-1 rounded-xl bg-white/80 p-1">
+      <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-white/80 p-1 sm:flex-wrap [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         {tabs.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
           className={tab === id ? strong : 'rounded-lg px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-100'}
           onClick={() => setTab(id)}>{label}</button>)}

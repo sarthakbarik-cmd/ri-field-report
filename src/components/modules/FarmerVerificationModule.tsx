@@ -938,9 +938,6 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
               <div>
                 <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard }, { label: 'PPAS' }]} />
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                    MODULE 2
-                  </span>
                   <h1 className="text-lg sm:text-xl font-extrabold text-slate-900">
                     {language === 'or'
                       ? 'କୃଷକ ବଂଶାବଳୀ ଓ ଜମି ଭାଗ ନିର୍ଣ୍ଣୟ (PPAS)'
@@ -960,7 +957,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 className="inline-flex items-center justify-center space-x-1.5 px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition shrink-0"
               >
                 <FileDown className="w-4 h-4 text-indigo-600" />
-                <span>📥 Import Khana-2</span>
+                <span>Import Khana-2</span>
               </button>
 
               <button
@@ -973,7 +970,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 className="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold shadow-sm transition shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ New Farmer Case</span>
+                <span>New Farmer Case</span>
               </button>
             </div>
           </div>
@@ -1107,7 +1104,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                             Case Reference
                           </span>
                           <h4
-                            className="text-xs font-mono font-bold text-slate-900 group-hover:text-emerald-700 transition truncate max-w-[180px]"
+                            className="text-xs font-mono font-bold text-slate-900 group-hover:text-emerald-700 transition break-all"
                             title={c.id}
                           >
                             {c.id}
@@ -1356,7 +1353,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                             className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 whitespace-nowrap shadow-sm"
                           >
                             <FileDown className="w-3.5 h-3.5" />
-                            <span>📥 Import to PPAS</span>
+                            <span>Import to PPAS</span>
                           </button>
                         </div>
                       );
@@ -1423,7 +1420,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             title="Start a fresh blank farmer verification case"
           >
             <Plus className="w-3.5 h-3.5 text-blue-600" />
-            <span>+ New Case</span>
+            <span>New Case</span>
           </button>
 
           {/* Quick Action: Link / Import from Khana-2 */}
@@ -1434,7 +1431,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             title="Prefill RT, Khata & Legal Heirs from Khana-2 Module"
           >
             <FileDown className="w-3.5 h-3.5 text-indigo-600" />
-            <span>📥 Import Khana-2</span>
+            <span>Import Khana-2</span>
           </button>
 
           <StepTabs label="PPAS steps" active={activeTab} onChange={setActiveTab} steps={[
@@ -2633,7 +2630,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                         className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold flex items-center space-x-1 whitespace-nowrap shadow-sm"
                       >
                         <FileDown className="w-3.5 h-3.5" />
-                        <span>📥 Import to PPAS</span>
+                        <span>Import to PPAS</span>
                       </button>
                     </div>
                   );

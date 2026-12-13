@@ -578,7 +578,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
       />
 
       {/* TOP HEADER */}
-      <header className="bg-white border-b border-slate-200/90 px-4 lg:px-6 py-3.5 sticky top-0 z-30 shadow-xs">
+      <header data-page-bar className="mx-3 mt-4 bg-white/70 px-4 lg:px-6 py-3.5 sm:mx-6 print:m-0">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <BackButton fallback={onBackToHome} label="Home" />
@@ -662,7 +662,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
             onClick={() => setActiveTab('register')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'register'
-                ? 'bg-amber-500 text-slate-950 font-extrabold ring-2 ring-amber-400'
+                ? 'bg-emerald-700 text-white font-extrabold'
                 : 'text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -674,7 +674,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
             onClick={() => setActiveTab('intake')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'intake'
-                ? 'bg-amber-500 text-slate-950 font-extrabold ring-2 ring-amber-400'
+                ? 'bg-emerald-700 text-white font-extrabold'
                 : 'text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -686,7 +686,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
             onClick={() => setActiveTab('camera')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'camera'
-                ? 'bg-amber-500 text-slate-950 font-extrabold ring-2 ring-amber-400'
+                ? 'bg-emerald-700 text-white font-extrabold'
                 : 'text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200'
             }`}
           >
@@ -698,11 +698,11 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
             onClick={() => setActiveTab('print')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-2 whitespace-nowrap shadow-xs ${
               activeTab === 'print'
-                ? 'bg-amber-500 text-slate-950 font-extrabold ring-2 ring-amber-400'
+                ? 'bg-emerald-700 text-white font-extrabold'
                 : 'text-slate-600 hover:text-slate-900 bg-white hover:bg-slate-100 border border-slate-200'
             }`}
           >
-            <Printer className="w-3.5 h-3.5 text-purple-600" />
+            <Printer className="w-3.5 h-3.5 text-emerald-700" />
             <span>4. Official Report</span>
           </button>
         </div>
@@ -837,7 +837,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
                 )}
                 <button
                   onClick={handleAddNewRow}
-                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition shadow-xs"
+                  className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Damage Record</span>
@@ -1672,7 +1672,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
                   setShowEditModal(false);
                   setEditingRecord(null);
                 }}
-                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-xs"
+                className="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs"
               >
                 Save Damage Record
               </button>

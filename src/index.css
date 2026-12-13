@@ -614,3 +614,239 @@
     border: none !important;
   }
 }
+
+/* ======================================================================
+   Liquid Glass (screen only). Printed documents and their on-screen
+   previews keep their paper look: everything here skips them.
+   ====================================================================== */
+@media screen {
+  .ri-app {
+    --glass-ink: #0f2e1e;
+    --glass-muted: #3f5c4a;
+    --glass-edge: rgba(255, 255, 255, .78);
+    --glass-fill: linear-gradient(160deg, rgba(255, 255, 255, .66), rgba(240, 250, 244, .38));
+    --glass-card: linear-gradient(160deg, rgba(255, 255, 255, .84), rgba(246, 252, 248, .64));
+    --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 0 rgba(255, 255, 255, .25), 0 12px 32px rgba(18, 58, 34, .12);
+    --glass-blur: blur(20px) saturate(1.7);
+    --jade-1: #3f8a5f;
+    --jade-2: #24603f;
+    --color-emerald-50: #eef7ef;
+    --color-emerald-100: #dceedf;
+    --color-emerald-200: #c2dfc8;
+    --color-emerald-300: #9cc9a7;
+    --color-emerald-400: #6fae83;
+    --color-emerald-500: #4b9168;
+    --color-emerald-600: #367a54;
+    --color-emerald-700: #2c6847;
+    --color-emerald-800: #24553a;
+    --color-emerald-900: #1d4630;
+    --color-emerald-950: #123020;
+    color: var(--glass-ink);
+    background-color: #a9cbb1;
+    background-image:
+      radial-gradient(ellipse at 12% 8%, rgba(120, 190, 150, .38), transparent 46%),
+      radial-gradient(ellipse at 92% 26%, rgba(96, 162, 192, .26), transparent 52%),
+      linear-gradient(180deg, rgba(246, 250, 244, .30), rgba(236, 245, 236, .10)),
+      url("/assets/jade-landscape.webp");
+    background-repeat: no-repeat;
+    background-position: center, center, center, center bottom;
+    background-size: cover;
+    background-attachment: fixed;
+  }
+  .jade-dashboard { background: none !important; }
+
+  /* ---- Floating glass header ---- */
+  .ri-app .ri-header {
+    margin: 8px 10px 0;
+    top: 8px;
+    border-radius: 20px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, .34));
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    border: 1px solid var(--glass-edge);
+    box-shadow: var(--glass-shadow);
+    color: var(--glass-ink);
+  }
+  .ri-header button { border-color: rgba(255, 255, 255, .85); background-color: rgba(255, 255, 255, .42); border-radius: 999px; }
+  .ri-header button:hover { background-color: rgba(255, 255, 255, .7); }
+
+  /* ---- Glass surfaces: outer panels and cards ---- */
+  .ri-app :is(div, section, article, aside, fieldset, form, li, header, nav, details):is(.bg-white, [class*="bg-white/"], .jade-glass):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl):not(
+    :is(.case-report, .dispatch-letter-paper, [data-landscape-report], [data-paper], #column2-camp-annexure2-print, #column2-comma-intimation, #disaster-report, #farmer-verification-single-page, #g-form-draft, #g-form-issued, #khana2-official-report, #legal-heir-issue-report, #lrms-enquiry-report, #register-iv-print),
+    :is(.case-report, .dispatch-letter-paper, [data-landscape-report], [data-paper], #column2-camp-annexure2-print, #column2-comma-intimation, #disaster-report, #farmer-verification-single-page, #g-form-draft, #g-form-issued, #khana2-official-report, #legal-heir-issue-report, #lrms-enquiry-report, #register-iv-print) *) {
+    background: var(--glass-card);
+    border: 1px solid var(--glass-edge);
+    border-radius: 22px;
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
+    -webkit-backdrop-filter: var(--glass-blur);
+    color: var(--glass-ink);
+  }
+  /* Bars, number tiles and filters are clearer glass than record cards. */
+  .ri-app :is([data-page-bar], [data-glass="clear"]) {
+    background: var(--glass-fill) !important;
+  }
+  .ri-app [data-page-bar] {
+    position: sticky; top: 76px; z-index: 30;
+    border: 1px solid var(--glass-edge) !important;
+    border-radius: 22px;
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  }
+  /* Workspace pages let the landscape show through. */
+  .ri-app :is(.min-h-screen, [data-page]):is(.bg-slate-50, .bg-slate-100, .bg-white, .bg-gray-50) { background: transparent; }
+  .ri-app > footer {
+    margin: 12px 10px 10px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .42);
+    border: 1px solid rgba(255, 255, 255, .7);
+    color: var(--glass-muted);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+  }
+  .ri-app > footer :is(span, div) { color: inherit; }
+  .ri-app > footer .text-amber-300 { color: #7a4f0a; }
+
+  /* Panels inside panels: no second blur, a light frosted tint. */
+  .ri-app :is(.bg-white, [class*="bg-white/"], .jade-glass):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-3xl)
+    :is(div, section, article, li, fieldset):is(.bg-white, [class*="bg-white/"]):is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl):not(.case-report *, .dispatch-letter-paper *, [data-landscape-report] *, [data-paper] *) {
+    background: rgba(255, 255, 255, .62);
+    border-color: rgba(255, 255, 255, .9);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9), 0 2px 8px rgba(18, 58, 34, .06);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ri-app :is(div, section, li):is(.bg-slate-50, .bg-gray-50):is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl):not(.case-report *, .dispatch-letter-paper *, [data-landscape-report] *, [data-paper] *) {
+    background: rgba(255, 255, 255, .42);
+    border-color: rgba(255, 255, 255, .8);
+  }
+
+  /* Pop-up windows stay nearly solid so text is crisp over the dimmed page. */
+  .ri-app :is([role="dialog"], [role="alertdialog"], .fixed > div > .bg-white, .fixed > .bg-white):is(.bg-white, [class*="bg-white/"]) {
+    background: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(246, 252, 248, .9)) !important;
+  }
+  .ri-app .fixed.inset-0:is([class*="bg-slate-900"], [class*="bg-black"]) {
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  /* ---- Buttons ---- */
+  .ri-app button { transition: background-color .15s, box-shadow .15s, transform .15s, filter .15s; }
+  .ri-app button:is(.bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-green-600, .bg-green-700, .bg-teal-700, .bg-slate-800, .bg-slate-900, .bg-amber-500, .bg-orange-500, .bg-emerald-900, .bg-blue-900, .bg-indigo-800, .bg-green-800):not(.dispatch-letter-paper *, [data-paper] *) {
+    background: linear-gradient(180deg, var(--jade-1), var(--jade-2));
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, .35);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 16px rgba(31, 90, 55, .28);
+  }
+  .ri-app button:is(.bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-600, .bg-indigo-700, .bg-emerald-600, .bg-emerald-700, .bg-emerald-800, .bg-green-600, .bg-green-700, .bg-teal-700, .bg-slate-800, .bg-slate-900, .bg-amber-500, .bg-orange-500, .bg-emerald-900, .bg-blue-900, .bg-indigo-800, .bg-green-800):not(:disabled):hover {
+    filter: brightness(1.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 8px 20px rgba(31, 90, 55, .34);
+  }
+  .ri-app button:is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-100, [data-nav-back], [data-step-previous]):is(.border, .rounded-md, .rounded-lg, .rounded-xl, [data-nav-back], [data-step-previous]):not(:is(.rounded-2xl, .rounded-3xl, .jade-glass), .dispatch-letter-paper *, [data-paper] *) {
+    background: rgba(255, 255, 255, .58);
+    border: 1px solid rgba(255, 255, 255, .92);
+    border-radius: 999px;
+    color: var(--glass-ink);
+    box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(18, 58, 34, .07);
+  }
+  .ri-app button:is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-gray-100, [data-nav-back], [data-step-previous]):not(:disabled):hover {
+    background: rgba(255, 255, 255, .85);
+  }
+  .ri-app button:is(.bg-rose-600, .bg-red-600, .bg-rose-700, .bg-red-700) { border-radius: 999px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 6px 14px rgba(160, 30, 50, .22); }
+  .ri-app button.border:is(.rounded, .rounded-md, .rounded-lg, .rounded-xl):not([class*="bg-"], .dispatch-letter-paper *, [data-paper] *) {
+    background: rgba(255, 255, 255, .58);
+    border: 1px solid rgba(255, 255, 255, .92);
+    border-radius: 999px;
+    color: var(--glass-ink);
+    font-weight: 600;
+    box-shadow: inset 0 1px 0 #fff, 0 2px 6px rgba(18, 58, 34, .07);
+  }
+  .ri-app button.border:not([class*="bg-"]):not(:disabled):hover { background: rgba(255, 255, 255, .85); }
+  .ri-app button:active:not(:disabled) { transform: translateY(1px); }
+
+  /* Segmented tab strips and the step bar become frosted pill tracks. */
+  .ri-app :is(div, ol, nav):is(.bg-slate-100, .bg-slate-200, [class*="bg-white/80"]):is(.rounded-lg, .rounded-xl):has(> button, > li > button) {
+    background: rgba(255, 255, 255, .38) !important;
+    border: 1px solid rgba(255, 255, 255, .8);
+    border-radius: 999px;
+    box-shadow: inset 0 1px 2px rgba(18, 58, 34, .08);
+    backdrop-filter: blur(12px);
+  }
+  .ri-app :is(div, ol, nav):is(.bg-slate-100, .bg-slate-200, [class*="bg-white/80"]) :is(button.bg-white, button[aria-current], button[aria-pressed="true"]) {
+    border-radius: 999px;
+    box-shadow: inset 0 1px 0 #fff, 0 2px 8px rgba(18, 58, 34, .12);
+  }
+
+  /* ---- Fields ---- */
+  .ri-app :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea):not(.case-report *, .dispatch-letter-paper *, [data-landscape-report] *, [data-paper] *) {
+    background-color: rgba(255, 255, 255, .72);
+    border: 1px solid rgba(255, 255, 255, .95);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 2px rgba(18, 58, 34, .1), 0 1px 0 rgba(255, 255, 255, .6);
+    color: var(--glass-ink);
+  }
+  .ri-app :is(input, select, textarea):not(.case-report *, .dispatch-letter-paper *):focus {
+    background-color: rgba(255, 255, 255, .92);
+    border-color: #6fae83;
+    box-shadow: 0 0 0 3px rgba(75, 145, 104, .25);
+    outline: none;
+  }
+  .ri-app input[type="file"]::file-selector-button {
+    margin-right: 10px;
+    padding: 6px 14px;
+    border: 1px solid rgba(255, 255, 255, .92);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .7);
+    color: var(--glass-ink);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .ri-app label { color: var(--glass-ink); }
+
+  /* ---- Tables outside documents ---- */
+  .ri-app table:not(.case-report *, .dispatch-letter-paper *, [data-landscape-report] *, [data-paper] *) thead :is(tr, th) {
+    background: rgba(255, 255, 255, .45);
+  }
+  .ri-app table:not(.case-report *, .dispatch-letter-paper *, [data-landscape-report] *, [data-paper] *) tbody tr:hover {
+    background: rgba(255, 255, 255, .55);
+  }
+
+  /* ---- Motion ---- */
+  .ri-app :is(article, li, div):is(.bg-white, .jade-glass):is(.rounded-xl, .rounded-2xl):not(.case-report *) { transition: transform .18s ease, box-shadow .18s ease; }
+  .ri-app .jade-workspace:hover { transform: translateY(-3px); box-shadow: var(--glass-shadow), 0 18px 36px rgba(18, 58, 34, .16); }
+  @keyframes glass-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .ri-app [data-page-bar] { animation: glass-in .25s ease both; }
+
+  /* Phones: record cards drop the blur (cheaper to draw), bars and tiles keep it. */
+  @media (max-width: 640px) {
+    .ri-app { background-attachment: scroll; }
+    .ri-app .ri-header { margin: 6px 6px 0; top: 6px; border-radius: 16px; }
+    .ri-app [data-page-bar] { position: relative; top: auto; }
+    .ri-app :is(div, ol, nav):is(.bg-slate-100, .bg-slate-200, [class*="bg-white/80"]):is(.rounded-lg, .rounded-xl):has(> button, > li > button) { border-radius: 20px; }
+    .ri-app :is(article, li, div):is(.bg-white):is(.rounded-lg, .rounded-xl, .rounded-2xl):not([data-page-bar], [data-glass="clear"]) {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+      background: linear-gradient(160deg, rgba(255, 255, 255, .9), rgba(246, 252, 248, .82));
+    }
+  }
+
+  /* People who ask for less transparency or motion, and browsers without blur, get solid panels. */
+  @media (prefers-reduced-transparency: reduce) {
+    .ri-app :is(.ri-header, [data-page-bar], .bg-white, .jade-glass) { background: #f9fbf7 !important; backdrop-filter: none !important; }
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .ri-app :is(.ri-header, [data-page-bar], .bg-white, .jade-glass) { background: #f9fbf7 !important; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ri-app *, .ri-app *::before { animation: none !important; transition: none !important; }
+  }
+}
+@media screen {
+  .ri-app button:disabled { box-shadow: none !important; filter: saturate(.6); cursor: not-allowed; }
+}
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
