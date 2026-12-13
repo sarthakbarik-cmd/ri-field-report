@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Crosshair, Layers } from 'lucide-react';
+import { ORSAC, layerFor, layersInView, plotAt, type PlotFeature } from '../../../lib/landSearch/orsac';
+
+const PLOT_ZOOM = 15;
+
+export default function LandMap({ district, tahasil, focus, onPlot, language }: {
+  district: string; tahasil: string; focus: PlotFeature[]; language: 'en' | 'or';
+  onPlot: (feature: PlotFeature | null) => void;
+}) {
+  const t = (en: string, or: string) => language === 'or' ? or : en;
+  const box = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const highlight = useRef<L.GeoJSON | null>(null);
+  const you = useRef<L.CircleMarker | null>(null);
+  const bases = useRef<{ satellite: L.TileLayer; street: L.TileLayer } | null>(null);
+  const onPlotRef = useRef(onPlot);
+  onPlotRef.current = onPlot;
+  const [base, setBase] = useState<'satellite' | 'street'>('satellite');
+  const [zoom, setZoom] = useState(0);
+  const [status, setStatus] = useState('');
+
+  const show = (features: PlotFeature[], fit = true) => {
+    if (!map.current) return;
+    highlight.current?.remove();
+    if (!features.length) { highlight.current = null; return; }
+    highlight.current = L.geoJSON(features as never, { style: { color: '#facc15', weight: 3, fillColor: '#facc15', fillOpacity: 0.18 } }).addTo(map.current);
+    if (fit) map.current.fitBounds(highlight.current.getBounds(), { maxZoom: 19, padding: [40, 40] });
+  };
+
+  const identify = async (lat: number, lng: number) => {
+    setStatus(t('Finding the plot here…', 'ଏଠାର ପ୍ଲଟ ଖୋଜୁଛି…'));
+    try {
+      const feature = await plotAt(lat, lng);
+      show(feature ? [feature] : [], false);
+      onPlotRef.current(feature);
+      setStatus(feature ? '' : t('No plot found at this point.', 'ଏଠାରେ କୌଣସି ପ୍ଲଟ ମିଳିଲା ନାହିଁ।'));
+    } catch {
+      setStatus(t('The map service did not answer. Try again.', 'ମାନଚିତ୍ର ସେବା ଉତ୍ତର ଦେଲା ନାହିଁ। ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।'));
+    }
+  };
+
+  useEffect(() => {
+    if (!box.current) return;
+    const m = L.map(box.current, { zoomControl: true, maxZoom: 21, attributionControl: true });
+    const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 19, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+    });
+    const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxNativeZoom: 19, maxZoom: 21, attribution: '© OpenStreetMap contributors',
+    });
+    bases.current = { satellite, street };
+    satellite.addTo(m);
+    const plots = L.tileLayer.wms(`${ORSAC}wms`, {
+      layers: '', format: 'image/png', transparent: true, version: '1.1.1', minZoom: PLOT_ZOOM - 1, maxZoom: 21,
+      attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha',
+    } as L.WMSOptions);
+    const refreshLayers = () => {
+      const b = m.getBounds();
+      const names = layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).map(l => 'revenue:' + l.layer).join(',');
+      setZoom(m.getZoom());
+      if (!names) { plots.remove(); return; }
+      if ((plots.wmsParams as { layers: string }).layers !== names) plots.setParams({ layers: names } as never);
+      if (!m.hasLayer(plots)) plots.addTo(m);
+    };
+    m.on('moveend zoomend', refreshLayers);
+    m.on('click', event => {
+      if (m.getZoom() < PLOT_ZOOM) { setStatus(t('Zoom in closer to tap a plot.', 'ପ୍ଲଟ ବାଛିବାକୁ ଆହୁରି ଜୁମ୍ କରନ୍ତୁ।')); return; }
+      void identify(event.latlng.lat, event.latlng.lng);
+    });
+    m.setView([20.5, 84.4], 7);
+    map.current = m;
+    refreshLayers();
+    return () => { m.remove(); map.current = null; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const layer = layerFor(district, tahasil);
+    if (map.current && layer && !focus.length) {
+      const [w, s, e, n] = layer.bbox;
+      map.current.fitBounds([[s, w], [n, e]]);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [district, tahasil]);
+
+  useEffect(() => { show(focus); }, [focus]);
+
+  useEffect(() => {
+    if (!map.current || !bases.current) return;
+    const { satellite, street } = bases.current;
+    (base === 'satellite' ? street : satellite).remove();
+    (base === 'satellite' ? satellite : street).addTo(map.current).bringToBack();
+  }, [base]);
+
+  const locate = () => {
+    if (!navigator.geolocation) { setStatus(t('Location is not available on this device.', 'ଏହି ଯନ୍ତ୍ରରେ ଅବସ୍ଥାନ ଉପଲବ୍ଧ ନାହିଁ।')); return; }
+    setStatus(t('Finding your location…', 'ଆପଣଙ୍କ ଅବସ୍ଥାନ ଖୋଜୁଛି…'));
+    navigator.geolocation.getCurrentPosition(position => {
+      const { latitude, longitude, accuracy } = position.coords;
+      if (!map.current) return;
+      you.current?.remove();
+      you.current = L.circleMarker([latitude, longitude], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 })
+        .bindTooltip(t(`You are here (±${Math.round(accuracy)} m)`, `ଆପଣ ଏଠାରେ (±${Math.round(accuracy)} ମି)`)).addTo(map.current);
+      map.current.setView([latitude, longitude], 18);
+      void identify(latitude, longitude);
+    }, () => setStatus(t('Could not get your location. Allow location access and try again.', 'ଅବସ୍ଥାନ ମିଳିଲା ନାହିଁ। ଅନୁମତି ଦେଇ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ।')),
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 10000 });
+  };
+
+  return <div className="space-y-2">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" onClick={locate} className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white">
+        <Crosshair aria-hidden="true" className="h-4 w-4" />{t('Use my location', 'ମୋ ଅବସ୍ଥାନ')}
+      </button>
+      <button type="button" onClick={() => setBase(value => value === 'satellite' ? 'street' : 'satellite')}
+        className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold">
+        <Layers aria-hidden="true" className="h-4 w-4" />{base === 'satellite' ? t('Street map', 'ରାସ୍ତା ମାନଚିତ୍ର') : t('Satellite', 'ଉପଗ୍ରହ ଚିତ୍ର')}
+      </button>
+      <span role="status" className="text-sm text-slate-700">
+        {status || (zoom < PLOT_ZOOM - 1 ? t('Zoom in to see plot outlines.', 'ପ୍ଲଟ ସୀମା ଦେଖିବାକୁ ଜୁମ୍ କରନ୍ତୁ।') : t('Tap a plot to see its details.', 'ବିବରଣୀ ପାଇଁ ପ୍ଲଟ ଉପରେ ଟାପ୍ କରନ୍ତୁ।'))}
+      </span>
+    </div>
+    <div ref={box} className="land-map h-[60vh] min-h-[360px] w-full overflow-hidden rounded-xl border" role="application"
+      aria-label={t('Cadastral map', 'ଭୂନକ୍ଷା ମାନଚିତ୍ର')} />
+    <p className="text-xs text-slate-600">{t('Plot positions are approximate and not for legal use. Map: ORSAC 4kGeo; imagery: Esri / OpenStreetMap.',
+      'ପ୍ଲଟର ଅବସ୍ଥାନ ଆନୁମାନିକ, ଆଇନଗତ ବ୍ୟବହାର ପାଇଁ ନୁହେଁ। ମାନଚିତ୍ର: ORSAC 4kGeo।')}</p>
+  </div>;
+}
