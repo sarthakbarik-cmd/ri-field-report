@@ -1,3 +1,4 @@
+import { StepFooter } from '../common/Navigation';
 import React, { useState } from 'react';
 import {
   FileCheck,
@@ -21,6 +22,7 @@ interface Step2VerifyRORProps {
   caseData: CaseData;
   onUpdateCaseData: (updated: Partial<CaseData>) => void;
   onNext: () => void;
+  onBack?: () => void;
   language: 'en' | 'or';
 }
 
@@ -28,6 +30,7 @@ export const Step2VerifyROR: React.FC<Step2VerifyRORProps> = ({
   caseData,
   onUpdateCaseData,
   onNext,
+  onBack,
   language,
 }) => {
   const [showPDFSplit, setShowPDFSplit] = useState(false);
@@ -474,17 +477,8 @@ export const Step2VerifyROR: React.FC<Step2VerifyRORProps> = ({
             </div>
           </div>
 
-          {/* Navigation Controls */}
-          <div className="flex items-center justify-end space-x-3 pt-4">
-            <button
-              onClick={onNext}
-              disabled={tenants.length === 0}
-              className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-sm shadow transition flex items-center space-x-2"
-            >
-              <span>Save & Proceed to Select RTs</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <StepFooter language={language} previous={onBack ? { label: 'Select RoR', onClick: onBack } : undefined}
+            next={{ label: 'Select RTs', onClick: onNext, disabled: tenants.length === 0, reason: 'Add at least one recorded tenant first.' }} />
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useNavKey } from '../../lib/navigation';
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { collection, doc, onSnapshot, setDoc } from 'firebase/firestore';
@@ -97,6 +98,7 @@ export function PreSettlementMutation({ language }: { language: 'or' | 'en' }) {
   const [proposal, setProposal] = useState<ReturnType<typeof parsePreSettlement>>();
   const [note, setNote] = useState('');
   const [step, setStep] = useState(0);
+  useNavKey('presettle.step', step, setStep);
   const [busy, setBusy] = useState(false);
   const [manualRoR, setManualRoR] = useState('');
   useEffect(() => {

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useNavKey } from '../../lib/navigation';
+import { BackButton, Breadcrumbs } from '../common/Navigation';
 import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
@@ -27,7 +29,7 @@ const strong = 'rounded-lg bg-emerald-900 px-3 py-1.5 text-sm font-semibold text
  * Office Desk: incoming letters, Dispatch, the calendar and tasks in one place, with a Today list of what
  * needs attention across them.
  */
-export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab }: {
+export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab, onHome }: {
   language: 'en' | 'or';
   profile: RIProfile;
   onProfile: () => void;
@@ -39,6 +41,8 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   /** A Dispatch letter to open in the Outward register. */
   initialEntry?: { year: string; number: number };
   onTab?: (tab: OfficeTab) => void;
+  /** Opens Home (breadcrumb, and Back when Office Desk was opened directly). */
+  onHome?: () => void;
 }) {
   const { user, login } = useAuth();
   const uid = user?.uid;
@@ -60,8 +64,9 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   const setTab = (next: OfficeTab) => {
     setTabState(next);
     onTab?.(next);
-    window.scrollTo(0, 0);
   };
+  // Each tab is a screen in the Back history.
+  useNavKey('office.tab', tab, next => { setTabState(next); onTab?.(next); });
 
   useEffect(() => {
     if (!uid) return;
@@ -140,9 +145,16 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
 
   return <section className="mx-auto max-w-[1440px] space-y-4 p-4 sm:p-6">
     <header className={panel + ' flex flex-wrap items-center justify-between gap-3 bg-emerald-50'}>
-      <h1 className="text-2xl font-bold text-emerald-950">{t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି')}</h1>
+      <div className="flex min-w-0 items-center gap-3">
+        <BackButton fallback={onHome} language={language} label={t('Home', 'ମୂଳ ପୃଷ୍ଠା')} />
+        <div className="min-w-0">
+          <Breadcrumbs crumbs={[{ label: t('Home', 'ମୂଳ ପୃଷ୍ଠା'), onClick: onHome }, { label: t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି'), onClick: () => setTab('today') },
+            { label: tabs.find(([id]) => id === tab)?.[1] ?? '' }]} />
+          <h1 className="text-2xl font-bold text-emerald-950">{t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି')}</h1>
+        </div>
+      </div>
       <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="flex flex-wrap gap-1 rounded-xl bg-white/80 p-1">
-        {tabs.map(([id, label]) => <button key={id} type="button" aria-pressed={tab === id}
+        {tabs.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
           className={tab === id ? strong : 'rounded-lg px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-100'}
           onClick={() => setTab(id)}>{label}</button>)}
       </nav>

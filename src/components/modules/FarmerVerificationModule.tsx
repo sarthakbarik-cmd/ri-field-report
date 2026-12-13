@@ -1,3 +1,5 @@
+import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
+import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
@@ -99,6 +101,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   const [activeTab, setActiveTab] = useState<'form' | 'report'>('form');
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [savedCasesList, setSavedCasesList] = useState<FarmerVerificationCase[]>([]);
+  // Back history: list or case, which case, and which step.
+  useNavKey('ppas.view', viewMode, setViewMode);
+  useNavKey('ppas.tab', activeTab, setActiveTab);
+  const [pendingCaseId, setPendingCaseId] = useState<string>();
   const [statusFilter, setStatusFilter] = useState<'All' | 'Report Generated' | 'Draft'>('All');
 
   // Modals for Saved Cases, Khana-2 Data Link & RT Vault
@@ -121,6 +127,20 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   // After issue the case is locked until the officer opens a revision.
   const issuedReport = useIssuedReport('farmer-verification', user ? caseData.id : undefined);
   const locked = issuedReport.locked;
+  const unsaved = useUnsaved(caseData, caseData.id, viewMode === 'editor' && !locked);
+  useLeaveGuard(unsaved.dirty, () => handleSave(), 'ppas.case');
+  const [casesLoaded, setCasesLoaded] = useState(false);
+  useNavKey<string | null>('ppas.case', viewMode === 'editor' ? caseData.id : null, id => {
+    if (!id || id === caseData.id) return;
+    const found = savedCasesList.find(item => item.id === id);
+    if (found) setCaseData(found); else setPendingCaseId(id);
+  });
+  useEffect(() => {
+    if (!pendingCaseId) return;
+    const found = savedCasesList.find(item => item.id === pendingCaseId);
+    if (found) { setCaseData(found); setPendingCaseId(undefined); }
+    else if (casesLoaded) { setPendingCaseId(undefined); setViewMode('list'); }
+  }, [pendingCaseId, savedCasesList, casesLoaded]);
 
   // Auto-detect matching RT genealogy from Vault
   useEffect(() => {
@@ -209,6 +229,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     try {
       const cloud = await fetchCloudFarmerCases(user.uid);
       setSavedCasesList(cloud);
+      setCasesLoaded(true);
       setFarmerCasesFromCloud(cloud);
     } catch {
       setActionNotice({ type: 'error', message: 'Could not load your PPAS cases from the cloud. Check your connection and reload.' });
@@ -682,14 +703,14 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Save case
-  const handleSave = async () => {
+  const handleSave = async (): Promise<boolean> => {
     if (locked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report tab to change it.' });
-      return;
+      return false;
     }
     if (!user) {
       setActionNotice({ type: 'error', message: 'Sign in to save PPAS cases. Cases are kept only in the cloud.' });
-      return;
+      return false;
     }
     try {
       const updated: FarmerVerificationCase = {
@@ -700,13 +721,14 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       };
       await saveCloudFarmerCase(user.uid, updated);
       setCaseData(updated);
+      unsaved.markSaved(updated);
 
       if (user && genealogyReady) {
         try {
           await saveFamiliesFromCompletedCase(user.uid, { kind: 'PPAS', data: updated });
         } catch {
           setActionNotice({ type: 'error', message: 'PPAS case saved. The family Vault could not sync. Save again to retry.' });
-          return;
+          return true;
         }
       }
 
@@ -717,12 +739,14 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         setSavedSuccess(false);
         setActionNotice(null);
       }, 3000);
+      return true;
     } catch (err) {
       console.error('Error saving case:', err);
       setActionNotice({ type: 'error', message: err instanceof Error && err.message.startsWith('You are offline')
         ? err.message
         : 'The case was not saved to the cloud. Check your connection and try again.' });
       setTimeout(() => setActionNotice(null), 4000);
+      return false;
     }
   };
 
@@ -910,16 +934,9 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           {/* Top Bar */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
             <div className="flex items-center space-x-3">
-              <button
-                type="button"
-                onClick={onBackToDashboard}
-                className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition flex items-center gap-1 text-xs font-semibold"
-                title="Return to Main Portal"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>All Modules</span>
-              </button>
+              <BackButton fallback={onBackToDashboard} language={language} label="Home" />
               <div>
+                <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard }, { label: 'PPAS' }]} />
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
                     MODULE 2
@@ -1368,16 +1385,11 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       {/* Top Banner Navigation */}
       <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            onClick={() => setViewMode('list')}
-            className="p-2 hover:bg-slate-100 rounded-lg text-slate-700 transition flex items-center gap-1 text-xs font-bold"
-            title="Back to All Farmer Cases List"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Cases List</span>
-          </button>
+          <BackButton fallback={() => setViewMode('list')} language={language} label="PPAS cases" />
           <div>
+            <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard }, { label: 'PPAS', onClick: () => guardedLeave(() => setViewMode('list')) },
+              { label: caseData.farmerName || caseData.recordedTenantName || 'New case' }]} />
+            {unsaved.dirty && <span className="text-xs font-semibold text-amber-800">{language === 'or' ? 'ସଂରକ୍ଷଣ ହୋଇନାହିଁ' : 'Unsaved changes'}</span>}
             <div className="flex items-center space-x-2">
               <span className="px-2.5 py-0.5 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-full">
                 PPAS / ଧାନ ବିକ୍ରୟ ପଞ୍ଜିକରଣ
@@ -1425,32 +1437,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             <span>📥 Import Khana-2</span>
           </button>
 
-          {/* Tab switchers */}
-          <div className="flex bg-slate-100 p-1 rounded-lg">
-            <button
-              onClick={() => setActiveTab('form')}
-              className={`px-3 py-1 rounded-md text-xs font-bold transition flex items-center space-x-1.5 ${
-                activeTab === 'form'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Calculator className="w-3.5 h-3.5" />
-              <span>ତଥ୍ୟ ଓ ବଂଶାବଳୀ (Form)</span>
-            </button>
-            <button
-              onClick={() => setActiveTab('report')}
-              disabled={!genealogyReady}
-              className={`px-3 py-1 rounded-md text-xs font-bold transition flex items-center space-x-1.5 ${
-                activeTab === 'report'
-                  ? 'bg-white text-emerald-800 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <FileText className="w-3.5 h-3.5" />
-              <span>ପ୍ରମାଣପତ୍ର (Single Page Report)</span>
-            </button>
-          </div>
+          <StepTabs label="PPAS steps" active={activeTab} onChange={setActiveTab} steps={[
+            { id: 'form', label: 'ତଥ୍ୟ ଓ ବଂଶାବଳୀ (Form)', done: genealogyReady },
+            { id: 'report', label: 'ପ୍ରମାଣପତ୍ର (Report)', disabled: !genealogyReady, reason: 'Complete the genealogy first.' },
+          ]} />
 
           {savedCasesList.some((s) => s.id === caseData.id) && !issuedReport.entry && (
             <button
@@ -2139,6 +2129,10 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
         </fieldset>
       )}
+      {activeTab === 'form' && <StepFooter language={language}
+        middle={<button type="button" onClick={() => void handleSave()} disabled={locked}
+          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">Save</button>}
+        next={{ label: 'Report', onClick: () => setActiveTab('report'), disabled: !genealogyReady, reason: 'Complete the genealogy first.' }} />}
 
       {/* ==================== TAB 2: PRINTABLE SINGLE-PAGE FIELD REPORT ==================== */}
       {activeTab === 'report' && genealogyReady && (
@@ -2394,6 +2388,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           </div>
         </div>
       )}
+      {activeTab === 'report' && genealogyReady && <StepFooter language={language} previous={{ label: 'Form & genealogy', onClick: () => setActiveTab('form') }} />}
 
       {/* ==================== MODAL 1: SAVED CASES DRAWER ==================== */}
       {showSavedModal && (

@@ -36,7 +36,25 @@ import {
   subscribeToCloudCases,
 } from './services/cloudSyncService';
 import { useAuth } from './lib/AuthContext';
-import { ArrowLeft } from 'lucide-react';
+import { guardedLeave, setNavHash, useNavKey } from './lib/navigation';
+import { LeaveDialog, PageBar } from './components/common/Navigation';
+
+/** Addresses of the workspaces (after #). Old #work-desk and #dispatch links open Office Desk. */
+const moduleHashes: Partial<Record<ModuleType, string>> = {
+  CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', ENCROACHMENT: 'g-form',
+  COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage',
+};
+function moduleFromHash(hash: string): ModuleType {
+  if (hash === '#dispatch') return 'WORK_DESK';
+  const found = (Object.entries(moduleHashes) as [ModuleType, string][]).find(([module, value]) => `#${value}` === hash && module !== 'KHANA_2');
+  return found?.[0] ?? 'HOME';
+}
+setNavHash(snapshot => {
+  const module = snapshot['app.module'] as ModuleType | undefined;
+  if (!module) return undefined;
+  if (module === 'WORK_DESK' && snapshot['office.tab'] === 'outward') return 'dispatch';
+  return moduleHashes[module] ?? '';
+});
 
 export default function App() {
   const { user, userProfile, loading, updateProfile } = useAuth();
@@ -54,13 +72,16 @@ export default function App() {
       window.removeEventListener('ri-edistrict-jurisdiction-error', failed);
     };
   }, [connectExtension]);
-  const [activeModule, setActiveModule] = useState<ModuleType>(() => window.location.hash === '#certificate-forwarding' ? 'CERTIFICATE_FORWARDING' : window.location.hash === '#lrms-mutation' ? 'LRMS_MUTATION' : window.location.hash === '#work-desk' || window.location.hash === '#dispatch' ? 'WORK_DESK' : window.location.hash === '#g-form' ? 'ENCROACHMENT' : 'HOME');
+  const [activeModule, setActiveModule] = useState<ModuleType>(() => moduleFromHash(window.location.hash));
   const [workSource, setWorkSource] = useState<WorkSource>();
   // The Column 2 tab to open with a record sent from another screen (the reports page returns to the route tab).
   const [column2Tab, setColumn2Tab] = useState<'print' | 'annexure3'>('print');
   const [cases, setCases] = useState<CaseData[]>([]);
   const [activeCase, setActiveCase] = useState<CaseData | null>(null);
   const [currentView, setCurrentView] = useState<'dashboard' | 'workflow' | 'report'>('dashboard');
+  const [casesLoaded, setCasesLoaded] = useState(false);
+  // A case to reopen after Back, Forward or a reload, once the case list has loaded.
+  const [pendingCaseId, setPendingCaseId] = useState<string>();
   const [guestLanguage, setGuestLanguage] = useState<'en' | 'or'>(() => localStorage.getItem('ri-interface-language') === 'en' ? 'en' : 'or');
   const [savingLanguage, setSavingLanguage] = useState(false);
   const [languageError, setLanguageError] = useState(false);
@@ -68,10 +89,17 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = language; }, [language]);
   // Offline correction cases are listed in Column 2: leaving a case returns there.
   useEffect(() => {
+    if (pendingCaseId) return;
     if (activeModule === 'KHANA_2' && (currentView === 'dashboard' || ((currentView === 'workflow' || currentView === 'report') && !activeCase))) {
       setActiveModule('COLUMN_2_CAMP');
     }
-  }, [activeModule, currentView, activeCase]);
+  }, [activeModule, currentView, activeCase, pendingCaseId]);
+  useEffect(() => {
+    if (!pendingCaseId) return;
+    const found = cases.find(item => item.id === pendingCaseId);
+    if (found) { setActiveCase(found); setPendingCaseId(undefined); }
+    else if (casesLoaded) setPendingCaseId(undefined);
+  }, [pendingCaseId, cases, casesLoaded]);
   async function toggleLanguage() {
     if (savingLanguage) return;
     const next = language === 'or' ? 'en' : 'or';
@@ -97,6 +125,17 @@ export default function App() {
   const riProfile = user ? getRIProfile(user.uid) : guestProfile;
   const [workflowInitialStep, setWorkflowInitialStep] = useState(1);
 
+  // Back history: the workspace, the offline case view and open windows.
+  useNavKey('app.module', activeModule, setActiveModule);
+  useNavKey('app.view', currentView, setCurrentView);
+  useNavKey<string | null>('app.case', activeCase?.id ?? null, id => {
+    const found = id ? cases.find(item => item.id === id) : undefined;
+    setActiveCase(found ?? null);
+    setPendingCaseId(id && !found ? id : undefined);
+  });
+  useNavKey('app.vault', showVault, setShowVault);
+  useNavKey('app.profile', showRIProfileModal, setShowRIProfileModal);
+
   // Khana-2 is online-only: Firestore's live list is the single source of truth.
   // Signed out, there are no cases; a load error is shown, never hidden as an empty list.
   const [caseError, setCaseError] = useState('');
@@ -117,6 +156,7 @@ export default function App() {
       (cloudCases) => {
         setCaseError('');
         setCases(cloudCases);
+        setCasesLoaded(true);
         setKhana2CasesFromCloud(cloudCases);
       },
       () => setCaseError('Could not load Khana-2 cases from the cloud. Check your connection and reload.'),
@@ -217,21 +257,28 @@ export default function App() {
   // Office Desk's open tab: an old #dispatch link opens the Outward (Dispatch) tab.
   const [officeTab, setOfficeTab] = useState<OfficeTab>(() => window.location.hash === '#dispatch' ? 'outward' : 'today');
 
+  // The previous workspace's opening record must not reopen when its workspace is shown again.
+  useEffect(() => {
+    if (workSource && workSource.module !== activeModule) setWorkSource(undefined);
+  }, [workSource, activeModule]);
+
   const handleSelectModule = (requested: ModuleType) => {
     // Dispatch is the Outward tab of Office Desk.
     const mod: ModuleType = requested === 'DISPATCH' ? 'WORK_DESK' : requested;
     setOfficeTab(requested === 'DISPATCH' ? 'outward' : 'today');
     setWorkDispatch(undefined);
     setWorkSource(undefined);
-    if (mod === 'ENCROACHMENT' || mod === 'WORK_DESK' || mod === 'LRMS_MUTATION' || mod === 'CERTIFICATE_FORWARDING' || ['#certificate-forwarding', '#lrms-mutation', '#dispatch', '#g-form', '#work-desk'].includes(window.location.hash)) {
-      const url = new URL(window.location.href);
-      url.hash = mod === 'CERTIFICATE_FORWARDING' ? 'certificate-forwarding' : mod === 'LRMS_MUTATION' ? 'lrms-mutation' : requested === 'DISPATCH' ? 'dispatch' : mod === 'ENCROACHMENT' ? 'g-form' : mod === 'WORK_DESK' ? 'work-desk' : '';
-      window.history.replaceState(null, '', url);
-    }
     setActiveModule(mod === 'KHANA_2' ? 'COLUMN_2_CAMP' : mod);
     setCurrentView('dashboard');
     window.scrollTo(0, 0);
   };
+
+  const goHome = () => guardedLeave(() => handleSelectModule('HOME'));
+  /** Back and breadcrumb for workspaces without a header of their own. */
+  const workspaceBar = (name: string) => <div className="mx-auto max-w-6xl px-4 pt-4">
+    <PageBar language={language} fallback={goHome} backLabel="Home"
+      crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: goHome }, { label: name }]} />
+  </div>;
 
   const openWorkSource = (source: WorkSource) => {
     handleSelectModule(source.module);
@@ -270,13 +317,13 @@ export default function App() {
       <Header
         currentView={currentView}
         activeModule={activeModule}
-        onSelectModule={handleSelectModule}
+        onSelectModule={module => guardedLeave(() => handleSelectModule(module))}
         activeCaseId={activeCase?.id}
         language={language}
         riProfile={riProfile}
         onToggleLanguage={() => void toggleLanguage()}
         onNewCase={() => handleSelectModule('COLUMN_2_CAMP')}
-        onGoToDashboard={() => handleSelectModule('HOME')}
+        onGoToDashboard={() => guardedLeave(() => handleSelectModule('HOME'))}
         onOpenAILog={activeCase ? () => setShowAILogModal(true) : undefined}
         onOpenRIProfile={() => setShowRIProfileModal(true)}
         onOpenVault={() => setShowVault(true)}
@@ -331,6 +378,13 @@ export default function App() {
               /></div>
             )}
 
+            {currentView === 'workflow' && activeCase && !activeCase.sourceCampRecordId && <div className="mx-auto max-w-7xl px-4 pt-4 sm:px-6 lg:px-8">
+              <PageBar language={language} backLabel="Column 2"
+                fallback={() => { setActiveCase(null); setCurrentView('dashboard'); setActiveModule('COLUMN_2_CAMP'); }}
+                crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: goHome },
+                  { label: 'Column 2', onClick: () => handleSelectModule('COLUMN_2_CAMP') },
+                  { label: activeCase.rorDocument?.mouza ? `${activeCase.rorDocument.mouza} · Khata ${activeCase.rorDocument.khataNumber || '—'}` : 'Offline case' }]} />
+            </div>}
             {currentView === 'workflow' && activeCase && !activeCase.sourceCampRecordId && (
               <NewCaseWorkflow
                 caseData={activeCase}
@@ -346,24 +400,16 @@ export default function App() {
 
             {currentView === 'report' && activeCase && !activeCase.sourceCampRecordId && (
               <div className="max-w-5xl mx-auto p-4 sm:p-6 lg:p-8 space-y-6 print:p-0 print:m-0 print:space-y-0 print:max-w-none">
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4 print:hidden">
-                  <button
-                    onClick={() => setCurrentView('dashboard')}
-                    className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold flex items-center space-x-1.5 transition"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Back to Khana-2 Cases</span>
-                  </button>
-
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => handleOpenCase(activeCase.id, 6)}
-                      className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition"
-                    >
-                      Edit / Export Options
-                    </button>
-                  </div>
-                </div>
+                <PageBar language={language} backLabel="Column 2"
+                  fallback={() => { setActiveCase(null); setCurrentView('dashboard'); setActiveModule('COLUMN_2_CAMP'); }}
+                  crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: goHome },
+                    { label: 'Column 2', onClick: () => handleSelectModule('COLUMN_2_CAMP') },
+                    { label: `${activeCase.rorDocument?.mouza || 'Offline case'} · Khata ${activeCase.rorDocument?.khataNumber || '—'}` },
+                    { label: language === 'or' ? 'ପ୍ରତିବେଦନ' : 'Report' }]}
+                  actions={<button type="button" onClick={() => handleOpenCase(activeCase.id, 6)}
+                    className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold transition">
+                    Edit / Export Options
+                  </button>} />
 
                 <div className="w-full">
                   <ReportPDFView caseData={activeCase} />
@@ -376,7 +422,7 @@ export default function App() {
         {/* MODULE 2: FARMER VERIFICATION & SUCCESSION LAND SHARE (PPAS) */}
         {activeModule === 'FARMER_VERIFICATION' && (
           <FarmerVerificationModule
-            onBackToDashboard={() => setActiveModule('HOME')}
+            onBackToDashboard={goHome}
             language={language}
           />
         )}
@@ -385,7 +431,7 @@ export default function App() {
         {activeModule === 'LEGAL_HEIR_ENQUIRY' && (
           <LegalHeirEnquiryModule
             initialReport={workSource?.module === 'LEGAL_HEIR_ENQUIRY' ? workSource.case : undefined}
-            onBackToDashboard={() => setActiveModule('HOME')}
+            onBackToDashboard={goHome}
             language={language}
           />
         )}
@@ -394,12 +440,13 @@ export default function App() {
         {activeModule === 'DISASTER_MANAGEMENT' && (
           <DisasterManagementModule
             initialRecordId={workSource?.module === 'DISASTER_MANAGEMENT' ? workSource.case.id : undefined}
-            onBackToHome={() => setActiveModule('HOME')}
+            onBackToHome={goHome}
           />
         )}
 
         {/* COLUMN 2 CAMP: ANNEXURE-II FIELD COLLECTION & SIGNATURES */}
         {activeModule === 'ENCROACHMENT' && !loading && <div key={user?.uid || 'guest'}>
+          {workspaceBar('G Form & Register IV')}
           <EncroachmentModule initialEntry={workSource?.module === 'ENCROACHMENT' ? workSource.case : undefined} language={language} profile={riProfile} />
         </div>}
         {connectExtension && <section className="mx-auto my-4 max-w-2xl space-y-2 rounded-xl border bg-white p-4">
@@ -416,18 +463,13 @@ export default function App() {
             }}>Share jurisdiction</button>
           {extensionStatus && <p role="status">{extensionStatus}</p>}
         </section>}
-        {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}><CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
-        {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}><LrmsWorkspace language={language} /></div>}
+        {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar('Certificate Forwarding')}<CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
+        {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}>{workspaceBar('LRMS')}<LrmsWorkspace language={language} /></div>}
         {activeModule === 'WORK_DESK' && <div key={JSON.stringify([user?.uid ?? 'guest', officeTab === 'outward' ? workDispatch : null])}>
           <OfficeDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)}
             onOpenSource={openWorkSource} onOpenCaseReport={openDraftNumberReview}
-            initialTab={officeTab} initialEntry={workDispatch}
-            onTab={tab => {
-              setOfficeTab(tab);
-              const url = new URL(window.location.href);
-              url.hash = tab === 'outward' ? 'dispatch' : 'work-desk';
-              window.history.replaceState(null, '', url);
-            }} />
+            initialTab={officeTab} initialEntry={workDispatch} onTab={setOfficeTab}
+            onHome={() => guardedLeave(() => handleSelectModule('HOME'))} />
         </div>}
 
         {activeModule === 'COLUMN_2_CAMP' && (
@@ -438,7 +480,7 @@ export default function App() {
             onDeleteOfflineCase={handleDeleteCase}
             initialReport={workSource?.module === 'COLUMN_2_CAMP' ? workSource.case : undefined}
             initialTab={column2Tab}
-            onBackToDashboard={() => setActiveModule('HOME')}
+            onBackToDashboard={goHome}
             onOpenInKhana2={(correction) => {
               setActiveModule('KHANA_2');
               setActiveCase(correction);
@@ -449,6 +491,8 @@ export default function App() {
           />
         )}
       </div>
+
+      <LeaveDialog language={language} />
 
       {/* AI Extraction Log Debug Modal */}
       {activeCase && (

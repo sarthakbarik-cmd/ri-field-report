@@ -1,3 +1,4 @@
+import { StepFooter } from '../common/Navigation';
 import React, { useEffect } from 'react';
 import {
   FileSignature,
@@ -336,24 +337,8 @@ export const Step5FieldVerification: React.FC<Step5FieldVerificationProps> = ({
         />
       </div>
 
-      {/* Navigation */}
-      <div className="flex items-center justify-between pt-4">
-        <button
-          onClick={onBack}
-          className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm transition flex items-center space-x-1.5"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Legal Heirs</span>
-        </button>
-
-        <button
-          onClick={onNext}
-          className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow transition flex items-center space-x-1.5"
-        >
-          <span>Review & Generate Final Report</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </div>
+      <StepFooter language={language} previous={{ label: 'Legal heirs', onClick: onBack }}
+        next={{ label: 'Review report', onClick: onNext }} />
     </div>
   );
 };

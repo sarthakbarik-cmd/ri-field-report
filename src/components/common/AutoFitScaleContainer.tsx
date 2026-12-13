@@ -47,7 +47,9 @@ export const AutoFitScaleContainer: React.FC<AutoFitScaleContainerProps> = ({
       setScale(effectiveScale);
       setContainerHeight(Math.ceil(contentHeight * effectiveScale) + 4);
       const printScale = Math.max(0.6, Math.min(1, Math.floor((PRINT_WIDTH_PX / contentWidth) * 100) / 100));
-      setPrintFit({ scale: printScale, height: Math.ceil(contentHeight * printScale) + 4 });
+      const printHeight = Math.ceil(contentHeight * printScale) + 4;
+      // Keep the same object when nothing changed, so measuring does not re-render (and re-measure) forever.
+      setPrintFit(previous => previous?.scale === printScale && previous.height === printHeight ? previous : { scale: printScale, height: printHeight });
     }
   };
 

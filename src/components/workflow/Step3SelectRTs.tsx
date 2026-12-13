@@ -1,3 +1,4 @@
+import { StepFooter } from '../common/Navigation';
 import React from 'react';
 import { CheckSquare, Square, Users, ArrowRight, ArrowLeft, AlertCircle } from 'lucide-react';
 import { CaseData } from '../../types';
@@ -176,25 +177,8 @@ export const Step3SelectRTs: React.FC<Step3SelectRTsProps> = ({
           </div>
         )}
 
-        {/* Navigation Actions */}
-        <div className="flex items-center justify-between pt-4">
-          <button
-            onClick={onBack}
-            className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm transition flex items-center space-x-1.5"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Back to ROR Verification</span>
-          </button>
-
-          <button
-            onClick={onNext}
-            disabled={selectedIds.length === 0}
-            className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs sm:text-sm shadow transition flex items-center space-x-1.5"
-          >
-            <span>Proceed to Legal Heir Entry</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
+        <StepFooter language={language} previous={{ label: 'RoR verification', onClick: onBack }}
+          next={{ label: 'Legal heirs', onClick: onNext, disabled: selectedIds.length === 0, reason: 'Select at least one deceased RT first.' }} />
       </div>
     </div>
   );

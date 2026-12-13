@@ -13,6 +13,7 @@ import { Step4LegalHeirs } from './Step4LegalHeirs';
 import { Step5FieldVerification } from './Step5FieldVerification';
 import { Step6ReviewReport } from './Step6ReviewReport';
 import { useIssuedReport } from '../common/ReportPreviewAction';
+import { useNavKey } from '../../lib/navigation';
 
 interface NewCaseWorkflowProps {
   caseData: CaseData;
@@ -34,6 +35,9 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
   const [maxReachedStep, setMaxReachedStep] = useState<number>(initialStep);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState('');
+
+  // Each step is a screen in the Back history.
+  useNavKey('offline.step', requestedStep, step => { setCurrentStep(step); setMaxReachedStep(max => Math.max(max, step)); }, !locked);
 
   const goToStep = (step: number) => {
     if (locked) return;
@@ -126,6 +130,7 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
             caseData={caseData}
             onUpdateCaseData={handlePartialUpdate}
             onNext={() => goToStep(3)}
+            onBack={() => goToStep(1)}
             language={language}
           />
         )}

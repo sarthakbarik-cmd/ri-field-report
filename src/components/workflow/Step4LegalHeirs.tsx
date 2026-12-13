@@ -1,3 +1,4 @@
+import { StepFooter } from '../common/Navigation';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
@@ -738,25 +739,8 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
             </div>
           </div>
 
-          {/* Navigation Buttons */}
-          <div className="flex items-center justify-between pt-4">
-            <button
-              onClick={onBack}
-              className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm transition flex items-center space-x-1.5"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Back to RT Selection</span>
-            </button>
-
-            <button
-              onClick={onNext}
-              disabled={!isValid}
-              className="px-6 py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs sm:text-sm shadow transition flex items-center space-x-1.5"
-            >
-              <span>Proceed to Field Verification</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
+          <StepFooter language={language} previous={{ label: 'RT selection', onClick: onBack }}
+            next={{ label: 'Field verification', onClick: onNext, disabled: !isValid, reason: 'Complete the heir details first.' }} />
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { printReportPdf, PrintReportButton } from '../common/PrintReport';
 import { captureReportPage, printSnapshot } from '../../utils/reportSnapshot';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
@@ -102,6 +103,12 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [notice, setNotice] = useState('');
   // The G-form issued in this visit prints without a "Reprint" label.
   const [justIssued, setJustIssued] = useState('');
+  // Back history: the report preview and the issue confirmation are screens; Back closes them.
+  useNavKey('gform.draft', showDraft, setShowDraft);
+  useNavKey('gform.confirm', confirming, setConfirming);
+  useNavKey('gform.register', showRegister, setShowRegister);
+  // A form being filled in is lost by leaving: ask first.
+  useLeaveGuard(useUnsaved([form, otherLandClass], id, !busy).dirty, undefined, 'app.module');
 
   useEffect(() => {
     if (!uid) return;

@@ -1,3 +1,5 @@
+import { useLeaveGuard, useNavKey } from '../../lib/navigation';
+import { BackButton, Breadcrumbs } from '../common/Navigation';
 import { ReportPreviewAction } from '../common/ReportPreviewAction';
 import React, { useState, useEffect, useRef } from 'react';
 import {
@@ -103,6 +105,12 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
   const [showClearAllModal, setShowClearAllModal] = useState(false);
   const [photoToDelete, setPhotoToDelete] = useState<{ record: DisasterDamageRecord; imageId: string } | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  // Back history: the section, and the edit window (Back closes it).
+  useNavKey('damage.tab', activeTab, setActiveTab);
+  useNavKey('damage.edit', showEditModal, open => { setShowEditModal(open); if (!open) setEditingRecord(null); });
+  // Pasted messages not yet added, or an open edit, would be lost by leaving.
+  useLeaveGuard(Boolean(whatsappText.trim() || parsedPreview || bulkParsedList.length), undefined, 'app.module');
+  useLeaveGuard(showEditModal, undefined, 'damage.edit');
 
   // Watermark Camera / Upload State
   const [cameraTargetRecordId, setCameraTargetRecordId] = useState<string>('');
@@ -573,13 +581,7 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
       <header className="bg-white border-b border-slate-200/90 px-4 lg:px-6 py-3.5 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <button
-              onClick={onBackToHome}
-              className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition border border-slate-300 flex items-center gap-1.5 text-xs shadow-xs"
-              title="Return to Main Suite Hub"
-            >
-              <span>← Back</span>
-            </button>
+            <BackButton fallback={onBackToHome} label="Home" />
 
             <div className="flex items-center gap-2.5">
               <div className="w-10 h-10 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0 shadow-xs">
@@ -594,6 +596,8 @@ export function DisasterManagementModule({ onBackToHome, initialRecordId }: Prop
                     Heavy Rain Relief
                   </span>
                 </div>
+                <Breadcrumbs crumbs={[{ label: 'Home', onClick: onBackToHome }, { label: 'House Damage', onClick: () => setActiveTab('register') },
+                  { label: ({ register: 'Register', intake: 'Add records', camera: 'Photos', print: 'Print' } as const)[activeTab] }]} />
                 <p className="text-xs text-slate-500 font-medium">
                   {eventConfig.riCircle ? `${eventConfig.riCircle} R.I. Circle • ` : ''}Tahasil: {eventConfig.tahasil || '—'} • {eventConfig.district || '—'}
                 </p>

@@ -77,7 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex min-h-9 max-w-full items-center gap-1 rounded-lg border border-white/25 px-2 text-sm font-medium hover:bg-white/15"
           >
             <Layers aria-hidden="true" className="h-4 w-4 shrink-0" />
-            <span className="hidden truncate lg:inline">{currentModule ? (language === 'or' ? currentModule.odia : currentModule.title) : (language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces')}</span>
+            <span className="max-w-[9rem] truncate sm:max-w-none">{currentModule ? (language === 'or' ? currentModule.odia : currentModule.title) : (language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces')}</span>
             <ChevronDown aria-hidden="true" className="h-3 w-3 shrink-0" />
           </button>
           {showModuleMenu && (

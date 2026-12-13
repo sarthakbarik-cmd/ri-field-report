@@ -1,11 +1,11 @@
 import { CaseDispatchPanel } from '../common/CaseDispatchPanel';
+import { BackButton } from '../common/Navigation';
 import React from 'react';
 import {
   FileText,
   Edit3,
   CheckCircle2,
   AlertCircle,
-  ArrowLeft,
   Building2,
   Users,
   MapPin,
@@ -69,14 +69,8 @@ export const Step6ReviewReport: React.FC<Step6ReviewReportProps> = ({
       {/* Top Action Controls Banner */}
       <div className="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
-          <button
-            onClick={() => onEditInColumn2 ? onEditInColumn2() : onEditStep(5)}
-            disabled={locked && !onEditInColumn2}
-            className="p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition"
-            title={onEditInColumn2 ? 'Back to the Column 2 record' : 'Back to Step 5'}
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <BackButton language={language} label={onEditInColumn2 ? 'Column 2 record' : 'Step 5'}
+            fallback={onEditInColumn2 ?? (() => onEditStep(5))} />
           <div>
             <div className="flex items-center space-x-2">
               <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-100 text-emerald-800">

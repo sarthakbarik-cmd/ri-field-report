@@ -1,3 +1,5 @@
+import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
+import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
 import { saveRtGenealogy } from '../../services/rtGenealogyRegistryService';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
@@ -113,6 +115,24 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   const reportData = htmlPreview.report ?? caseData;
   // After issue the case is locked until a revision is opened on the report.
   const { locked: legalLocked, entry: issuedEntry } = useIssuedReport('legal-heir', user ? caseData.id : undefined);
+  const unsaved = useUnsaved(caseData, caseData.id, viewMode === 'editor' && !legalLocked);
+  useLeaveGuard(unsaved.dirty, () => handleSaveCase(), 'heir.case');
+  // Back history: list or case, which case, and which step.
+  useNavKey('heir.view', viewMode, setViewMode);
+  useNavKey('heir.tab', activeTab, setActiveTab);
+  const [pendingCaseId, setPendingCaseId] = useState<string>();
+  const [casesLoaded, setCasesLoaded] = useState(false);
+  useNavKey<string | null>('heir.case', viewMode === 'editor' ? caseData.id : null, id => {
+    if (!id || id === caseData.id) return;
+    const found = savedCasesList.find(item => item.id === id);
+    if (found) setCaseData(found); else setPendingCaseId(id);
+  });
+  useEffect(() => {
+    if (!pendingCaseId) return;
+    const found = savedCasesList.find(item => item.id === pendingCaseId);
+    if (found) { setCaseData(found); setPendingCaseId(undefined); }
+    else if (casesLoaded) { setPendingCaseId(undefined); setViewMode('list'); }
+  }, [pendingCaseId, savedCasesList, casesLoaded]);
   function reportTenantOptions(data: LegalHeirEnquiryCase) {
     if (!data.bhulekhRorSource) return [];
     return data.bhulekhReportTenants ?? parseRecordedTenants(data.bhulekhTenantsText || '', data.mouza)
@@ -168,6 +188,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     try {
       const cloudCases = await fetchCloudLegalHeirCases(user.uid);
       setSavedCasesList(cloudCases);
+      setCasesLoaded(true);
       setLegalHeirCasesFromCloud(cloudCases);
     } catch {
       setActionNotice({ type: 'error', message: 'Could not load your Legal Heir cases from the cloud. Check your connection and reload.' });
@@ -448,14 +469,14 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   }
 
   // Save active case (Local + Cloud + RT Vault update)
-  const handleSaveCase = async () => {
+  const handleSaveCase = async (): Promise<boolean> => {
     if (legalLocked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report to change it.' });
-      return;
+      return false;
     }
     if (!user) {
       setActionNotice({ type: 'error', message: 'Sign in to save Legal Heir cases. Cases are kept only in the cloud.' });
-      return;
+      return false;
     }
     const wasCompleted = caseData.status !== 'Draft';
     const isReportGenerated = activeTab === 'report' || wasCompleted;
@@ -477,22 +498,24 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       setActionNotice({ type: 'error', message: err instanceof Error && err.message.startsWith('You are offline')
         ? err.message
         : 'The case was not saved to the cloud. Check your connection and try again.' });
-      return;
+      return false;
     }
     setCaseData(updated);
+    unsaved.markSaved(updated);
 
     if (isReportGenerated) {
       try {
         await saveFamiliesFromCompletedCase(user.uid, { kind: 'LEGAL_HEIR_ENQUIRY', data: updated });
       } catch {
         setActionNotice({ type: 'error', message: 'Case saved. The family Vault could not sync. Save the report again to retry.' });
-        return;
+        return false;
       }
     }
 
     loadAllSavedCases();
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
+    return true;
   };
 
   // Start a fresh new case
@@ -716,15 +739,13 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       {/* ==================== 1. TOP MODULE NAVIGATION HEADER ==================== */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center space-x-3">
-          <button
-            type="button"
-            onClick={onBackToDashboard}
-            className="p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition"
-            title="Back to Dashboard"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
+          <BackButton language={language} label={viewMode === 'editor' ? 'Legal Heir cases' : 'Home'}
+            fallback={viewMode === 'editor' ? () => setViewMode('list') : onBackToDashboard} />
           <div>
+            <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard },
+              { label: 'Legal Heir', onClick: viewMode === 'editor' ? () => guardedLeave(() => setViewMode('list')) : undefined },
+              ...(viewMode === 'editor' ? [{ label: caseData.deceasedName || 'New case' }] : [])]} />
+            {unsaved.dirty && <span className="text-xs font-semibold text-amber-800">{language === 'or' ? 'ସଂରକ୍ଷଣ ହୋଇନାହିଁ' : 'Unsaved changes'}</span>}
             <div className="flex items-center space-x-2">
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
                 Module 3 • Statutory Enquiry
@@ -742,32 +763,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
         {/* View Mode & Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          {viewMode === 'editor' && (
-            <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
-              <button
-                type="button"
-                onClick={() => setActiveTab('form')}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  activeTab === 'form'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                1. Data Entry & Tree
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab('report')}
-                className={`px-3 py-1.5 rounded-lg transition ${
-                  activeTab === 'report'
-                    ? 'bg-white text-blue-700 shadow-xs font-bold'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                2. Official Print Preview
-              </button>
-            </div>
-          )}
+          {viewMode === 'editor' && <StepTabs label="Legal Heir steps" active={activeTab} onChange={setActiveTab} steps={[
+            { id: 'form', label: 'Data Entry & Tree', done: caseData.status !== 'Draft' },
+            { id: 'report', label: 'Official Print Preview' },
+          ]} />}
 
           <button
             type="button"
@@ -1562,35 +1561,12 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
               </div>
 
               {/* Bottom Action Footer */}
-              <div className="flex items-center justify-between pt-4">
-                <button
-                  type="button"
-                  onClick={() => setViewMode('list')}
-                  className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs transition"
-                >
-                  Cancel & Back to List
-                </button>
-
-                <div className="flex items-center space-x-3">
-                  <button
-                    type="button"
-                    onClick={handleSaveCase}
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-sm flex items-center gap-1.5"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>{savedSuccess ? 'Saved Successfully!' : 'Save Enquiry Case'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('report')}
-                    className="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition shadow-sm flex items-center gap-1.5"
-                  >
-                    <span>Proceed to Official Print Preview</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
+              <StepFooter language={language}
+                middle={<button type="button" onClick={() => void handleSaveCase()}
+                  className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition shadow-sm flex items-center gap-1.5">
+                  <Save className="w-4 h-4" /><span>{savedSuccess ? 'Saved Successfully!' : 'Save Enquiry Case'}</span>
+                </button>}
+                next={{ label: 'Official print preview', onClick: () => setActiveTab('report') }} />
 
             </fieldset>
           ) : (
@@ -1620,7 +1596,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                 </div>
               </div>
 
-              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={handleSaveCase} onHtmlPreview={setHtmlPreview}
+              <CaseDispatchPanel kind="legal-heir" caseId={caseData.id} targetId="legal-heir-issue-report" language={language} beforeIssue={async () => { await handleSaveCase(); }} onHtmlPreview={setHtmlPreview}
                 legalReport={{ ...caseData, riCircleName: caseData.riCircleName || caseData.riCircle || riProfile.riCircle }}
                 blocked={missingTenant ? (language === 'or' ? 'ପ୍ରତିବେଦନ ପାଇଁ ଜଣେ ରୟତ ବାଛନ୍ତୁ ।' : 'Select the recorded tenant for this report before saving the numbered draft.') : !caseData.deceasedName?.trim() ? (language === 'or' ? 'ଜାରି କରିବା ପୂର୍ବରୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ନାମ ଲେଖନ୍ତୁ।' : 'Enter the deceased person’s name before issuing.') : undefined}
                 draft={{ type: 'Legal Heir Enquiry', language: 'en',

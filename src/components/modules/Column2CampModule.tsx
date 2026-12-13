@@ -67,6 +67,8 @@ import {
   convertSavedToColumn2CampHeirs,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
+import { guardedLeave, useLeaveGuard, useNavKey } from '../../lib/navigation';
+import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { RevenueLineGenealogyTree, GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 
@@ -152,6 +154,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const [offlineToDelete, setOfflineToDelete] = useState<Column2Item | null>(null);
 
   const [record, setRecord] = useState<Column2CampRecord>(() => createNewEmptyColumn2CampRecord());
+  // The record as last opened or saved: anything different is unsaved.
+  const [savedRecord, setSavedRecord] = useState<Column2CampRecord>(record);
+  const [pendingRecordId, setPendingRecordId] = useState<string>();
   const [recordToDelete, setRecordToDelete] = useState<Column2CampRecord | null>(null);
   const [actionNotice, setActionNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -197,6 +202,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     try {
       const cloud = await fetchCloudColumn2CampRecords(user.uid);
       setRecords(cloud);
+      setRecordsLoaded(true);
       setColumn2CampRecordsFromCloud(cloud);
     } catch (err) {
       console.warn('Could not load Column 2 Camp records from cloud:', err);
@@ -212,6 +218,32 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   useEffect(() => {
     loadRecords();
   }, [user]);
+
+  // Back history: list or record, which record, and which step.
+  useNavKey('c2.view', viewMode, setViewMode);
+  useNavKey('c2.tab', activeTab, setActiveTab);
+  useNavKey<string | null>('c2.record', viewMode === 'editor' ? record.id : null, id => {
+    if (!id || id === record.id) return;
+    const found = records.find(item => item.id === id);
+    if (found) openForHistory(found);
+    else setPendingRecordId(id);
+  });
+  /** Shows a record again after Back or Forward, keeping the step being restored. */
+  const openForHistory = (rec: Column2CampRecord) => {
+    const hydrated = applyRtEntriesToRecord(rec, getNormalizedRtGroups(rec));
+    setRecord(hydrated);
+    setSavedRecord(hydrated);
+  };
+  const [recordsLoaded, setRecordsLoaded] = useState(false);
+  useEffect(() => {
+    if (!pendingRecordId) return;
+    const found = records.find(item => item.id === pendingRecordId);
+    if (found) { openForHistory(found); setPendingRecordId(undefined); }
+    else if (recordsLoaded) { setPendingRecordId(undefined); setViewMode('list'); }
+  }, [pendingRecordId, records, recordsLoaded]);
+
+  const unsaved = viewMode === 'editor' && JSON.stringify({ ...record, updatedAt: '' }) !== JSON.stringify({ ...savedRecord, updatedAt: '' });
+  useLeaveGuard(unsaved, () => handleSaveRecord(), 'c2.record');
 
   // Auto-detect matching RT genealogies from Vault for each Deceased RT card
   const rtMatchSignature = useMemo(
@@ -303,6 +335,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const handleCreateNew = () => {
     const fresh = createNewEmptyColumn2CampRecord();
     setRecord(fresh);
+    setSavedRecord(fresh);
     setActiveTab('collect');
     setViewMode('editor');
   };
@@ -316,6 +349,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     };
     const hydrated = applyRtEntriesToRecord(withDefaults, getNormalizedRtGroups(withDefaults));
     setRecord(hydrated);
+    setSavedRecord(hydrated);
     setActiveTab(hydrated.bhulekhTenants && !allTenantStatusesSet(hydrated.bhulekhTenants.map(tenant => tenant.status)) ? 'collect' : tab);
     setViewMode('editor');
   };
@@ -363,6 +397,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     }
     const saved = toSave;
     setRecord(saved);
+    setSavedRecord(saved);
 
     if (saveFamilies && saved.status !== 'Draft') {
       try {
@@ -798,6 +833,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     try {
       await saveCloudColumn2CampRecord(user.uid, updated);
       setRecord(updated);
+      setSavedRecord(updated);
       await loadRecords();
       showNotice('success', 'Saved Column 2 Correction details.');
     } catch (error) {
@@ -827,20 +863,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           {/* Header Bar */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={onBackToDashboard}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                <span>All Modules</span>
-              </button>
+              <BackButton fallback={onBackToDashboard} language={language} label="Home" />
               <div>
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <span>Column 2 Correction</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Annexure-II Field Register</span>
-                </div>
+                <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard }, { label: 'Column 2' }]} />
                 <h1 className="text-lg sm:text-xl font-bold text-slate-900">
                   {language === 'or'
                     ? 'ଖାନା-୨ ସଂଶୋଧନ'
@@ -1175,58 +1200,28 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {/* Top Editor Toolbar */}
         <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition whitespace-nowrap"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Column 2 Register</span>
-            </button>
+            <BackButton fallback={() => setViewMode('list')} language={language} label="Column 2" />
             <div className="min-w-0">
+              <Breadcrumbs crumbs={[{ label: language === 'or' ? 'ମୂଳ ପୃଷ୍ଠା' : 'Home', onClick: onBackToDashboard }, { label: 'Column 2', onClick: () => guardedLeave(() => setViewMode('list')) },
+                { label: record.mouza ? `${record.mouza} · Khata ${record.khataNo || '—'}` : 'New Annexure-II record' }]} />
               <div className="flex items-center gap-2 text-xs text-slate-500 tabular-nums">
                 <span className="font-mono font-semibold text-slate-700">{record.recordNo}</span>
                 <span aria-hidden="true">·</span>
                 <span>{record.status}</span>
               </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+              <h2 className="sr-only">
                 {record.mouza ? `${record.mouza} · Khata ${record.khataNo || '—'}` : 'New Annexure-II Camp Enquiry'}
               </h2>
+              {unsaved && <span className="text-xs font-semibold text-amber-800">{language === 'or' ? 'ସଂରକ୍ଷଣ ହୋଇନାହିଁ' : 'Unsaved changes'}</span>}
             </div>
           </div>
 
-          {/* Segmented Tab Switcher */}
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => setActiveTab('collect')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap ${
-                activeTab === 'collect' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              1. Field Information
-            </button>
-            <button
-              type="button"
-              disabled={!campTenantsReviewed}
-              onClick={() => setActiveTab('print')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap ${
-                activeTab === 'print' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              2. Annexure-II Printout
-            </button>
-            <button
-              type="button"
-              disabled={!campTenantsReviewed}
-              onClick={() => setActiveTab('annexure3')}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition whitespace-nowrap ${
-                activeTab === 'annexure3' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              3. Annexure-III Entry Helper
-            </button>
-          </div>
+          {/* Steps */}
+          <StepTabs label="Column 2 steps" active={activeTab} onChange={setActiveTab} steps={[
+            { id: 'collect', label: 'Field Information', done: campTenantsReviewed && Boolean(record.mouza && record.khataNo) },
+            { id: 'print', label: 'Annexure-II Printout', done: Boolean(record.completedAt), disabled: !campTenantsReviewed, reason: 'Mark each Bhulekh tenant as alive or deceased first.' },
+            { id: 'annexure3', label: 'Route & Annexure-III', done: Boolean(record.correctionRoute), disabled: !campTenantsReviewed, reason: 'Mark each Bhulekh tenant as alive or deceased first.' },
+          ]} />
 
           {/* Save Button */}
           <div className="flex items-center gap-2 shrink-0">
@@ -1808,28 +1803,13 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             </div>
 
             {/* Bottom Actions */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => handleSaveRecord()}
-                className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
-              >
-                <Save className="w-4 h-4" />
-                <span>Save Progress</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!campTenantsReviewed) return;
-                  if (await handleSaveRecord(undefined, true)) setActiveTab('print');
-                }}
-                className="px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"
-              >
-                <span>Save & Preview Printable Annexure-II</span>
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            </div>
+            <StepFooter language={language}
+              middle={<button type="button" onClick={() => handleSaveRecord()}
+                className="px-5 py-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5">
+                <Save className="w-4 h-4" /><span>Save Progress</span>
+              </button>}
+              next={{ label: 'Save & preview Annexure-II', disabled: !campTenantsReviewed, reason: 'Mark each Bhulekh tenant as alive or deceased first.',
+                onClick: async () => { if (await handleSaveRecord(undefined, true)) setActiveTab('print'); } }} />
           </div>
         )}
 
@@ -2046,6 +2026,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </div>
               </div>
             </div>
+            <StepFooter language={language} previous={{ label: 'Field Information', onClick: () => setActiveTab('collect') }}
+              next={{ label: 'Route & Annexure-III', onClick: () => setActiveTab('annexure3') }} />
           </div>
         )}
 
@@ -2261,6 +2243,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 </table>
               </div>
             </div>
+            <StepFooter language={language} previous={{ label: 'Annexure-II Printout', onClick: () => setActiveTab('print') }} />
           </div>
         )}
       </div>
