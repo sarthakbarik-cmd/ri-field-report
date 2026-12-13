@@ -19,8 +19,22 @@ export interface PlotFeature {
 const pad2 = (n: string | number) => String(n).padStart(2, '0');
 export const tahasilCode = (district: string, tahasil: string) => pad2(district) + pad2(tahasil);
 
-export function layerFor(district: string, tahasil: string) {
-  return orsacLayers.find(l => l.d === String(Number(district)) && l.t === String(Number(tahasil)));
+/** Map layers for a tahasil (some tahasils span several block layers); empty if none is labelled with it. */
+export function layersFor(district: string, tahasil: string) {
+  return orsacLayers.filter(l => l.d === String(Number(district)) && l.t === String(Number(tahasil)));
+}
+
+/** Layers to search for a tahasil: its own first, then the rest of the district (a block layer can hold two tahasils). */
+export function searchLayers(district: string, tahasil: string) {
+  const own = layersFor(district, tahasil);
+  return [...own, ...orsacLayers.filter(l => l.d === String(Number(district)) && !own.includes(l))];
+}
+
+/** Bounding box [west, south, east, north] of a tahasil's layers (or its district's). */
+export function tahasilBox(district: string, tahasil: string) {
+  const list = layersFor(district, tahasil).length ? layersFor(district, tahasil) : orsacLayers.filter(l => l.d === String(Number(district)));
+  if (!list.length) return null;
+  return [Math.min(...list.map(l => l.bbox[0])), Math.min(...list.map(l => l.bbox[1])), Math.max(...list.map(l => l.bbox[2])), Math.max(...list.map(l => l.bbox[3]))];
 }
 
 /** Layers whose box overlaps the given box [west, south, east, north]. */
@@ -60,24 +74,23 @@ export async function plotAt(lat: number, lng: number, signal?: AbortSignal): Pr
 
 /** Finds a plot's outline by village and plot number. */
 export async function findPlot(district: string, tahasil: string, village: string, plot: string, signal?: AbortSignal): Promise<PlotFeature[]> {
-  const layer = layerFor(district, tahasil);
-  if (!layer) throw new Error('This tahasil is not in the 4kGeo map service.');
+  const layers = searchLayers(district, tahasil);
+  if (!layers.length) throw new Error('This district is not in the 4kGeo map service.');
   const safePlot = plot.replace(/[^0-9/]/g, '');
-  const run = async (filter: string) => {
+  const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
+  const run = async (layer: OrsacLayer) => {
     const query = new URLSearchParams({
       service: 'WFS', version: '2.0.0', request: 'GetFeature', typeNames: 'revenue:' + layer.layer, outputFormat: 'application/json',
-      srsName: 'EPSG:4326', count: '400', CQL_FILTER: filter,
+      srsName: 'EPSG:4326', count: '20', CQL_FILTER: `revenue_village_code='${code}' AND revenue_plot='${safePlot}'`,
       propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_code,tehsil_name,district_name,grampanchayat_name,shape_spa',
     });
     return ((await getJson(`${ORSAC}wfs?${query}`, signal)).features ?? []) as PlotFeature[];
   };
-  const code = tahasilCode(district, tahasil);
-  let found = await run(`revenue_village_code='${code}${village.padStart(3, '0')}' AND revenue_plot='${safePlot}'`);
-  if (!found.length) {
-    found = (await run(`tehsil_code='${code}' AND revenue_plot='${safePlot}'`))
-      .filter(f => bhulekhCodes(f.properties.revenue_village_code)?.village === String(Number(village)));
+  for (let i = 0; i < layers.length; i += 4) {
+    const found = (await Promise.all(layers.slice(i, i + 4).map(l => run(l).catch(() => [] as PlotFeature[])))).flat();
+    if (found.length) return found;
   }
-  return found;
+  return [];
 }
 
 /** Approximate area of a lon/lat polygon in acres (spherical formula). */

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair, Layers } from 'lucide-react';
-import { ORSAC, layerFor, layersInView, plotAt, type PlotFeature } from '../../../lib/landSearch/orsac';
+import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../../../lib/landSearch/orsac';
 
 const PLOT_ZOOM = 15;
 
@@ -78,9 +78,9 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
   }, []);
 
   useEffect(() => {
-    const layer = layerFor(district, tahasil);
-    if (map.current && layer && !focus.length) {
-      const [w, s, e, n] = layer.bbox;
+    const box = tahasilBox(district, tahasil);
+    if (map.current && box && !focus.length) {
+      const [w, s, e, n] = box;
       map.current.fitBounds([[s, w], [n, e]]);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

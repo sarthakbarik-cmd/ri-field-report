@@ -7,7 +7,7 @@ import {
   cachedOwners, cachedPlots, fetchKhataPlots, fetchOwnersOfKhata, loadVillageOwners, loadVillagePlots, relationLabel, rorUrl,
   tahasilsOf, villagesOf, type Holder, type KhataOwners, type Progress, type VillageRef,
 } from '../../../lib/landSearch/bhulekhIndex';
-import { areaAcres, bhulekhCodes, cleanVillageName, findPlot, layerFor, type PlotFeature } from '../../../lib/landSearch/orsac';
+import { areaAcres, bhulekhCodes, cleanVillageName, findPlot, tahasilBox, type PlotFeature } from '../../../lib/landSearch/orsac';
 
 const LandMap = lazy(() => import('./LandMap'));
 
@@ -373,7 +373,7 @@ function MapTab({ district, tahasil, focus, message, language, onFind, onMapPlot
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => { if (focus[0]) { setPicked(focus[0]); setKhatas(null); setNote(''); } }, [focus]);
-  const known = !district || !tahasil || !!layerFor(district, tahasil);
+  const known = !district || !tahasil || !!tahasilBox(district, tahasil);
 
   const lookUpKhata = async () => {
     const codes = bhulekhCodes(picked?.properties.revenue_village_code);
