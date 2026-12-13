@@ -27,7 +27,7 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
     highlight.current?.remove();
     if (!features.length) { highlight.current = null; return; }
     highlight.current = L.geoJSON(features as never, { style: { color: '#facc15', weight: 3, fillColor: '#facc15', fillOpacity: 0.18 } }).addTo(map.current);
-    if (fit) map.current.fitBounds(highlight.current.getBounds(), { maxZoom: 19, padding: [40, 40] });
+    if (fit) map.current.fitBounds(highlight.current.getBounds(), { maxZoom: 18, padding: [40, 40] });
   };
 
   const identify = async (lat: number, lng: number) => {
@@ -46,7 +46,8 @@ export default function LandMap({ district, tahasil, focus, onPlot, language }: 
     if (!box.current) return;
     const m = L.map(box.current, { zoomControl: true, maxZoom: 21, attributionControl: true });
     const satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxNativeZoom: 19, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
+      // Rural Odisha imagery stops around zoom 17; stretch that rather than show 'no data' tiles.
+      maxNativeZoom: 17, maxZoom: 21, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
     });
     const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxNativeZoom: 19, maxZoom: 21, attribution: '© OpenStreetMap contributors',

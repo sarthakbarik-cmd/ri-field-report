@@ -29,7 +29,7 @@ export function odiaToLatin(text: string): string {
     if (consonants[ch] !== undefined) {
       out += consonants[ch];
       const next = chars[i + 1];
-      if (next === virama) { i++; continue; }
+      if (next === virama) { if (ch === 'ଙ' || ch === 'ଞ') out = out.slice(0, -consonants[ch].length) + 'n'; i++; continue; }
       if (next && signs[next] !== undefined) { out += signs[next]; i++; continue; }
       out += 'a';
     } else if (vowels[ch] !== undefined) out += vowels[ch];
@@ -75,11 +75,16 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1;
 }
 
+const spelled = (word: string) => (hasOdia(word) ? odiaToLatin(word) : word).toLowerCase()
+  .replace(/[^a-z]/g, '').replace(/aa+/g, 'a').replace(/ee+/g, 'i').replace(/oo+/g, 'u').replace(/ya?$/, 'i').replace(/(.)\1+/g, '$1').replace(/(?<=.)a$/, '');
+
 function wordScore(query: string, name: string): number {
   if (hasOdia(query) && name.startsWith(query)) return name === query ? 4 : 3;
   const q = skeleton(query), n = skeleton(name);
   if (!q) return 0;
-  if (q === n) return 3;
+  // One-sound queries (e.g. "Das" → "ds" is fine, but "Ray" → "r") need the vowels to agree too.
+  if (q.length < 2) return spelled(query) === spelled(name) ? 3 : 0;
+  if (q === n) return spelled(query) === spelled(name) ? 3.5 : 3;
   if (q.length >= 2 && n.startsWith(q)) return 2;
   if (q.length >= 3 && editDistanceAtMostOne(q, n)) return 1;
   return 0;

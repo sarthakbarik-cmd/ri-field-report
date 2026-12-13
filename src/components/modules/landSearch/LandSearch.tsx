@@ -203,7 +203,8 @@ function NameSearch({ current, circle, language, onMapPlot }: {
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
 
-  const targets = scope === 'circle' && circle.length ? circle : current ? [current] : [];
+  const useCircle = circle.length > 0 && (scope === 'circle' || !current);
+  const targets = useCircle ? circle : current ? [current] : [];
   const loaded = targets.map(v => ({ v, entry: cachedOwners(v) })).filter(x => x.entry) as { v: VillageRef; entry: { owners: KhataOwners[]; failed: string[] } }[];
   const missing = targets.filter(v => !cachedOwners(v));
 
@@ -236,7 +237,7 @@ function NameSearch({ current, circle, language, onMapPlot }: {
       const score = Math.max(own * 1.2, withRelative);
       if (score > 0) hits.push({ v, khata, holder, score });
     }
-    return hits.sort((a, b) => b.score - a.score || a.khata.localeCompare(b.khata, 'en', { numeric: true })).slice(0, 80);
+    return hits.sort((a, b) => b.score - a.score || a.khata.localeCompare(b.khata, 'en', { numeric: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, loaded.length, progress === null]);
 
@@ -246,8 +247,8 @@ function NameSearch({ current, circle, language, onMapPlot }: {
 
   return <div className="space-y-3">
     {circle.length > 0 && <div className="flex flex-wrap gap-4 text-sm">
-      <label className="flex items-center gap-2"><input type="radio" checked={scope === 'village'} onChange={() => setScope('village')} disabled={!current} />{t('This village', 'ଏହି ଗ୍ରାମ')}</label>
-      <label className="flex items-center gap-2"><input type="radio" checked={scope === 'circle'} onChange={() => setScope('circle')} />{t(`All ${circle.length} villages in my RI circle`, `ମୋ ମଣ୍ଡଳର ସମସ୍ତ ${circle.length}ଟି ଗ୍ରାମ`)}</label>
+      <label className="flex items-center gap-2"><input type="radio" checked={!useCircle} onChange={() => setScope('village')} disabled={!current} />{t('This village', 'ଏହି ଗ୍ରାମ')}</label>
+      <label className="flex items-center gap-2"><input type="radio" checked={useCircle} onChange={() => setScope('circle')} />{t(`All ${circle.length} villages in my RI circle`, `ମୋ ମଣ୍ଡଳର ସମସ୍ତ ${circle.length}ଟି ଗ୍ରାମ`)}</label>
     </div>}
     {progress ? <ProgressBar progress={progress} label={step} language={language} onStop={() => controller.current?.abort()} />
       : missing.length > 0 && <div className="space-y-1">
@@ -264,8 +265,9 @@ function NameSearch({ current, circle, language, onMapPlot }: {
       <p className="text-xs text-slate-600">{t(`${owners} khata loaded from ${loaded.length} village(s). Add the father's name to narrow results.`,
         `${loaded.length}ଟି ଗ୍ରାମରୁ ${owners}ଟି ଖତିୟାନ ଆସିଛି। ଫଳାଫଳ କମାଇବାକୁ ପିତାଙ୍କ ନାମ ଯୋଡ଼ନ୍ତୁ।`)}
         {!hasOdia(query) && query.trim().length > 1 && t(' English is matched by sound, so check the Odia name.', '')}</p>
+      {query.trim().length >= 2 && results.length > 80 && <p className="text-sm text-slate-700">{t(`Showing the best 80 of ${results.length} matches. Add the first name or father's name to narrow them.`, `${results.length}ଟି ମଧ୍ୟରୁ ଶ୍ରେଷ୍ଠ ୮୦ଟି ଦେଖାଯାଉଛି। ନାମ ବା ପିତାଙ୍କ ନାମ ଯୋଡ଼ନ୍ତୁ।`)}</p>}
       {query.trim().length >= 2 && (results.length ? <ul className="space-y-2">
-        {results.map(r => <KhataCard key={`${r.v.village}/${r.khata}/${r.holder.name}/${r.holder.relative}`} village={r.v} khata={r.khata} highlight={r.holder}
+        {results.slice(0, 80).map(r => <KhataCard key={`${r.v.village}/${r.khata}/${r.holder.name}/${r.holder.relative}`} village={r.v} khata={r.khata} highlight={r.holder}
           holders={cachedOwners(r.v)?.owners.find(o => o.khata === r.khata)?.holders} language={language} onMapPlot={onMapPlot} />)}
       </ul> : <p className="text-sm">{t('No matching owner. Try a shorter or different spelling.', 'କୌଣସି ମାଲିକ ମିଳିଲେ ନାହିଁ। ଅନ୍ୟ ବନାନରେ ଚେଷ୍ଟା କରନ୍ତୁ।')}</p>)}
     </>}
