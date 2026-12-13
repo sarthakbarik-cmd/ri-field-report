@@ -35,7 +35,7 @@ export function SignInScreen({ language, onToggleLanguage }: { language: 'en' | 
     { icon: CalendarDays, label: t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି') },
     { icon: TreeDeciduous, label: t('Farmer Land Share', 'କୃଷକ ଜମି ଭାଗ') },
     { icon: Users, label: t('Legal Heir Enquiry', 'ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ') },
-    { icon: Search, label: t('Quick Land Lookup', 'ଭୂଲେଖ ଖୋଜା') },
+    { icon: Search, label: t('Land Search', 'ଜମି ଖୋଜା') },
     { icon: CloudRain, label: t('Disaster Relief', 'ବିପର୍ଯ୍ୟୟ ସହାୟତା') },
   ];
 
@@ -83,6 +83,7 @@ export function SignInScreen({ language, onToggleLanguage }: { language: 'en' | 
         <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
         {t('Only for authorised Revenue Inspector accounts', 'କେବଳ ଅନୁମୋଦିତ ରାଜସ୍ୱ ନିରୀକ୍ଷକ ଆକାଉଣ୍ଟ ପାଇଁ')}
       </p>
+      <a href="privacy.html" className="relative z-[1] mt-2 text-xs font-medium text-[#24553a] underline">{t('Privacy policy', 'ଗୋପନୀୟତା ନୀତି')}</a>
     </main>
   );
 }
