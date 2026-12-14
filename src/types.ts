@@ -443,7 +443,14 @@ export interface LegalHeirMember {
   parentHeirId?: string | null;
   fatherOrHusbandName?: string;
   isApplicant?: boolean;
+  /** Legacy: older cases held the full number. Removed on read and save; only aadhaarLast4 is kept. */
   aadhaarNo?: string;
+  /** Last 4 digits of the heir's Aadhaar (the full number is never stored). */
+  aadhaarLast4?: string;
+  /** Set by the quick-add buttons and used for Hindu Succession Act classes; editable. */
+  sex?: 'Male' | 'Female';
+  /** For a relative the relationship list does not cover: the class the RI chose (agnate, cognate, ...). */
+  successionClass?: string;
   phone?: string;
   remarks?: string;
 }
@@ -453,8 +460,27 @@ export interface LegalHeirWitness {
   slNo: number;
   name: string;
   fatherName: string;
-  aadhaarNo: string;
+  /** Legacy: older cases held the full number. Removed on read and save; only aadhaarLast4 is kept. */
+  aadhaarNo?: string;
+  /** Last 4 digits of the witness's Aadhaar (the full number is never stored). */
+  aadhaarLast4?: string;
   address?: string;
+}
+
+/** Personal law the heirs are arranged by. */
+export type DeceasedReligion = 'Hindu' | 'ScheduledTribe' | 'Muslim' | 'Christian' | 'Parsi' | 'Other';
+
+/** How the RI checked the death certificate against the official Civil Registration System. */
+export interface DeathCertificateCheck {
+  method: 'crs-qr' | 'manual';
+  /** The official CRS link read from the certificate's QR code. */
+  crsUrl?: string;
+  nameMatches?: boolean;
+  dateMatches?: boolean;
+  regdNoMatches?: boolean;
+  /** For a manual check: how it was done (old certificate without a QR, registrar's register, ...). */
+  note?: string;
+  checkedOn: string;
 }
 
 export interface LegalHeirEnquiryCase {
@@ -483,10 +509,16 @@ export interface LegalHeirEnquiryCase {
   applicantAddress: string;
   applicantVillage: string;
   applicantPhone: string; // Required / requested mobile number
+  /** Legacy: older cases held the full number. Removed on read and save. */
   applicantAadhaar?: string;
+  /** Last 4 digits of the applicant's Aadhaar (the full number is never stored). */
+  applicantAadhaarLast4?: string;
 
   // 2. Death Certificate Verification
   deceasedName: string;
+  deceasedGender?: 'Male' | 'Female';
+  deceasedReligion?: DeceasedReligion;
+  deathCertCheck?: DeathCertificateCheck;
   deceasedFatherHusband: string;
   deathCertRegdNo: string; // e.g. ୧୨୩୩/୨୦୨୫
   dateOfDeath: string; // e.g. ୦୩-୦୭-୨୦୨୫ or 2025-07-03

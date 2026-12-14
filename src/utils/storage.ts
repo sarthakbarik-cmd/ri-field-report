@@ -283,7 +283,6 @@ export function createNewEmptyLegalHeirCase(): LegalHeirEnquiryCase {
     applicantAddress: '',
     applicantVillage: '',
     applicantPhone: '',
-    applicantAadhaar: '',
 
     // 2. Death Certificate Verification
     deceasedName: '',
@@ -311,9 +310,9 @@ export function createNewEmptyLegalHeirCase(): LegalHeirEnquiryCase {
 
     // 7. Local Witnesses (default 3 empty rows)
     witnesses: [
-      { id: 'w-1', slNo: 1, name: '', fatherName: '', aadhaarNo: '' },
-      { id: 'w-2', slNo: 2, name: '', fatherName: '', aadhaarNo: '' },
-      { id: 'w-3', slNo: 3, name: '', fatherName: '', aadhaarNo: '' },
+      { id: 'w-1', slNo: 1, name: '', fatherName: '' },
+      { id: 'w-2', slNo: 2, name: '', fatherName: '' },
+      { id: 'w-3', slNo: 3, name: '', fatherName: '' },
     ],
 
     // 8. Sign-off

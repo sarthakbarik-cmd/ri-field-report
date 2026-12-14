@@ -286,19 +286,53 @@
     box-shadow: none;
     font-size: 11pt;
     font-family: "RI Odia", "RI Sans", sans-serif;
-    line-height: 1.35;
+    line-height: 1.25;
   }
 
   #legal-heir-issue-report :is(img, svg) {
     font-family: inherit;
   }
 
+  /* The app's containers around the report add no padding, frame or gaps on paper. */
+  body:has(#legal-heir-issue-report) #root :has(#legal-heir-issue-report) {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+    max-width: none !important;
+    min-height: 0 !important;
+  }
+
+  /* Each section stays whole: a page breaks only between sections, or inside a long heirs table (its header repeats). */
+  #legal-heir-issue-report > div:last-child > div:not(:has([data-heir-table])),
+  #legal-heir-issue-report > div:first-child {
+    break-inside: avoid;
+  }
+
+  #legal-heir-issue-report > div:last-child > div:has([data-heir-table]) > :is(h3, p) {
+    break-after: avoid;
+  }
+
+  #legal-heir-issue-report > div:last-child > div + div {
+    margin-top: 5pt !important;
+    padding-top: 0 !important;
+  }
+
+  #legal-heir-issue-report [data-death-cert-summary] {
+    font-size: 9pt;
+  }
+
   #legal-heir-issue-report > div + div {
-    padding-top: 4pt;
+    padding-top: 3pt;
   }
 
   #legal-heir-issue-report :is(h3, table, p) {
     font-size: 10pt;
+  }
+
+  #legal-heir-issue-report :is(p, h3, th, td, span, div) {
+    line-height: 1.25;
   }
 
   #legal-heir-issue-report :is(th, td) {
@@ -321,15 +355,18 @@
   #legal-heir-issue-report .legal-report-tree svg {
     display: block;
     width: auto;
-    max-height: 118pt;
+    max-height: 104pt;
+    margin-inline: auto;
   }
 
   #legal-heir-issue-report [data-witness-table] tbody tr {
-    height: 22pt;
+    height: 20pt;
   }
 
+  /* The witness table above already leaves space: a smaller gap here; the 16mm signature space stays. */
   #legal-heir-issue-report [data-ri-signoff] {
-    padding-top: 3pt;
+    padding-top: 0;
+    margin-top: 3mm !important;
   }
 
   #legal-heir-issue-report [data-ri-signature-slot] {
@@ -349,10 +386,6 @@
     break-after: avoid;
   }
 
-  #legal-heir-issue-report > div:nth-child(2) > div {
-    margin-top: 3pt;
-    padding-top: 0;
-  }
 }
 
 @media print {
