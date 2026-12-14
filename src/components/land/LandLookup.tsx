@@ -1,6 +1,6 @@
 // The one land lookup used across the site: Land Search page and every module that needs Bhulekh.
 // Tabs: 1 Khata · 2 Plot · 3 Village · 4 Owner name · 5 Map. Every tab ends in a khata, shown in one result card.
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink, Hash, Map as MapIcon, MapPin, RefreshCw, Search, Square, UserSearch, FileText } from 'lucide-react';
 import type { RecordedTenant, RIProfile } from '../../types';
 import { fetchBhulekhKhatas } from '../../utils/bhulekhLocations.js';
@@ -61,6 +61,20 @@ function OwnerLine({ holder, language }: { holder: Holder; language: Lang; key?:
   </span>;
 }
 
+/** The plot table, or the same table inside a closed "Plots (N)" section that opens with one click. */
+function PlotRows({ collapsed, count, summary, highlighted, children }: {
+  collapsed: boolean; count: number; summary: string; highlighted: boolean; children: ReactNode;
+}) {
+  if (!collapsed) return <>{children}</>;
+  return <details data-plot-rows className="group rounded-lg border bg-white" open={highlighted || undefined}>
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 p-2 text-sm font-semibold">
+      <span>{summary} ({count})</span>
+      <span aria-hidden="true" className="transition group-open:rotate-90">▸</span>
+    </summary>
+    <div className="border-t">{children}</div>
+  </details>;
+}
+
 interface LandLookupProps {
   uid?: string; profile: RIProfile; language: Lang; purpose: LandPurpose;
   /** Full page (Land Search) or a panel inside a module form. */
@@ -72,6 +86,8 @@ interface LandLookupProps {
   onMatch?: (plot: VerifiedPlot) => void;
   onPending?: (pending: boolean) => void;
   onProfile?: () => void;
+  /** Show the plot rows closed, one click to open (Column 2 Annexure-II entry). */
+  collapsePlots?: boolean;
 }
 
 export function LandLookup(props: LandLookupProps) {
@@ -319,7 +335,8 @@ function ResultCard(props: LandLookupProps & {
     </div>}
     {!tenants.length && record.recordedTenantsText && <p className="whitespace-pre-wrap text-sm">{record.recordedTenantsText}</p>}
 
-    {record.rows.length > 0 && <div className="overflow-x-auto"><table className="w-full text-left text-sm">
+    {record.rows.length > 0 && <PlotRows collapsed={Boolean(props.collapsePlots)} count={record.rows.length} summary={t('Plots', 'ପ୍ଲଟ')}
+      highlighted={Boolean(highlightPlot && record.rows.some(row => row.plot === highlightPlot))}><div className="overflow-x-auto"><table className="w-full text-left text-sm">
       <thead><tr>{[t('Plot', 'ପ୍ଲଟ'), t('Kisam', 'କିସମ'), t('Area (acres)', 'ରକବା (ଏକର)'), ''].map((label, index) =>
         <th key={index} scope="col" className="p-2">{label}</th>)}</tr></thead>
       <tbody>{record.rows.map((row, index) => <tr key={index} className={`border-t ${row.plot === highlightPlot ? 'bg-amber-50 font-semibold' : ''}`}>
@@ -330,7 +347,7 @@ function ResultCard(props: LandLookupProps & {
             : plotUse && <button type="button" className={primary} onClick={() => usePlot(row)}>{t('Use this plot', 'ଏହି ପ୍ଲଟ ନିଅନ୍ତୁ')}</button>}
         </div></td>
       </tr>)}</tbody>
-    </table></div>}
+    </table></div></PlotRows>}
     {area && <p className="text-sm">{t('Total of plot rows (acres)', 'ପ୍ଲଟଗୁଡ଼ିକର ମୋଟ ରକବା (ଏକର)')} · {area}</p>}
     {plotUse && !record.rows.length && <p className="text-sm text-amber-800" role="status">{t('The plot rows (kisam and area) could not be read from Bhulekh just now. Press Refresh to try again.', 'ପ୍ଲଟ ବିବରଣୀ (କିସମ ଓ ରକବା) ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଆଣନ୍ତୁ ଦବାନ୍ତୁ।')}</p>}
     {!record.complete && record.rows.length > 0 && <p className="text-sm text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}

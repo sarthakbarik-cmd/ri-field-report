@@ -80,6 +80,8 @@ export interface RecordedTenant extends RecordedTenantDetails {
   sourcePage: number;
   confidence: number; // 0.0 to 1.0 (or 0-100%)
   isManuallyEdited?: boolean;
+  /** Column 2 partial update: this tenant is left out of the current update (kept in the record, needs no status). */
+  excludedFromUpdate?: boolean;
 }
 
 export interface PlotDetail {
@@ -679,6 +681,9 @@ export interface Column2CampDeceasedRtGroup {
   heirs: Column2CampHeir[];
   /** The Vault family imported into this RT group, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The enquiry found no legal heir of this deceased tenant; the note records how this was found. */
+  noLegalHeir?: boolean;
+  noLegalHeirNote?: string;
 }
 
 export interface Column2CampRecord {

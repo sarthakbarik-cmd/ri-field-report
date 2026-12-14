@@ -1,7 +1,7 @@
 import type {
   CampSignatureEntry, CaseData, Column2CampDeceasedRtGroup, Column2CampHeir, Column2CampRecord, LegalHeir, Witness,
 } from '../types';
-import { allTenantStatusesSet } from './bhulekhCorrection';
+import { updateTenantsReviewed } from './bhulekhCorrection';
 
 /**
  * A Column 2 record is the only place a khata is entered. Its offline correction (the Khana-2 report set with
@@ -41,11 +41,14 @@ export const offlineCaseIdFor = (record: Pick<Column2CampRecord, 'id' | 'offline
 export const remarksReady = (record: Pick<Column2CampRecord, 'remarks'>) => (record.remarks ?? '').trim().length > 5;
 
 /** Why the offline correction reports cannot be prepared yet (empty when ready). */
+export const noLegalHeirNoteMissing = 'Write how the enquiry found no legal heir, for each deceased tenant marked as died without legal heirs.';
+
 export function campReadiness(record: Column2CampRecord) {
   const groups = getNormalizedRtGroups(record);
   const living = groups.flatMap(group => group.heirs).filter(heir => !heir.isDeceased && heir.name.trim());
   const problems: string[] = [];
-  if (record.bhulekhTenants && !allTenantStatusesSet(record.bhulekhTenants.map(tenant => tenant.status))) problems.push('Mark each Bhulekh tenant as alive or deceased first.');
+  if (record.bhulekhTenants && !updateTenantsReviewed(record.bhulekhTenants)) problems.push('Mark each Bhulekh tenant in this update as alive or deceased first.');
+  if (groups.some(group => group.noLegalHeir && !group.noLegalHeirNote?.trim())) problems.push(noLegalHeirNoteMissing);
   if (!living.some(heir => heir.isApplicant)) problems.push('Select at least one applicant in Annexure II.');
   if (!record.mouza.trim() || !record.khataNo.trim() || !groups.some(group => group.deceasedRtName.trim())) problems.push('Enter the mouza, khata and deceased recorded tenant.');
   if (!remarksReady(record)) problems.push('Enter the RI remarks (more than 5 characters) for the field enquiry report.');

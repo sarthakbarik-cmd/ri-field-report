@@ -2,13 +2,13 @@ import { PrintReportButton } from '../common/PrintReport';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
-import { allTenantStatusesSet, buildCampTenantBranches } from '../../utils/bhulekhCorrection';
+import { buildCampTenantBranches, partialUpdateLabel, updateTenantsReviewed } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
-import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, offlineCaseIdFor, recordFromOldCase, remarksReady } from '../../utils/campCorrection';
+import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, noLegalHeirNoteMissing, offlineCaseIdFor, recordFromOldCase, remarksReady } from '../../utils/campCorrection';
 import { watchOfflineLetters } from '../../services/issuedReports';
 import {
   column2Counts, column2Items, defaultColumn2View, filterColumn2, villagesOf,
@@ -188,7 +188,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     if (seen.recordId !== record.id) setActiveRtGroupId('');
     rtGroupCount.current = { recordId: record.id, count: rtGroups.length };
   }, [record.id, rtGroups]);
-  const campTenantsReviewed = !record.bhulekhTenants || allTenantStatusesSet(record.bhulekhTenants.map(tenant => tenant.status));
+  const campTenantsReviewed = !record.bhulekhTenants || updateTenantsReviewed(record.bhulekhTenants);
+  const partialTag = partialUpdateLabel(record.bhulekhTenants);
   const hasExistingGenealogy = rtGroups.some(group => group.deceasedRtName.trim() || group.heirs.length);
 
 
@@ -350,7 +351,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     const hydrated = applyRtEntriesToRecord(withDefaults, getNormalizedRtGroups(withDefaults));
     setRecord(hydrated);
     setSavedRecord(hydrated);
-    setActiveTab(hydrated.bhulekhTenants && !allTenantStatusesSet(hydrated.bhulekhTenants.map(tenant => tenant.status)) ? 'collect' : tab);
+    setActiveTab(hydrated.bhulekhTenants && !updateTenantsReviewed(hydrated.bhulekhTenants) ? 'collect' : tab);
     setViewMode('editor');
   };
 
@@ -361,6 +362,10 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false): Promise<boolean> => {
     if (!user) {
       showNotice('error', 'Sign in to save Column 2 records. Records are kept only in the cloud.');
+      return false;
+    }
+    if (rtGroups.some(group => group.noLegalHeir && !group.noLegalHeirNote?.trim())) {
+      showNotice('error', noLegalHeirNoteMissing);
       return false;
     }
     const hasCoreInfo =
@@ -566,6 +571,16 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       );
       return applyRtEntriesToRecord(prev, next);
     });
+  };
+
+  // A deceased tenant found to have died without legal heirs: zero heirs, with a note on how this was found.
+  const handleSetNoLegalHeir = (rtGroupId: string, noLegalHeir: boolean, note?: string) => {
+    setRecord((prev) => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map((g) => {
+      if (g.id !== rtGroupId) return g;
+      if (!noLegalHeir) { const { noLegalHeir: _flag, noLegalHeirNote: _note, ...rest } = g; return rest; }
+      if (g.heirs.length > 0) return g;
+      return { ...g, noLegalHeir: true, noLegalHeirNote: note ?? g.noLegalHeirNote ?? '' };
+    })));
   };
 
   const handleRemoveDeceasedRtGroup = (rtGroupId: string) => {
@@ -1041,6 +1056,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                         <span className="font-mono font-semibold text-slate-700 tabular-nums">
                           {rec.recordNo}
+                          {partialUpdateLabel(rec.bhulekhTenants) && <span data-partial-tag className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 font-sans text-[11px] text-amber-900">{partialUpdateLabel(rec.bhulekhTenants)}</span>}
                         </span>
                         <span
                           className={`font-semibold ${
@@ -1208,6 +1224,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <span className="font-mono font-semibold text-slate-700">{record.recordNo}</span>
                 <span aria-hidden="true">·</span>
                 <span>{record.status}</span>
+                {partialTag && <><span aria-hidden="true">·</span><span data-partial-tag className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-900">{partialTag}</span></>}
               </div>
               <h2 className="sr-only">
                 {record.mouza ? `${record.mouza} · Khata ${record.khataNo || '—'}` : 'New Annexure-II Camp Enquiry'}
@@ -1257,7 +1274,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         {activeTab === 'collect' && (
           <div className="space-y-6">
               {user && !record.bhulekhTenants && !hasExistingGenealogy &&
-                <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} onCorrection={land => {
+                <div key={`khata:${user.uid}:${record.id}`}><BhulekhKhataLookup language={language} uid={user.uid} profile={getRIProfile(user.uid)} collapsePlots onCorrection={land => {
                   const tenants = land.tenants;
                   if (!tenants.length) {
                     showNotice('error', 'Bhulekh did not return readable tenant names. Check the official RoR and retry.');
@@ -1284,19 +1301,33 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               {record.bhulekhTenants && <div className="space-y-2 rounded-lg border p-3 text-sm">
                 <p className="font-semibold">ଖାତା ରୟତଙ୍କ ସ୍ଥିତି / Recorded tenant status</p>
                 {record.bhulekhSource && <a href={record.bhulekhSource} target="_blank" rel="noopener" className="text-indigo-800 underline">Open official Bhulekh RoR</a>}
-                {record.bhulekhTenants.map(tenant => <div key={tenant.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                  <span>{tenant.serialNo}. {tenant.name}{tenant.fatherOrHusbandName && ` · ${tenant.relativeKind === 'husband' ? 'ସ୍ୱାମୀ — ' : tenant.relativeKind === 'father' ? 'ପିତା — ' : ''}${tenant.fatherOrHusbandName}`}{tenant.caste && ` · ଜାତି — ${tenant.caste}`}{tenant.village && ` · ଗ୍ରାମ — ${tenant.village}`}</span>
-                  <TenantVitalStatus name={tenant.name} value={tenant.status}
-                    disabled={rtGroups.some(group => group.id === tenant.id && group.heirs.length > 0)}
-                    onChange={status => setRecord(previous => {
-                      const rows = (previous.bhulekhTenants ?? []).map(row => row.id === tenant.id ? { ...row, status } : row);
-                      const groups = getNormalizedRtGroups(previous);
-                      return applyRtEntriesToRecord({ ...previous, bhulekhTenants: rows },
-                        buildCampTenantBranches(rows, groups));
-                    })} />
-                </div>)}
-                {!campTenantsReviewed && <p>Mark every tenant before entering genealogy.</p>}
-                {campTenantsReviewed && rtGroups.length === 0 && <p>All tenants are alive. No genealogy is needed.</p>}
+                {record.bhulekhTenants.length > 1 && <p className="text-xs text-slate-600">
+                  Untick a tenant to leave them out of this update (partial update). They stay in the record and need no status.</p>}
+                {record.bhulekhTenants.map(tenant => {
+                  const hasHeirs = rtGroups.some(group => group.id === tenant.id && (group.heirs.length > 0 || group.noLegalHeir));
+                  const updateTenants = (change: (row: typeof tenant) => typeof tenant) => setRecord(previous => {
+                    const rows = (previous.bhulekhTenants ?? []).map(row => row.id === tenant.id ? change(row) : row);
+                    return applyRtEntriesToRecord({ ...previous, bhulekhTenants: rows }, buildCampTenantBranches(rows, getNormalizedRtGroups(previous)));
+                  });
+                  return <div key={tenant.id} data-tenant-row className={`flex flex-wrap items-center justify-between gap-2 border-t pt-2 ${tenant.excludedFromUpdate ? 'text-slate-500' : ''}`}>
+                    <span className="flex min-w-0 items-start gap-2">
+                      {record.bhulekhTenants!.length > 1 && <input type="checkbox" className="mt-1 h-4 w-4 shrink-0" checked={!tenant.excludedFromUpdate}
+                        disabled={hasHeirs && !tenant.excludedFromUpdate}
+                        title={hasHeirs ? 'Remove this tenant’s heirs first to leave them out.' : undefined}
+                        aria-label={`Include ${tenant.name} in this update`}
+                        onChange={event => updateTenants(row => ({ ...row, excludedFromUpdate: event.target.checked ? undefined : true }))} />}
+                      <span>{tenant.serialNo}. {tenant.name}{tenant.fatherOrHusbandName && ` · ${tenant.relativeKind === 'husband' ? 'ସ୍ୱାମୀ — ' : tenant.relativeKind === 'father' ? 'ପିତା — ' : ''}${tenant.fatherOrHusbandName}`}{tenant.caste && ` · ଜାତି — ${tenant.caste}`}{tenant.village && ` · ଗ୍ରାମ — ${tenant.village}`}</span>
+                    </span>
+                    {tenant.excludedFromUpdate
+                      ? <span className="text-xs italic">Not in this update</span>
+                      : <TenantVitalStatus name={tenant.name} value={tenant.status} disabled={hasHeirs}
+                        onChange={status => updateTenants(row => ({ ...row, status }))} />}
+                  </div>;
+                })}
+                {partialTag && <p data-partial-tag className="inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-900">{partialTag}</p>}
+                {!record.bhulekhTenants.some(tenant => !tenant.excludedFromUpdate) && <p>Tick at least one tenant for this update.</p>}
+                {record.bhulekhTenants.some(tenant => !tenant.excludedFromUpdate) && !campTenantsReviewed && <p>Mark every tenant in this update before entering genealogy.</p>}
+                {campTenantsReviewed && rtGroups.length === 0 && <p>All tenants in this update are alive. No genealogy is needed.</p>}
               </div>}
 
             {user && record.status !== 'Signed & Verified' && record.status !== 'Entered in Annexure-III' &&
@@ -1573,7 +1604,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                     className={`flex items-center gap-2 whitespace-nowrap rounded-t-xl border-x border-t px-4 py-2.5 text-xs font-bold transition ${
                       active ? 'border-slate-300 border-b-2 border-b-blue-600 bg-white text-blue-900 shadow-sm' : 'border-transparent bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
                     <span>RT {rtIdx + 1}: {rtGroup.deceasedRtName.trim() || 'Unnamed'}</span>
-                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] text-blue-800">{living} Living Heir(s)</span>
+                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] text-blue-800">{rtGroup.noLegalHeir ? 'No legal heir' : `${living} Living Heir(s)`}</span>
                   </button>;
                 })}
               </div>}
@@ -1675,6 +1706,28 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         </div>
                       )}
 
+                      <div data-no-heir className="space-y-2 rounded-lg border border-slate-300 bg-white p-3 text-xs">
+                        <label className="flex items-start gap-2 font-semibold text-slate-900">
+                          <input type="checkbox" className="mt-0.5 h-4 w-4" checked={Boolean(rtGroup.noLegalHeir)}
+                            disabled={!rtGroup.noLegalHeir && rtGroup.heirs.length > 0}
+                            onChange={event => handleSetNoLegalHeir(rtGroup.id, event.target.checked)} />
+                          <span>Died without legal heirs (ଉତ୍ତରାଧିକାରୀ ନାହିଁ)
+                            {!rtGroup.noLegalHeir && rtGroup.heirs.length > 0 &&
+                              <span className="block font-normal text-slate-600">Available when no heir is entered for this tenant.</span>}
+                          </span>
+                        </label>
+                        {rtGroup.noLegalHeir && <label className="block font-semibold text-slate-800">
+                          How was this found? (required) · ତଦନ୍ତ ବିବରଣୀ
+                          <textarea rows={2} value={rtGroup.noLegalHeirNote ?? ''}
+                            onChange={event => handleSetNoLegalHeir(rtGroup.id, true, event.target.value)}
+                            placeholder="e.g. Enquired with villagers and the ward member; no spouse, child or other relative is alive."
+                            aria-invalid={!rtGroup.noLegalHeirNote?.trim() || undefined}
+                            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2 font-normal" />
+                          {!rtGroup.noLegalHeirNote?.trim() && <span className="mt-1 block font-normal text-amber-800">Write a note before saving.</span>}
+                        </label>}
+                      </div>
+
+                      {!rtGroup.noLegalHeir && <>
                       <HeirTreePreview rootName={rtGroup.deceasedRtName} members={rtGroup.heirs} />
 
                       {/* Interactive Heir Nodes for this RT */}
@@ -1683,6 +1736,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         {orderHeirCards<Column2CampHeir>(rtGroup.heirs).map(({ member, level }) =>
                           renderHeirEditorNode(rtGroup.id, rtGroup.heirs, member, level))}
                       </div>
+                      </>}
                     </div>
                   );
                 })}
@@ -1853,8 +1907,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
               className="bg-white text-slate-950 font-serif p-6 sm:p-10 mx-auto max-w-[210mm] border border-slate-200 print:border-none print:p-0 print:max-w-none space-y-4"
             >
               {/* Top Right Label */}
-              <div className="text-right font-sans font-bold text-sm tracking-wide">
-                Annexure-II
+              <div className="flex items-baseline justify-between gap-3 font-sans text-sm">
+                <span data-partial-tag className="text-xs font-semibold">{partialTag}</span>
+                <span className="font-bold tracking-wide">Annexure-II</span>
               </div>
 
               {/* Main Odia Title */}
@@ -1904,27 +1959,30 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                   ବଂଶାବଳୀ ବୃକ୍ଷ {rtGroups.length > 1 ? `(${rtGroups.length} ଜଣ ମୃତ ରୟତ)` : ''}
                 </div>
 
-                {rtGroups.some((g) => toTreeNodes(g.heirs).length > 0) ? (
+                {rtGroups.some((g) => g.noLegalHeir || toTreeNodes(g.heirs).length > 0) ? (
                   <div className="space-y-4">
                     {rtGroups.map((rtGroup, gIdx) => {
                       const nodes = toTreeNodes(rtGroup.heirs);
-                      if (nodes.length === 0 && rtGroups.length > 1) return null;
+                      if (!rtGroup.noLegalHeir && nodes.length === 0 && rtGroups.length > 1) return null;
                       return (
                         <div key={rtGroup.id} className="keep-together py-1">
-                          {rtGroups.length > 1 && (
+                          {(rtGroups.length > 1 || rtGroup.noLegalHeir) && (
                             <div className="text-xs font-bold text-slate-900 mb-1 border-l-2 border-slate-800 pl-2">
-                              {gIdx + 1}. ମୃତ ରୟତ : {rtGroup.deceasedRtName || `Deceased RT #${gIdx + 1}`}
+                              {rtGroups.length > 1 ? `${gIdx + 1}. ` : ''}ମୃତ ରୟତ : {rtGroup.deceasedRtName || `Deceased RT #${gIdx + 1}`}
                               {rtGroup.deceasedRtFatherName ? ` (${rtGroup.deceasedRtFatherName})` : ''}
                             </div>
                           )}
-                          <RevenueLineGenealogyTree
+                          {rtGroup.noLegalHeir ? <div data-no-heir-print className="border border-slate-700 px-3 py-2 text-xs sm:text-sm">
+                            <p className="font-bold">ତଦନ୍ତରେ କୌଣସି ଉତ୍ତରାଧିକାରୀ ମିଳିଲେ ନାହିଁ । (No legal heir found on enquiry.)</p>
+                            {rtGroup.noLegalHeirNote?.trim() && <p className="mt-0.5">{rtGroup.noLegalHeirNote.trim()}</p>}
+                          </div> : <RevenueLineGenealogyTree
                             rootName={rtGroup.deceasedRtName || 'ମୃତ ଖାତା ରୟତ'}
                             rootSubtitle={rtGroup.deceasedRtFatherName || '(ମୃତ ରୟତ / Deceased)'}
                             nodes={nodes}
                             isPrintVersion={true}
                             maxNodeWidth={175}
                             showGenerationLabels={true}
-                          />
+                          />}
                         </div>
                       );
                     })}
