@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { modules } from '../modules';
+import { useWorkspaceOrder } from '../lib/workspaceOrder';
 import {
   PlusCircle,
   LayoutDashboard,
@@ -45,6 +45,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenVault,
 }) => {
   const { user, login, logout, isCloudSynced } = useAuth();
+  const { modules } = useWorkspaceOrder();
   const [showModuleMenu, setShowModuleMenu] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
 

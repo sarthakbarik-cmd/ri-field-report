@@ -1,8 +1,7 @@
 import { odiaProfileLabels } from '../utils/profileOdia';
 import React, { useState, useEffect } from 'react';
-import { modules } from '../modules';
+import { WorkspaceSection } from './WorkspaceSection';
 import {
-  PlusCircle,
   CalendarDays,
   FileText,
   Clock,
@@ -250,40 +249,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
           </div>
         </div>
 
-        <section aria-labelledby="workspace-heading" className="space-y-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">{language === 'or' ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces'}</h2>
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={onNewCase}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-white px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-50">
-                <PlusCircle aria-hidden="true" className="h-4 w-4" />
-                {odia ? 'ନୂଆ ଖାନା-୨ ମାମଲା' : 'New Column 2 Correction case'}
-              </button>
-              {user && <button type="button" onClick={onOpenVault}
-                className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800">
-                {odia ? 'ଆର୍‌ଟି ବଂଶାବଳୀ ଭଣ୍ଡାର' : 'RT Genealogy Vault'}
-              </button>}
-            </div>
-          </div>
-          <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {modules.map(({ id, icon: Icon, title, odia, description, odiaDescription }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectModule(id)}
-                className="jade-glass jade-workspace group flex h-full min-w-0 flex-col items-start rounded-2xl p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-              >
-                <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
-                  <Icon aria-hidden="true" className="h-5 w-5" />
-                </span>
-                <span className="text-base font-bold leading-snug text-slate-900">{language === 'or' ? odia : title}</span>
-                {language === 'en' && <span lang="or" className="mt-1 text-sm text-slate-600">{odia}</span>}
-                <span className="mt-3 text-sm leading-relaxed text-slate-700">{language === 'or' ? odiaDescription : description}</span>
-                <span className="mt-auto pt-4 text-sm font-semibold text-blue-800 group-hover:underline">{language === 'or' ? 'ଖୋଲନ୍ତୁ' : 'Open workspace'}</span>
-              </button>
-            ))}
-          </div>
-        </section>
+        <WorkspaceSection language={language} signedIn={!!user} onNewCase={onNewCase} onOpenVault={onOpenVault} onSelectModule={onSelectModule} />
 
       </div>
     </div>

@@ -44,6 +44,8 @@ export interface UserProfile {
   officeName?: string;
   letterNoPrefix?: string;
   phone?: string;
+  /** Workspace ids in the order this RI chose for Home and the header menu; empty or missing means the default. */
+  workspaceOrder?: string[];
   updatedAt: string;
 }
 

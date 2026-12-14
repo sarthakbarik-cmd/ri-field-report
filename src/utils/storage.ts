@@ -52,6 +52,7 @@ export function clearUserLocalData(uid: string): void {
   try {
     for (const base of USER_SCOPED_KEYS) localStorage.removeItem(userKey(base, uid));
     localStorage.removeItem(riProfileKey(uid));
+    localStorage.removeItem(`ri-workspace-order:${uid}`);
     // The account's old Vault copy is not removed here: it may hold families saved
     // offline that are moved to the cloud (and then removed) at the next sign-in.
   } catch (err) {
