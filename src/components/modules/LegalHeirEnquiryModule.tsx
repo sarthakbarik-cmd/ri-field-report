@@ -1,3 +1,4 @@
+import { ageOn, caseAgeDate, sharedPersonFields, toPerson } from '../../utils/person';
 import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
@@ -254,6 +255,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         isDeceased: Boolean(isDeceased),
         isApplicant: Boolean(heir.isApplicant),
         age: heir.age || '',
+        ...sharedPersonFields(heir),
         phone: heir.phone || '',
       };
     });
@@ -374,6 +376,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         isApplicant: ext.isApplicant,
         ...(existing?.aadhaarNo ? { aadhaarNo: existing.aadhaarNo } : {}),
         ...(existing?.aadhaarLast4 ? { aadhaarLast4: existing.aadhaarLast4 } : {}),
+        ...(existing ? sharedPersonFields(existing) : {}),
         ...(existing?.sex ? { sex: existing.sex } : {}),
         phone: existing?.phone || '',
         remarks: existing?.remarks || '',
@@ -427,14 +430,19 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
   // Apply imported genealogy from Vault
   const handleApplySavedGenealogy = (saved: SavedRtGenealogy) => {
-    const treeNodes = convertSavedToFarmerHeirNodes(saved, caseData.applicantAddress);
-    const extractedHeirs: LegalHeirMember[] = saved.heirs.map((heir, index) => ({
-      ...heir,
-      id: treeNodes[index].id,
-      age: heir.age ?? '',
-      maritalStatus: heir.maritalStatus ?? '',
-      livingStatus: heir.isDeceased ? 'Deceased' : 'Living',
-    }));
+    const ageDate = caseAgeDate(caseData);
+    const treeNodes = convertSavedToFarmerHeirNodes(saved, caseData.applicantAddress, ageDate);
+    const extractedHeirs: LegalHeirMember[] = saved.heirs.map((heir, index) => {
+      const person = toPerson(heir, index, saved.updatedAt);
+      return {
+        ...person,
+        parentHeirId: person.parentHeirId ?? null,
+        id: treeNodes[index].id,
+        age: ageOn(person, ageDate),
+        maritalStatus: person.maritalStatus ?? '',
+        livingStatus: person.isDeceased ? 'Deceased' : 'Living',
+      };
+    });
     const remark = generateLegalHeirStatutoryRemark(saved.rtName, extractedHeirs.filter(heir => !heir.isDeceased).length);
 
     setCaseData((prev) => ({
@@ -1477,7 +1485,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   <div className="space-y-3">
                     {orderHeirCards<LegalHeirMember>(caseData.legalHeirs).map(({ member: heir }, index) => (
                       <div key={heir.id}><HeirMemberCard member={heir} members={caseData.legalHeirs} index={index + 1}
-                        rootName={caseData.deceasedName} options={ENQUIRY_HEIR_RELATIONSHIPS}
+                        rootName={caseData.deceasedName} asOf={caseAgeDate(caseData)} options={ENQUIRY_HEIR_RELATIONSHIPS}
                         onName={name => handleUpdateLegalHeirRow(heir.id, { name })}
                         onRelative={fatherOrHusbandName => handleUpdateLegalHeirRow(heir.id, { fatherOrHusbandName })}
                         onRelationship={relationship => handleUpdateLegalHeirRow(heir.id, { relationship })}
@@ -1551,7 +1559,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 {heir.name || '—'}
                               </td>
                               <td className="px-3 py-2 text-center font-mono">
-                                {toOdiaNumber(heir.age) || heir.age || '—'}
+                                {toOdiaNumber(ageOn(heir, caseAgeDate(caseData))) || '—'}
                               </td>
                               <td className="px-3 py-2">
                                 {heir.relationship || '—'}
@@ -1892,7 +1900,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 {storedAadhaar(heir) && <span className="block font-mono text-[0.85em] font-normal">Aadhaar {maskedAadhaar(storedAadhaar(heir))}</span>}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 text-center">
-                                {toOdiaNumber(heir.age) || heir.age}
+                                {toOdiaNumber(ageOn(heir, caseAgeDate(caseData)))}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5">
                                 {heir.relationship}

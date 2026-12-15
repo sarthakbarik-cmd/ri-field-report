@@ -15,6 +15,7 @@ import {
   User as FirebaseUser,
 } from 'firebase/auth';
 import { auth, googleProvider, db } from '../lib/firebase';
+import { withCaseBirthYears } from '../utils/person';
 import {
   CaseData,
   FarmerVerificationCase,
@@ -140,7 +141,7 @@ export const saveCloudCase = async (userId: string, caseData: CaseData): Promise
   assertOnline();
   try {
     const cleanCaseData: CaseData = {
-      ...caseData,
+      ...withCaseBirthYears(caseData),
       userId,
       updatedAt: new Date().toISOString(),
       pdfBase64: undefined, // Strip large blob for reliable fast sync
@@ -233,7 +234,7 @@ export const saveCloudFarmerCase = async (userId: string, farmerData: FarmerVeri
   assertOnline();
   try {
     const sanitized = JSON.parse(JSON.stringify({
-      ...farmerData,
+      ...withCaseBirthYears(farmerData),
       userId,
       moduleType: 'FARMER_VERIFICATION',
       updatedAt: new Date().toISOString(),
@@ -284,7 +285,7 @@ export const saveCloudLegalHeirCase = async (userId: string, legalHeirData: Lega
   assertOnline();
   try {
     const sanitized = JSON.parse(JSON.stringify({
-      ...legalHeirData,
+      ...withCaseBirthYears(legalHeirData),
       userId,
       moduleType: 'LEGAL_HEIR_ENQUIRY',
       updatedAt: new Date().toISOString(),
@@ -477,7 +478,7 @@ export const saveCloudColumn2CampRecord = async (
   try {
     const sanitized = JSON.parse(
       JSON.stringify({
-        ...record,
+        ...withCaseBirthYears(record),
         userId,
         moduleType: 'COLUMN_2_CAMP',
         updatedAt: new Date().toISOString(),

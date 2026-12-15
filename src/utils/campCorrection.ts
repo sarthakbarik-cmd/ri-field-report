@@ -2,6 +2,7 @@ import type {
   CampSignatureEntry, CaseData, Column2CampDeceasedRtGroup, Column2CampHeir, Column2CampRecord, LegalHeir, Witness,
 } from '../types';
 import { updateTenantsReviewed } from './bhulekhCorrection';
+import { personToCampHeir, personToLegalHeir, toPerson } from './person';
 
 /**
  * A Column 2 record is the only place a khata is entered. Its offline correction (the Khana-2 report set with
@@ -55,19 +56,12 @@ export function campReadiness(record: Column2CampRecord) {
   return problems;
 }
 
-const toLegalHeir = (h: Column2CampHeir, i: number, mouza: string): LegalHeir => ({
-  id: h.id, slNo: i + 1, name: h.name, fatherOrHusbandName: h.fatherOrHusbandName, relationship: h.relationship,
-  parentHeirId: h.parentHeirId || undefined, isDeceased: h.isDeceased, isClaimantLegalHeir: !h.isDeceased,
-  isApplicant: h.isApplicant, isPrimaryContact: h.isPrimaryContact, maritalStatus: h.maritalStatus,
-  phone: h.mobileNumber, aadhaarNo: h.aadhaarNumber, address: h.address || mouza || '', age: h.age,
-} as LegalHeir);
+// Both directions go through the shared person record, so sex, birth year, year of death and remarks carry over.
+const toLegalHeir = (h: Column2CampHeir, i: number, mouza: string, asOf?: string): LegalHeir =>
+  ({ ...personToLegalHeir(toPerson(h, i, asOf), { index: i, defaultAddress: mouza, asOf }), slNo: i + 1 });
 
-const toCampHeir = (h: LegalHeir, i: number, rtName: string): Column2CampHeir => ({
-  id: h.id || `cheir_${i}`, slNo: i + 1, name: h.name, fatherOrHusbandName: h.fatherOrHusbandName || rtName,
-  relationship: h.relationship as Column2CampHeir['relationship'], parentHeirId: h.parentHeirId || null,
-  isDeceased: Boolean(h.isDeceased), isApplicant: h.isApplicant ?? false, isPrimaryContact: h.isPrimaryContact,
-  maritalStatus: h.maritalStatus, mobileNumber: h.phone || '', aadhaarNumber: h.aadhaarNo || '', address: h.address || '', age: h.age || '',
-} as Column2CampHeir);
+const toCampHeir = (h: LegalHeir, i: number, rtName: string, asOf?: string): Column2CampHeir =>
+  ({ ...personToCampHeir(toPerson(h, i, asOf), { index: i, rtName, asOf }), slNo: i + 1, isApplicant: !h.isDeceased && Boolean(h.isApplicant) });
 
 const toWitnessEntry = (w: Witness): CampSignatureEntry => ({
   id: w.id, role: 'WITNESS', signerName: w.name, fatherOrHusbandName: w.fatherName || '', address: w.address || '',
@@ -117,7 +111,7 @@ export function buildCampCorrection(record: Column2CampRecord, base: CaseData): 
         ...(g.deceasedSex ? { deceasedSex: g.deceasedSex } : {}),
         ...(vaultFamilyId ? { vaultFamilyId } : {}),
         recordedTenantId: deceased[idx].id, recordedTenantName: deceased[idx].name, recordedTenantFatherName: deceased[idx].fatherOrHusbandName,
-        legalHeirs: g.heirs.map((h, i) => toLegalHeir(h, i, record.mouza)),
+        legalHeirs: g.heirs.map((h, i) => toLegalHeir(h, i, record.mouza, record.enquiryDate)),
       };
     }),
     verification: {
@@ -166,7 +160,7 @@ export function caseIntoRecord(saved: CaseData, record: Column2CampRecord): Colu
     return {
       ...(existing ?? {}), id, slNo: idx + 1,
       deceasedRtName: name, deceasedRtFatherName: correction.recordedTenantFatherName || existing?.deceasedRtFatherName || '',
-      heirs: (correction.legalHeirs ?? []).map((h, i) => toCampHeir(h, i, name)),
+      heirs: (correction.legalHeirs ?? []).map((h, i) => toCampHeir(h, i, name, saved.verification?.date || record.enquiryDate)),
       ...(correction.vaultFamilyId ? { vaultFamilyId: correction.vaultFamilyId } : {}),
     };
   });

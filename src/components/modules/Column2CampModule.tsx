@@ -1,3 +1,4 @@
+import { caseAgeDate } from '../../utils/person';
 import { PrintReportButton } from '../common/PrintReport';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
@@ -707,7 +708,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   };
 
   const handleApplyVaultGenealogy = (saved: SavedRtGenealogy, targetRtId?: string) => {
-    const imported = convertSavedToColumn2CampHeirs(saved, record.mouza);
+    const imported = convertSavedToColumn2CampHeirs(saved, record.mouza, caseAgeDate(record));
     const resolvedTargetId = targetRtId || vaultTargetRtId || rtGroups[0]?.id;
 
     setRecord((prev) => {
@@ -748,6 +749,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         sourceCaseId: record.id,
         sourceTenantId: rtGroup.id,
         vaultFamilyId: rtGroup.vaultFamilyId,
+        asOf: caseAgeDate(record),
         mouza: record.mouza,
         village: record.mouza,
         tahasil: record.tahasil,
@@ -816,7 +818,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     level: number
   ): React.ReactNode => {
     const update = (patch: Partial<Column2CampHeir>, confirmBranch = false) => handleUpdateHeir(rtGroupId, heir.id, patch, confirmBranch);
-    return <div key={heir.id}><HeirMemberCard member={{ ...heir, phone: heir.mobileNumber }} members={allRtHeirs} index={heir.slNo}
+    return <div key={heir.id}><HeirMemberCard member={{ ...heir, phone: heir.mobileNumber }} members={allRtHeirs} index={heir.slNo} asOf={caseAgeDate(record)}
       rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''} options={HEIR_RELATIONSHIPS}
       onName={name => update({ name })} onRelative={fatherOrHusbandName => update({ fatherOrHusbandName })}
       onRelationship={relationship => update({ relationship })}

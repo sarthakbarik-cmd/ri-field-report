@@ -92,7 +92,41 @@ export interface PlotDetail {
   sourcePage: number;
 }
 
-export interface LegalHeir {
+/** Fields every heir screen stores under the same name (see utils/person.ts). */
+export interface PersonSharedFields {
+  sex?: 'Male' | 'Female';
+  /** Year of birth (4 digits). */
+  birthYear?: string;
+  /** True when the birth year was worked out from a typed age. */
+  birthYearApprox?: boolean;
+  /** For a deceased member: year of death (4 digits). */
+  deathYear?: string;
+  remarks?: string;
+}
+
+/** The one person record exchanged between modules and kept in the RT Vault. */
+export interface PersonRecord extends PersonSharedFields {
+  id: string;
+  slNo?: number;
+  name: string;
+  relationship: string;
+  fatherOrHusbandName?: string;
+  parentHeirId?: string;
+  proofReference?: string;
+  statusVerified?: boolean;
+  isDeceased: boolean;
+  isApplicant?: boolean;
+  isPrimaryContact?: boolean;
+  maritalStatus?: string;
+  /** The age on the date the record was saved; prints work it out from birthYear. */
+  age?: number | string;
+  phone?: string;
+  /** The full Aadhaar number (prints show the last 4 digits only). */
+  aadhaarNo?: string;
+  address?: string;
+}
+
+export interface LegalHeir extends PersonSharedFields {
   maritalStatus?: string;
   isApplicant?: boolean;
   isPrimaryContact?: boolean;
@@ -152,24 +186,7 @@ export interface SavedRtGenealogy {
   village?: string;
   tahasil?: string;
   district?: string;
-  heirs: Array<{
-    id: string;
-    slNo?: number;
-    name: string;
-    relationship: string;
-    fatherOrHusbandName?: string;
-    parentHeirId?: string;
-    proofReference?: string;
-    statusVerified?: boolean;
-    isDeceased: boolean;
-    isApplicant?: boolean;
-    isPrimaryContact?: boolean;
-    maritalStatus?: string;
-    age?: number | string;
-    phone?: string;
-    aadhaarNo?: string;
-    address?: string;
-  }>;
+  heirs: PersonRecord[];
   totalHeirsCount: number;
   livingHeirsCount: number;
   sourceModule: 'KHANA_2' | 'PPAS' | 'LEGAL_HEIR_ENQUIRY' | 'COLUMN_2_CAMP' | 'MANUAL';
@@ -329,7 +346,7 @@ export interface RORExtractionResult {
 }
 
 // ==================== FARMER VERIFICATION & LAND SHARE (PPAS) TYPES ====================
-export interface FarmerHeirNode {
+export interface FarmerHeirNode extends PersonSharedFields {
   maritalStatus?: string;
   isPrimaryContact?: boolean;
   id: string;
@@ -438,7 +455,7 @@ export interface FarmerVerificationCase {
 
 // ==================== LEGAL HEIR CERTIFICATE ENQUIRY MODULE TYPES ====================
 
-export interface LegalHeirMember {
+export interface LegalHeirMember extends PersonSharedFields {
   address?: string;
   isPrimaryContact?: boolean;
   id: string;
@@ -632,7 +649,7 @@ export interface DisasterEventConfig {
 
 // ==================== COLUMN 2 CAMP (ANNEXURE-II FIELD COLLECTION) TYPES ====================
 
-export interface Column2CampHeir {
+export interface Column2CampHeir extends PersonSharedFields {
   maritalStatus?: string;
   isPrimaryContact?: boolean;
   id: string;

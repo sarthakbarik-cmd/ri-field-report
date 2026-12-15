@@ -1,4 +1,4 @@
-import { canonicalHeirRelationship } from '../utils/heirLineage';
+import { personToCampHeir, personToFarmerNode, personToLegalHeir, toPerson } from '../utils/person';
 import {
   collection,
   doc,
@@ -219,25 +219,14 @@ export async function saveRtGenealogyFromKhana2(
   rtName: string,
   rtFatherOrHusbandName: string,
   legalHeirs: LegalHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; sourceCampFamily?: CampFamilySource; vaultFamilyId?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; sourceCampFamily?: CampFamilySource; vaultFamilyId?: string; asOf?: string }
 ): Promise<FamilySaveResult | null> {
   if (!rtName || legalHeirs.length === 0) return null;
 
-  const mappedHeirs = legalHeirs.map((lh, idx) => ({
-    id: lh.id || `heir_${Date.now()}_${idx}`,
-    slNo: lh.slNo || idx + 1,
-    name: lh.name,
-    relationship: lh.relationship,
-    fatherOrHusbandName: lh.fatherOrHusbandName || lh.parentHeirName || rtName,
-    parentHeirId: lh.parentHeirId,
-    isDeceased: Boolean(lh.isDeceased),
-    isApplicant: lh.isApplicant,
-    isPrimaryContact: lh.isPrimaryContact,
-    maritalStatus: lh.maritalStatus,
-    age: lh.age,
-    phone: lh.phone,
-    address: lh.address,
-  }));
+  const mappedHeirs = legalHeirs.map((heir, idx) => {
+    const person = toPerson(heir, idx, meta?.asOf);
+    return { ...person, id: heir.id || `heir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
+  });
 
   const entry: FamilyDraft = {
     rtName,
@@ -263,25 +252,14 @@ export async function saveRtGenealogyFromPpas(
   rtName: string,
   rtFatherOrHusbandName: string,
   farmerHeirs: FarmerHeirNode[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string; asOf?: string }
 ): Promise<SavedRtGenealogy | null> {
   if (!rtName || farmerHeirs.length === 0) return null;
 
-  const mappedHeirs = farmerHeirs.map((fh, idx) => ({
-    id: fh.id || `fheir_${Date.now()}_${idx}`,
-    slNo: idx + 1,
-    name: fh.name,
-    relationship: fh.relationship,
-    fatherOrHusbandName: fh.fatherOrHusbandName || rtName,
-    parentHeirId: fh.parentHeirId,
-    isDeceased: Boolean(fh.isDeceased),
-    isApplicant: Boolean(fh.isApplicant),
-    isPrimaryContact: fh.isPrimaryContact,
-    maritalStatus: fh.maritalStatus,
-    age: fh.age,
-    phone: fh.phone,
-    address: fh.address,
-  }));
+  const mappedHeirs = farmerHeirs.map((heir, idx) => {
+    const person = toPerson(heir, idx, meta?.asOf);
+    return { ...person, id: heir.id || `fheir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
+  });
 
   return await saveRtGenealogy({
     rtName,
@@ -305,26 +283,14 @@ export async function saveRtGenealogyFromColumn2Camp(
   rtName: string,
   rtFatherOrHusbandName: string,
   campHeirs: Column2CampHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string }
+  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string; asOf?: string }
 ): Promise<SavedRtGenealogy | null> {
   if (!rtName || campHeirs.length === 0) return null;
 
-  const mappedHeirs = campHeirs.map((ch, idx) => ({
-    id: ch.id || `cheir_${Date.now()}_${idx}`,
-    slNo: ch.slNo || idx + 1,
-    name: ch.name,
-    relationship: ch.relationship,
-    fatherOrHusbandName: ch.fatherOrHusbandName || rtName,
-    parentHeirId: ch.parentHeirId || undefined,
-    isDeceased: Boolean(ch.isDeceased),
-    isApplicant: Boolean(ch.isApplicant),
-    isPrimaryContact: ch.isPrimaryContact,
-    maritalStatus: ch.maritalStatus,
-    age: ch.age,
-    phone: ch.mobileNumber,
-    aadhaarNo: ch.aadhaarNumber,
-    address: ch.address,
-  }));
+  const mappedHeirs = campHeirs.map((heir, idx) => {
+    const person = toPerson(heir, idx, meta?.asOf);
+    return { ...person, id: heir.id || `cheir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
+  });
 
   return await saveRtGenealogy({
     rtName,
@@ -499,78 +465,23 @@ export async function deleteSavedGenealogy(id: string): Promise<void> {
 
 // ==================== CONVERSION ADAPTERS ====================
 
-/**
- * Converts a SavedRtGenealogy into Khana-2 LegalHeir array
- */
-export function convertSavedToLegalHeirs(
-  saved: SavedRtGenealogy,
-  defaultAddress?: string
-): LegalHeir[] {
-  return saved.heirs.map((h, idx) => ({
-    id: h.id || `heir_${Date.now()}_${idx}`,
-    slNo: h.slNo || idx + 1,
-    name: h.name,
-    fatherOrHusbandName: h.fatherOrHusbandName || saved.rtName,
-    relationship: (canonicalHeirRelationship(h.relationship) || 'Son') as LegalHeir['relationship'],
-    parentHeirId: h.parentHeirId,
-    isDeceased: Boolean(h.isDeceased),
-    isClaimantLegalHeir: !h.isDeceased,
-    isApplicant: h.isApplicant,
-    isPrimaryContact: h.isPrimaryContact,
-    maritalStatus: h.maritalStatus,
-    age: h.age ?? '',
-    phone: h.phone || '',
-    ...(h.aadhaarNo ? { aadhaarNo: h.aadhaarNo } : {}),
-    address: h.address || defaultAddress || '',
-  }));
+/** A Vault family's people. Ages saved before birth years were kept were true on the family's last save. */
+const vaultPeople = (saved: SavedRtGenealogy) => saved.heirs.map((heir, index) => toPerson(heir, index, saved.updatedAt));
+const noApplicant = (saved: SavedRtGenealogy) => !saved.heirs.some(heir => heir.isApplicant);
+
+/** A Vault family as offline Khana-2 heirs. `asOf`: the receiving case's enquiry date, for ages. */
+export function convertSavedToLegalHeirs(saved: SavedRtGenealogy, defaultAddress?: string, asOf?: string): LegalHeir[] {
+  return vaultPeople(saved).map((person, index) => personToLegalHeir(person, { index, rtName: saved.rtName, defaultAddress, asOf }));
 }
 
-/**
- * Converts a SavedRtGenealogy into PPAS FarmerHeirNode array
- */
-export function convertSavedToFarmerHeirNodes(
-  saved: SavedRtGenealogy,
-  defaultAddress?: string
-): FarmerHeirNode[] {
-  return saved.heirs.map((h, idx) => ({
-    id: h.id || `fheir_${Date.now()}_${idx}`,
-    name: h.name,
-    relationship: (canonicalHeirRelationship(h.relationship) || 'Son') as LegalHeir['relationship'],
-    fatherOrHusbandName: h.fatherOrHusbandName || saved.rtName,
-    parentHeirId: h.parentHeirId,
-    isDeceased: Boolean(h.isDeceased),
-    isApplicant: !h.isDeceased && (h.isApplicant ?? (!saved.heirs.some(heir => heir.isApplicant) && idx === 0)),
-    isPrimaryContact: h.isPrimaryContact,
-    maritalStatus: h.maritalStatus,
-    age: h.age ?? '',
-    phone: h.phone || '',
-    ...(h.aadhaarNo ? { aadhaarNo: h.aadhaarNo } : {}),
-    address: h.address || defaultAddress || '',
-  }));
+/** A Vault family as PPAS heirs (Legal Heir uses these for its family tree). */
+export function convertSavedToFarmerHeirNodes(saved: SavedRtGenealogy, defaultAddress?: string, asOf?: string): FarmerHeirNode[] {
+  return vaultPeople(saved).map((person, index) =>
+    personToFarmerNode(person, { index, rtName: saved.rtName, defaultAddress, asOf }, noApplicant(saved)));
 }
 
-/**
- * Converts a SavedRtGenealogy into Column 2 Camp Annexure-II Column2CampHeir array
- */
-export function convertSavedToColumn2CampHeirs(
-  saved: SavedRtGenealogy,
-  defaultAddress?: string
-): Column2CampHeir[] {
-  return saved.heirs.map((h, idx) => ({
-    id: h.id || `cheir_${Date.now()}_${idx}`,
-    slNo: h.slNo || idx + 1,
-    name: h.name,
-    relationship: ((canonicalHeirRelationship(h.relationship) === 'Widow' ? 'Wife' : canonicalHeirRelationship(h.relationship)) || 'Son') as Column2CampHeir['relationship'],
-    fatherOrHusbandName: h.fatherOrHusbandName || saved.rtName,
-    parentHeirId: h.parentHeirId || null,
-    isDeceased: Boolean(h.isDeceased),
-    isApplicant: !h.isDeceased && (h.isApplicant ?? (!saved.heirs.some(heir => heir.isApplicant) && idx === 0)),
-    isPrimaryContact: h.isPrimaryContact,
-    maritalStatus: h.maritalStatus,
-    age: h.age ?? '',
-    mobileNumber: h.phone || '',
-    aadhaarNumber: h.aadhaarNo || '',
-    address: h.address || defaultAddress || '',
-  }));
+/** A Vault family as Column 2 Annexure-II heirs. */
+export function convertSavedToColumn2CampHeirs(saved: SavedRtGenealogy, defaultAddress?: string, asOf?: string): Column2CampHeir[] {
+  return vaultPeople(saved).map((person, index) =>
+    personToCampHeir(person, { index, rtName: saved.rtName, defaultAddress, asOf }, noApplicant(saved)));
 }
-

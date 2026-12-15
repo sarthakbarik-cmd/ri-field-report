@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { GitBranch, Plus, Skull, Trash2 } from 'lucide-react';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { canonicalHeirRelationship, inferredBranch } from '../../utils/heirLineage';
+import { ageOn, fromTypedAge, fromTypedBirthYear, withBirthYear, yearDigits } from '../../utils/person';
 
 export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
   return <div className="flex flex-wrap items-center gap-2">
@@ -153,18 +154,56 @@ export function HeirRelationshipSelect<T extends string>({ value, options, onVal
   );
 }
 
-type HeirDetails = { age?: string | number; maritalStatus?: string; phone?: string; address?: string };
+type HeirDetails = { age?: string | number; birthYear?: string; birthYearApprox?: boolean; deathYear?: string; isDeceased?: boolean; maritalStatus?: string; phone?: string; address?: string };
 type CardMember = Member & HeirDetails & { isApplicant?: boolean; isPrimaryContact?: boolean };
 
 const maritalOptions = [
   ['ବିବାହିତ', 'Married'], ['ଅବିବାହିତ', 'Unmarried'], ['ବିଧବା', 'Widow'], ['ବିପତ୍ନୀକ', 'Widower'],
 ] as const;
 
+/**
+ * Age and birth year: type either, the other fills in. A birth year worked out from an age is marked
+ * approx. Old cases with only an age show the worked-out birth year straight away (saved with the case).
+ */
+function AgeFields({ member, asOf, deceased, onDetails, field }: {
+  member: CardMember; asOf?: string; deceased: boolean; onDetails: (value: HeirDetails) => void; field: string;
+}) {
+  const aged = withBirthYear(member, asOf);
+  // For a deceased member with a year of death, the age is the age at death.
+  const atDeath = deceased && member.deathYear?.length === 4;
+  const ageDate = atDeath ? member.deathYear : asOf;
+  return <>
+    <label>{atDeath ? 'Age at death (ମୃତ୍ୟୁ ବେଳେ ବୟସ)' : deceased ? 'Age (ବୟସ)' : 'Age on enquiry date (ବୟସ)'}
+      <HeirInput field="age" value={ageOn({ ...aged, isDeceased: deceased }, asOf) || String(member.age ?? '')}
+        onValueChange={age => onDetails(fromTypedAge(age, ageDate))} placeholder="" className={field} />
+    </label>
+    <label>Birth year (ଜନ୍ମ ବର୍ଷ){aged.birthYear && aged.birthYearApprox &&
+      <span className="ml-1 font-normal text-slate-600" data-birth-approx>approx. (ପ୍ରାୟ)</span>}
+      <input aria-label="Birth year (ଜନ୍ମ ବର୍ଷ)" inputMode="numeric" maxLength={4} value={aged.birthYear ?? ''}
+        onChange={event => onDetails(fromTypedBirthYear(yearDigits(event.target.value), asOf, { ...aged, isDeceased: deceased }))} className={field} />
+    </label>
+    {deceased && <label>Year of death (ମୃତ୍ୟୁ ବର୍ଷ)
+      <input aria-label="Year of death (ମୃତ୍ୟୁ ବର୍ଷ)" inputMode="numeric" maxLength={4} value={member.deathYear ?? ''}
+        onChange={event => {
+          const deathYear = yearDigits(event.target.value);
+          // Keep the stored age in step with the birth year (the age at death once the year is complete).
+          // An old member's worked-out birth year is saved first, so the new age cannot move it.
+          onDetails({ deathYear, ...(aged.birthYear ? {
+            birthYear: aged.birthYear, birthYearApprox: Boolean(aged.birthYearApprox),
+            age: ageOn({ ...aged, deathYear, isDeceased: true }, asOf),
+          } : {}) });
+        }} className={field} />
+    </label>}
+  </>;
+}
+
 export function HeirMemberCard<R extends string>({
   member, members, index, rootName, options, onName, onRelative, onRelationship,
-  onDetails, onStatus, onBlur, onParent, onRemove, onApplicant, onContact, branch, extra, children,
+  onDetails, onStatus, onBlur, onParent, onRemove, onApplicant, onContact, branch, extra, children, asOf,
 }: {
   member: CardMember; members: CardMember[]; index: number; rootName: string;
+  /** The case's enquiry date: a typed age is the age on this date. */
+  asOf?: string;
   options: readonly (R | { value: R; label: string })[];
   onName: (value: string) => void; onRelative: (value: string) => void;
   onRelationship: (value: R) => void; onDetails: (value: HeirDetails) => void;
@@ -219,9 +258,7 @@ export function HeirMemberCard<R extends string>({
     <details className="text-xs">
       <summary className="cursor-pointer font-semibold">Additional details (ଅତିରିକ୍ତ ବିବରଣୀ)</summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <label>Age (ବୟସ)
-          <HeirInput field="age" value={String(member.age ?? '')} onValueChange={age => onDetails({ age })} placeholder="" className={field} />
-        </label>
+        <AgeFields member={member} asOf={asOf} deceased={!!deceased} onDetails={onDetails} field={field} />
         <label>Marital status (ବୈବାହିକ ସ୍ଥିତି)
           <select value={member.maritalStatus ?? ''} onChange={event => onDetails({ maritalStatus: event.target.value })} className={field}>
             <option value="">—</option>

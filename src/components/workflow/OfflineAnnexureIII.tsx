@@ -1,3 +1,4 @@
+import { ageOn, caseAgeDate } from '../../utils/person';
 import type { CaseData, LegalHeir, RecordedTenant } from '../../types';
 
 type Row = { tenant: RecordedTenant; status: string; heir?: LegalHeir; treeNumber?: number; relativeRole?: string };
@@ -109,7 +110,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
           {page.map(({ tenant, status, heir, treeNumber, relativeRole }, rowIndex) => (
             <tr key={rowIndex}>
               {[tenant.serialNo, tenant.name, status, heir?.name,
-                heir?.fatherOrHusbandName || heir?.parentHeirName, relativeRole, heir?.age,
+                heir?.fatherOrHusbandName || heir?.parentHeirName, relativeRole, heir && ageOn(heir, caseAgeDate(caseData)),
                 [heir?.address, heir?.phone && `ମୋବାଇଲ ${heir.phone}`].filter(Boolean).join(' · '),
                 heir?.relationship === 'Other' ? heir.relationshipOther || heir.relationship : heir?.relationship,
                 treeNumber].map((value, column) => <td key={column} className={cell}>{value ?? ''}</td>)}

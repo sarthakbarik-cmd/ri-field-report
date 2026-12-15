@@ -260,7 +260,7 @@ export function PreSettlementMutation({ language }: { language: 'or' | 'en' }) {
           return <div key={item.id} className="space-y-2 rounded border p-3">
             <Fields fields={[[ 'status','Root status',['Unverified','Alive','Deceased']],['deathDate','Verified date of death'],['proof','Supporting record']]}
               row={{ status: item.status, deathDate: item.deathDate, proof: item.proof }} update={update} />
-            <LrmsGenealogy required evidence rootStatus={item.status} language={language} family={item.tree} onChange={tree => { if (tree) update({ tree }); }} />
+            <LrmsGenealogy required evidence rootStatus={item.status} asOf={record.findings?.visitDate} language={language} family={item.tree} onChange={tree => { if (tree) update({ tree }); }} />
             {uid && <button className={button} type="button" disabled={busy || !item.tree.root.trim() || !item.tree.members.some(member => member.name.trim())}
               onClick={() => void perform(async () => {
                 if (!window.confirm('Save this reviewed family to the Genealogy Vault? Case-specific findings remain in LRMS.')) return;

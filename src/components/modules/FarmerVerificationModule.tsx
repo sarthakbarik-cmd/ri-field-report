@@ -1,3 +1,4 @@
+import { caseAgeDate, sharedPersonFields } from '../../utils/person';
 import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
@@ -172,7 +173,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
 
   // Apply saved genealogy from vault to current case
   const handleApplySavedGenealogy = (saved: SavedRtGenealogy) => {
-    const converted = convertSavedToFarmerHeirNodes(saved, caseData.applicantAddress);
+    const converted = convertSavedToFarmerHeirNodes(saved, caseData.applicantAddress, caseAgeDate(caseData));
     setCaseData((prev) => {
       const applicantNode = converted.find((h) => h.isApplicant) || converted.find((h) => !h.isDeceased);
       return {
@@ -206,6 +207,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         sourceCaseId: caseData.id,
         sourceTenantId: caseData.selectedRtId,
         vaultFamilyId: caseData.vaultFamilyId,
+        asOf: caseAgeDate(caseData),
         mouza: caseData.mouza,
         village: caseData.village,
         tahasil: caseData.tahasil,
@@ -854,6 +856,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         isDeceased: !!lh.isDeceased,
         isApplicant: idx === 0, // default first heir as applicant
         age: lh.age,
+        ...sharedPersonFields(lh),
         address: lh.address,
       };
     });
@@ -890,7 +893,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     level: number
   ) => {
     const share = computedHeirs.find(heir => heir.id === node.id);
-    return <div key={node.id}><HeirMemberCard member={node} members={caseData.heirs}
+    return <div key={node.id}><HeirMemberCard member={node} members={caseData.heirs} asOf={caseAgeDate(caseData)}
       index={caseData.heirs.findIndex(heir => heir.id === node.id) + 1}
       rootName={caseData.recordedTenantName} options={PPAS_HEIR_RELATIONSHIPS[Math.min(level, 4) - 1]}
       onName={name => handleUpdateHeir(node.id, { name })}

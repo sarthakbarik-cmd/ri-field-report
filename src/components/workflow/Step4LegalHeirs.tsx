@@ -1,5 +1,6 @@
 import { StepFooter } from '../common/Navigation';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
+import { caseAgeDate } from '../../utils/person';
 import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, inferDeceasedSex, quickHeirPreset, type DeceasedSex, type QuickHeirKind } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
@@ -48,6 +49,8 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
   language,
 }) => {
   const doc = caseData.rorDocument;
+  // Typed ages are ages on the enquiry date.
+  const ageDate = caseAgeDate(caseData);
   const tenants = caseData.recordedTenants;
   const selectedRTIds = caseData.selectedRTIds || [];
 
@@ -163,7 +166,8 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     if (!activeRT) return;
     const importedHeirs = convertSavedToLegalHeirs(
       saved,
-      doc.mouza ? `At/PO: ${doc.mouza}, Dist: ${doc.district}` : ''
+      doc.mouza ? `At/PO: ${doc.mouza}, Dist: ${doc.district}` : '',
+      ageDate
     );
 
     setCorrections((prev) =>
@@ -209,6 +213,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
           village: doc.village,
           tahasil: doc.tahasil,
           district: doc.district,
+          asOf: ageDate,
         }
       );
 
@@ -709,7 +714,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
             <div className="space-y-4">
               {orderHeirCards<LegalHeir>(activeCorrection.legalHeirs).map(({ member: heir }, index) => (
                 <div key={heir.id}><HeirMemberCard member={heir} members={activeCorrection.legalHeirs} index={index + 1}
-                  rootName={activeRT.name} options={HEIR_RELATIONSHIPS}
+                  rootName={activeRT.name} asOf={ageDate} options={HEIR_RELATIONSHIPS}
                   onName={value => handleHeirChange(heir.id, 'name', value)}
                   onRelative={value => handleHeirChange(heir.id, 'fatherOrHusbandName', value)}
                   onRelationship={value => handleHeirChange(heir.id, 'relationship', value)}

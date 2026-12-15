@@ -1,38 +1,26 @@
-import type { CaseData, Column2CampRecord, FarmerVerificationCase, LegalHeirEnquiryCase, SavedRtGenealogy } from '../types';
+import type { CaseData, Column2CampRecord, FarmerVerificationCase, LegalHeirEnquiryCase } from '../types';
 import { saveCompletedFamily } from './rtGenealogyRegistryService';
+import { toPerson } from '../utils/person';
 
 type Family = Parameters<typeof saveCompletedFamily>[1];
 type CaseKind = Exclude<Family['sourceModule'], 'MANUAL'>;
 type Source = { kind: CaseKind; data: CaseData | Column2CampRecord | FarmerVerificationCase | LegalHeirEnquiryCase };
 
-type Heir = Omit<Partial<SavedRtGenealogy['heirs'][number]>, 'parentHeirId'> & {
-  parentHeirId?: string | null; mobileNumber?: string; aadhaarNumber?: string; parentHeirName?: string; livingStatus?: string;
-};
+type Heir = Parameters<typeof toPerson>[0];
 
 export function collectSavedFamilies(source: Source): Family[] {
   const { kind, data } = source;
   if (!data.id) return [];
+  // The date the typed ages were true on, for members with no birth year yet.
+  const asOf = kind === 'KHANA_2' ? ((data as CaseData).verification?.date || (data as CaseData).sourceAnnexureII?.enquiryDate || data.createdAt)
+    : (data as Column2CampRecord | FarmerVerificationCase | LegalHeirEnquiryCase).enquiryDate || data.createdAt;
   function family(rtName: string | undefined, relative: string | undefined, heirs: Heir[] = [], tenantId?: string,
     sourceCampFamily?: Family['sourceCampFamily'], vaultFamilyId?: string) {
     const name = rtName?.trim();
     if (!name) return [];
-    const people = heirs.flatMap((heir, index) => heir?.name?.trim() ? [{
-      id: heir.id || `recovered-heir-${index + 1}`,
-      slNo: heir.slNo ?? index + 1,
-      name: heir.name.trim(),
-      relationship: heir.relationship ?? '',
-      fatherOrHusbandName: heir.fatherOrHusbandName || heir.parentHeirName,
-      parentHeirId: heir.parentHeirId || undefined,
-      isDeceased: Boolean(heir.isDeceased || heir.livingStatus === 'Deceased'),
-      isApplicant: heir.isApplicant,
-      isPrimaryContact: heir.isPrimaryContact,
-      maritalStatus: heir.maritalStatus,
-      age: heir.age,
-      phone: heir.phone || heir.mobileNumber,
-      // The full Aadhaar is shared through the Vault (prints mask it).
-      ...((heir.aadhaarNo || heir.aadhaarNumber) ? { aadhaarNo: heir.aadhaarNo || heir.aadhaarNumber } : {}),
-      address: heir.address,
-    }] : []);
+    // The shared person record: sex, birth year, year of death and remarks reach the Vault too.
+    const people = heirs.flatMap((heir, index) => heir?.name?.trim()
+      ? [{ ...toPerson(heir, index, asOf), id: heir.id || `recovered-heir-${index + 1}` }] : []);
     if (!people.length) return [];
     const land = kind === 'KHANA_2' ? (data as CaseData).rorDocument : data as Column2CampRecord;
     return [{

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { PersonSharedFields } from '../../types';
 import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, quickHeirPreset, type DeceasedSex } from '../common/HeirEntryControls';
 import { RevenueLineGenealogyTree, type GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
@@ -6,14 +7,16 @@ import { useAuth } from '../../lib/AuthContext';
 import { convertSavedToLegalHeirs } from '../../services/rtGenealogyRegistryService';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 
-type Member = Omit<GenericGenealogyNode, 'age'> & { age?: string | number; phone?: string; address?: string; maritalStatus?: string; isPrimaryContact?: boolean; proofReference?: string; statusVerified?: boolean };
+type Member = Omit<GenericGenealogyNode, 'age'> & PersonSharedFields & { age?: string | number; phone?: string; address?: string; maritalStatus?: string; isPrimaryContact?: boolean; proofReference?: string; statusVerified?: boolean };
 /** rootSex: the deceased's sex as set by the RI, for the wife / husband quick-add button. */
 export type MutationFamily = { root: string; rootSex?: DeceasedSex; members: Member[] };
 type Language = 'or' | 'en';
 const relationships: string[] = [...HEIR_RELATIONSHIPS];
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 
-export function LrmsGenealogy({ language, family, onChange, required = false, evidence = false, rootStatus }: {
+export function LrmsGenealogy({ language, family, onChange, required = false, evidence = false, rootStatus, asOf }: {
+  /** The enquiry date, when the case has one: typed ages are ages on it (otherwise today). */
+  asOf?: string;
   language: Language; evidence?: boolean; rootStatus?: string; family: MutationFamily | undefined; required?: boolean; onChange: (value: MutationFamily | undefined) => void;
 }) {
   const { user } = useAuth();
@@ -55,7 +58,7 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
         onDeceasedSex={rootSex => onChange({ ...family, rootSex })}
         onQuickAdd={kind => add(false, '', undefined, quickHeirPreset(kind, { sex: family.rootSex, name: family.root }))} />
       {orderHeirCards(family.members).map(({ member }, index) => <div key={member.id}>
-        <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} options={evidence ? [...relationships, 'Unverified'] : relationships}
+        <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} asOf={asOf} options={evidence ? [...relationships, 'Unverified'] : relationships}
           onName={name => update(member.id, { name })} onRelative={fatherOrHusbandName => update(member.id, { fatherOrHusbandName })}
           onRelationship={relationship => update(member.id, { relationship })} onDetails={details => update(member.id, details)}
           onStatus={isDeceased => update(member.id, { isDeceased })} onBlur={() => update(member.id, {}, true)}
@@ -81,7 +84,7 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
       <RtGenealogyVaultModal isOpen={vault} language={language} onClose={() => setVault(false)}
         currentRtName={family.root} onSelectGenealogy={saved => {
           if (family.members.length && !window.confirm(t('Replace this case’s family tree with the selected Vault entry?', 'ଏହି ମାମଲାର ବଂଶାବଳୀ ବଦଳାଇବେ କି?'))) return;
-          onChange({ root: saved.rtName, members: convertSavedToLegalHeirs(saved).map(member => ({
+          onChange({ root: saved.rtName, members: convertSavedToLegalHeirs(saved, undefined, asOf).map(member => ({
             ...member, age: member.age || undefined,
           })) });
           setVault(false);
