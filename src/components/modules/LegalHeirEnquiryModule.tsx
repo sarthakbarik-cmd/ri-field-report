@@ -5,13 +5,12 @@ import { VaultUpdatePrompt } from '../common/VaultUpdatePrompt';
 import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
-import { saveRtGenealogy } from '../../services/rtGenealogyRegistryService';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import type { CorrectionKhata } from './BhulekhKhataLookup';
 import type { CaseReportPreview } from '../common/CaseDispatchPanel';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, type QuickHeirKind } from '../common/HeirEntryControls';
-import { collectSavedFamilies, saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
+import { linkFields, saveCaseFamilies, vaultBehindMessage } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import { maskedAadhaar, storedAadhaar } from '../../utils/aadhaar';
 import { heirClassOf, heirSex, laterClassHeirs, noClassReason, religionChoices, sortHeirsByClass, successionClassChoices, usesSuccessionClasses } from '../../utils/heirClass';
@@ -506,7 +505,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   }
 
   // Save active case (Local + Cloud + RT Vault update)
-  const handleSaveCase = async (extra: Partial<LegalHeirEnquiryCase> = {}): Promise<boolean> => {
+  const handleSaveCase = async (): Promise<boolean> => {
     if (legalLocked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report to change it.' });
       return false;
@@ -518,9 +517,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     const wasCompleted = caseData.status !== 'Draft';
     const isReportGenerated = activeTab === 'report' || wasCompleted;
     const savedAt = new Date().toISOString();
-    const updated: LegalHeirEnquiryCase = {
+    let updated: LegalHeirEnquiryCase = {
       ...caseData,
-      ...extra,
       status: wasCompleted ? caseData.status : isReportGenerated ? 'Report Generated' : 'Draft',
       ...(isReportGenerated ? { reportCompletedAt: caseData.reportCompletedAt || (wasCompleted && caseData.updatedAt) || savedAt } : {}),
       updatedAt: savedAt,
@@ -528,6 +526,16 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         caseData.statutoryRemark ||
         generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length),
     };
+
+    // Every save also saves the family to the RT Vault, and records the Vault version the case now matches.
+    let vaultNotice = '';
+    try {
+      const [link] = await saveCaseFamilies(user.uid, { kind: 'LEGAL_HEIR_ENQUIRY', data: updated });
+      updated = { ...updated, ...linkFields(link) };
+      if (link?.behind) vaultNotice = vaultBehindMessage;
+    } catch {
+      vaultNotice = 'Case saved. The family could not be saved to the RT Vault. Save again to retry.';
+    }
 
     try {
       await saveCloudLegalHeirCase(user.uid, updated);
@@ -541,26 +549,15 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     setCaseData(updated);
     unsaved.markSaved(updated);
 
-    if (isReportGenerated) {
-      try {
-        await saveFamiliesFromCompletedCase(user.uid, { kind: 'LEGAL_HEIR_ENQUIRY', data: updated });
-      } catch {
-        setActionNotice({ type: 'error', message: 'Case saved. The family Vault could not sync. Save the report again to retry.' });
-        return false;
-      }
+    if (vaultNotice) {
+      setActionNotice({ type: 'error', message: vaultNotice });
+      if (isReportGenerated && !vaultNotice.includes('newer details')) return false;
     }
 
     loadAllSavedCases();
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
     return true;
-  };
-
-  /** Record which Vault family version this case matches, and save the case so no false "Unsaved changes" shows. */
-  const saveVaultLink = async (vaultFamilyId: string, revision?: number): Promise<boolean> => {
-    const link = { vaultFamilyId, vaultFamilyRevision: revision ?? 1 };
-    setCaseData(previous => ({ ...previous, ...link }));
-    return legalLocked ? true : handleSaveCase(link);
   };
 
   // Start a fresh new case
@@ -1448,18 +1445,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
               {/* Section 4: Live Interactive Genealogy Tree & Table-First Data Entry */}
               <div className="space-y-6">
                 
-                {user && <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)}
-                  disabled={!caseData.deceasedName.trim() || !caseData.legalHeirs.some(heir => heir.name.trim())}
-                  onSave={() => {
-                    const [family] = collectSavedFamilies({ kind: 'LEGAL_HEIR_ENQUIRY', data: caseData });
-                    if (!family) return;
-                    void saveRtGenealogy(family).then(async record => {
-                      if (await saveVaultLink(record.id, record.revision)) {
-                        setActionNotice({ type: 'success', message: 'Saved family to the RT Vault and saved this case.' });
-                      }
-                    })
-                      .catch((error: unknown) => setActionNotice({ type: 'error', message: error instanceof Error ? error.message : 'Could not save family to the RT Vault.' }));
-                  }} />}
+                {user && <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} />}
                 <HeirTreePreview rootName={caseData.deceasedName} members={caseData.legalHeirs} />
                 <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
                   <div data-deceased-law className="grid gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs sm:grid-cols-2">
@@ -1504,8 +1490,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         person => personToMember(person, { asOf: caseAgeDate(previous) }));
                       return { ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1, legalHeirs,
                         genealogyTree: autoSyncTableToTreeNodes(legalHeirs, previous.deceasedName, previous.deceasedFatherHusband) };
-                    })}
-                    onKeep={saved => void saveVaultLink(saved.id, saved.revision)} />
+                    })} />
                   <HeirEntryHeader screen="legalHeir" onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={quickAddHeir}
                     deceasedSex={caseData.deceasedGender} disabled={!caseData.deceasedGender || !caseData.deceasedReligion} />
                   {(!caseData.deceasedGender || !caseData.deceasedReligion) &&

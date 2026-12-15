@@ -87,6 +87,8 @@ type FamilyDraft = Omit<SavedRtGenealogy, 'id' | 'matchKey' | 'createdAt' | 'upd
   id?: string;
   /** The Vault family the case imported. When set and still in the Vault, that family is updated. */
   vaultFamilyId?: string;
+  /** The Vault version the case last matched. If the Vault has moved past it, the save leaves the Vault alone. */
+  knownRevision?: number;
 };
 
 function sourceFamilyId(module: SavedRtGenealogy['sourceModule'], caseId: string, tenantId = 'primary') {
@@ -113,7 +115,8 @@ function familyContent(record: Pick<SavedRtGenealogy, 'rtName' | 'rtFatherOrHusb
   })));
 }
 
-export type FamilySaveResult = { id: string; outcome: 'created' | 'updated' | 'unchanged'; record: SavedRtGenealogy };
+/** 'behind': another case changed the family after this case last matched it, so the Vault was left as it is. */
+export type FamilySaveResult = { id: string; outcome: 'created' | 'updated' | 'unchanged' | 'behind'; record: SavedRtGenealogy };
 
 /**
  * The single way families are written to the Vault.
@@ -124,7 +127,7 @@ export type FamilySaveResult = { id: string; outcome: 'created' | 'updated' | 'u
  */
 export async function saveFamily(uid: string, entry: FamilyDraft): Promise<FamilySaveResult> {
   if (requireOnlineUser('save families to the Vault') !== uid) throw new Error('The signed-in account changed.');
-  const { vaultFamilyId, ...draft } = entry;
+  const { vaultFamilyId, knownRevision, ...draft } = entry;
   const now = new Date().toISOString();
   const rtName = draft.rtName.trim();
   const rtFatherOrHusbandName = (draft.rtFatherOrHusbandName || '').trim();
@@ -167,6 +170,10 @@ export async function saveFamily(uid: string, entry: FamilyDraft): Promise<Famil
       if (sourceIsNew) transaction.update(ref, { sources: JSON.parse(JSON.stringify(sources)) });
       return { id: ref.id, outcome: 'unchanged' as const, record: { ...existing, sources } };
     }
+    // Never overwrite details another case added since this case last matched the Vault.
+    if (existing && knownRevision !== undefined && (existing.revision ?? 1) > knownRevision) {
+      return { id: ref.id, outcome: 'behind' as const, record: existing };
+    }
 
     const revision = (existing?.revision ?? (existing ? 1 : 0)) + 1;
     if (existing) {
@@ -197,12 +204,7 @@ export async function saveFamily(uid: string, entry: FamilyDraft): Promise<Famil
   });
 }
 
-/** Families from completed cases. Returns true when a new family was added. */
-export async function saveCompletedFamily(uid: string, entry: FamilyDraft): Promise<boolean> {
-  return (await saveFamily(uid, entry)).outcome === 'created';
-}
-
-/** Manual "Save to Vault" buttons. */
+/** Saves one family to the Vault for the signed-in user (Pre-Settlement Mutation). */
 export async function saveRtGenealogy(entry: FamilyDraft): Promise<SavedRtGenealogy> {
   const uid = requireOnlineUser('save families to the Vault');
   try {
@@ -211,101 +213,6 @@ export async function saveRtGenealogy(entry: FamilyDraft): Promise<SavedRtGeneal
     console.error('Saving family to the Vault failed:', err);
     throw new Error('The family was not saved to the Vault. Check your connection and try again.');
   }
-}
-
-/**
- * Save from Khana-2 LegalHeir array
- */
-export async function saveRtGenealogyFromKhana2(
-  rtName: string,
-  rtFatherOrHusbandName: string,
-  legalHeirs: LegalHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; sourceCampFamily?: CampFamilySource; vaultFamilyId?: string; asOf?: string }
-): Promise<FamilySaveResult | null> {
-  if (!rtName || legalHeirs.length === 0) return null;
-
-  const mappedHeirs = legalHeirs.map((heir, idx) => {
-    const person = toPerson(heir, idx, meta?.asOf);
-    return { ...person, id: heir.id || `heir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
-  });
-
-  const entry: FamilyDraft = {
-    rtName,
-    rtFatherOrHusbandName,
-    mouza: meta?.mouza,
-    village: meta?.village,
-    tahasil: meta?.tahasil,
-    district: meta?.district,
-    heirs: mappedHeirs,
-    sourceCaseId: meta?.sourceCaseId,
-    sourceTenantId: meta?.sourceTenantId,
-    sourceModule: 'KHANA_2',
-    sourceCampFamily: meta?.sourceCampFamily,
-    vaultFamilyId: meta?.vaultFamilyId,
-  };
-  return saveFamily(requireOnlineUser('save families to the Vault'), entry);
-}
-
-/**
- * Save from PPAS FarmerHeirNode array
- */
-export async function saveRtGenealogyFromPpas(
-  rtName: string,
-  rtFatherOrHusbandName: string,
-  farmerHeirs: FarmerHeirNode[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string; asOf?: string }
-): Promise<SavedRtGenealogy | null> {
-  if (!rtName || farmerHeirs.length === 0) return null;
-
-  const mappedHeirs = farmerHeirs.map((heir, idx) => {
-    const person = toPerson(heir, idx, meta?.asOf);
-    return { ...person, id: heir.id || `fheir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
-  });
-
-  return await saveRtGenealogy({
-    rtName,
-    rtFatherOrHusbandName,
-    mouza: meta?.mouza,
-    village: meta?.village,
-    tahasil: meta?.tahasil,
-    district: meta?.district,
-    heirs: mappedHeirs,
-    sourceCaseId: meta?.sourceCaseId,
-    sourceTenantId: meta?.sourceTenantId,
-    sourceModule: 'PPAS',
-    vaultFamilyId: meta?.vaultFamilyId,
-  });
-}
-
-/**
- * Save from Column 2 Camp Annexure-II heirs array
- */
-export async function saveRtGenealogyFromColumn2Camp(
-  rtName: string,
-  rtFatherOrHusbandName: string,
-  campHeirs: Column2CampHeir[],
-  meta?: { mouza?: string; village?: string; tahasil?: string; district?: string; sourceCaseId?: string; sourceTenantId?: string; vaultFamilyId?: string; asOf?: string }
-): Promise<SavedRtGenealogy | null> {
-  if (!rtName || campHeirs.length === 0) return null;
-
-  const mappedHeirs = campHeirs.map((heir, idx) => {
-    const person = toPerson(heir, idx, meta?.asOf);
-    return { ...person, id: heir.id || `cheir_${Date.now()}_${idx}`, fatherOrHusbandName: person.fatherOrHusbandName || rtName };
-  });
-
-  return await saveRtGenealogy({
-    rtName,
-    rtFatherOrHusbandName,
-    mouza: meta?.mouza,
-    village: meta?.village,
-    tahasil: meta?.tahasil,
-    district: meta?.district,
-    heirs: mappedHeirs,
-    sourceCaseId: meta?.sourceCaseId,
-    sourceTenantId: meta?.sourceTenantId,
-    sourceModule: 'COLUMN_2_CAMP',
-    vaultFamilyId: meta?.vaultFamilyId,
-  });
 }
 
 /**

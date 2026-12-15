@@ -10,7 +10,7 @@ import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, inferDeceasedSex, quickHeirPreset, type QuickHeirKind } from '../common/HeirEntryControls';
-import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
+import { linkFields, saveCaseFamilies, vaultBehindMessage } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
   Users,
@@ -70,7 +70,6 @@ import { useAuth } from '../../lib/AuthContext';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
-  saveRtGenealogyFromPpas,
   caseFamilyId,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
@@ -200,39 +199,6 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       message: `Imported ${converted.length} heirs from Master RT Registry for ${saved.rtName}`,
     });
     setTimeout(() => setActionNotice(null), 4000);
-  };
-
-  /** Record which Vault family version this case matches, and save the case so no false "Unsaved changes" shows. */
-  const saveVaultLink = async (vaultFamilyId: string, revision?: number): Promise<boolean> => {
-    const link = { vaultFamilyId, vaultFamilyRevision: revision ?? 1 };
-    setCaseData(previous => ({ ...previous, ...link }));
-    return locked ? true : handleSave(link);
-  };
-
-  // Manual save RT genealogy to vault
-  const handleSaveToVault = async () => {
-    if (!caseData.recordedTenantName || caseData.heirs.length === 0) return;
-    const saved = await saveRtGenealogyFromPpas(
-      caseData.recordedTenantName,
-      caseData.recordedTenantFather || '',
-      caseData.heirs,
-      {
-        sourceCaseId: caseData.id,
-        sourceTenantId: caseData.selectedRtId,
-        vaultFamilyId: caseData.vaultFamilyId,
-        asOf: caseAgeDate(caseData),
-        mouza: caseData.mouza,
-        village: caseData.village,
-        tahasil: caseData.tahasil,
-        district: caseData.district,
-      }
-    );
-    if (saved && !(await saveVaultLink(saved.id, saved.revision))) return;
-    setActionNotice({
-      type: 'success',
-      message: `Saved family tree for ${caseData.recordedTenantName} to Master RT Vault${saved ? ' and saved this case' : ''}.`,
-    });
-    setTimeout(() => setActionNotice(null), 3500);
   };
 
   // PPAS is online-only: saved cases come from Firestore alone.
@@ -725,7 +691,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Save case
-  const handleSave = async (extra: Partial<FarmerVerificationCase> = {}): Promise<boolean> => {
+  const handleSave = async (): Promise<boolean> => {
     if (locked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report tab to change it.' });
       return false;
@@ -735,28 +701,32 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       return false;
     }
     try {
-      const updated: FarmerVerificationCase = {
+      let updated: FarmerVerificationCase = {
         ...caseData,
-        ...extra,
         heirs: computedHeirs,
         status: genealogyReady ? 'Report Generated' : 'Draft',
         updatedAt: new Date().toISOString(),
       };
+      // Every save also saves the family to the RT Vault, and records the Vault version the case now matches.
+      let vaultNotice = '';
+      try {
+        const [link] = await saveCaseFamilies(user.uid, { kind: 'PPAS', data: updated });
+        updated = { ...updated, ...linkFields(link) };
+        if (link?.behind) vaultNotice = vaultBehindMessage;
+      } catch {
+        vaultNotice = 'Case saved. The family could not be saved to the RT Vault. Save again to retry.';
+      }
       await saveCloudFarmerCase(user.uid, updated);
       setCaseData(updated);
       unsaved.markSaved(updated);
-
-      if (user && genealogyReady) {
-        try {
-          await saveFamiliesFromCompletedCase(user.uid, { kind: 'PPAS', data: updated });
-        } catch {
-          setActionNotice({ type: 'error', message: 'PPAS case saved. The family Vault could not sync. Save again to retry.' });
-          return true;
-        }
+      if (vaultNotice) {
+        setActionNotice({ type: 'error', message: vaultNotice });
+        refreshSavedCases();
+        return true;
       }
 
       setSavedSuccess(true);
-      setActionNotice({ type: 'success', message: genealogyReady ? 'Case saved. Available family details were saved to the Vault.' : 'Draft saved.' });
+      setActionNotice({ type: 'success', message: updated.vaultFamilyId ? 'Case saved. The family was saved to the RT Vault.' : 'Draft saved.' });
       refreshSavedCases();
       setTimeout(() => {
         setSavedSuccess(false);
@@ -2032,7 +2002,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 </div>
               </div>
 
-              <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} onSave={handleSaveToVault} disabled={!caseData.recordedTenantName || !caseData.heirs.some(heir => heir.name.trim())} />
+              <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} />
             </div>
 
             {/* Smart Prompt: Found existing saved genealogy in Vault */}
@@ -2082,8 +2052,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1,
                 heirs: mergeVaultPeople(previous.heirs, saved, caseAgeDate(previous), (person, index) =>
                   personToFarmerNode(person, { index, rtName: previous.recordedTenantName, asOf: caseAgeDate(previous) })),
-              }))}
-              onKeep={saved => void saveVaultLink(saved.id, saved.revision)} />
+              }))} />
             <HeirEntryHeader screen="ppas" onAdd={deceased => handleAddDirectHeir(deceased)} onQuickAdd={handleQuickAdd} deceasedSex={deceasedSex}
               onDeceasedSex={sex => setCaseData(previous => ({ ...previous, recordedTenantSex: { rtId: previous.selectedRtId ?? '', sex } }))} />
 

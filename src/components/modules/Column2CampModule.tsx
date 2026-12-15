@@ -10,7 +10,7 @@ import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 import { AadhaarText } from '../common/AadhaarInput';
 import { isValidAadhaar } from '../../utils/aadhaar';
 import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits, inferDeceasedSex, quickHeirPreset, type DeceasedSex, type QuickHeirKind } from '../common/HeirEntryControls';
-import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
+import { linkFields, saveCaseFamilies, vaultBehindMessage } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { applyRtEntriesToRecord, buildCampCorrection, campReadiness, getNormalizedRtGroups, noLegalHeirNoteMissing, offlineCaseIdFor, recordFromOldCase, remarksReady } from '../../utils/campCorrection';
@@ -68,7 +68,6 @@ import {
 } from '../../services/cloudSyncService';
 import {
   findMatchingGenealogy,
-  saveRtGenealogyFromColumn2Camp,
   caseFamilyId,
   convertSavedToColumn2CampHeirs,
 } from '../../services/rtGenealogyRegistryService';
@@ -356,8 +355,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     if (initialReport && user) handleOpenRecord(initialReport, initialTab === 'annexure3' ? 'annexure3' : 'print');
   }, [initialReport, user?.uid]);
 
-  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false,
-    adjust: (record: Column2CampRecord) => Column2CampRecord = record => record): Promise<boolean> => {
+  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], markComplete = false): Promise<boolean> => {
     if (!user) {
       showNotice('error', 'Sign in to save Column 2 records. Records are kept only in the cloud.');
       return false;
@@ -383,13 +381,26 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       showNotice('error', 'Complete the village, khata and tenant details before closing this camp enquiry.');
       return false;
     }
-    const syncedRecord = adjust(applyRtEntriesToRecord(record, rtGroups));
-    const toSave: Column2CampRecord = {
+    const syncedRecord = applyRtEntriesToRecord(record, rtGroups);
+    let toSave: Column2CampRecord = {
       ...syncedRecord,
       status: nextStatus,
       completedAt: record.completedAt || (markComplete ? new Date().toISOString() : undefined),
       updatedAt: new Date().toISOString(),
     };
+
+    // Every save also saves each deceased tenant's family to the RT Vault, and records the Vault version each now matches.
+    let vaultNotice = '';
+    try {
+      const links = await saveCaseFamilies(user.uid, { kind: 'COLUMN_2_CAMP', data: toSave });
+      if (links.some(link => link.behind)) vaultNotice = vaultBehindMessage.replace('Case saved', 'Record saved').replace('this family', 'a family');
+      if (toSave.deceasedRtEntries?.length) {
+        toSave = { ...toSave, deceasedRtEntries: toSave.deceasedRtEntries.map(group =>
+          ({ ...group, ...linkFields(links.find(link => link.tenantId === group.id)) })) };
+      }
+    } catch {
+      vaultNotice = 'Record saved. The families could not be saved to the RT Vault. Save again to retry.';
+    }
 
     try {
       await saveCloudColumn2CampRecord(user.uid, toSave);
@@ -402,15 +413,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     setRecord(saved);
     setSavedRecord(saved);
 
-    if (saveFamilies && saved.status !== 'Draft') {
-      try {
-        await saveFamiliesFromCompletedCase(user.uid, { kind: 'COLUMN_2_CAMP', data: saved });
-      } catch {
-        showNotice('error', 'Camp record saved. The family Vault could not sync. Save & Preview again to retry.');
-        return true;
-      }
-    }
     await loadRecords();
+    if (vaultNotice) {
+      showNotice('error', vaultNotice);
+      return true;
+    }
     showNotice('success', `Saved Annexure-II record (${saved.mouza || 'Draft'} · Khata ${saved.khataNo || '—'}).`);
     return true;
   };
@@ -740,42 +747,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     showNotice('success', `Applied ${imported.length} heirs from RT Vault for ${saved.rtName}.`);
   };
 
-  const handleSaveToVault = async (rtGroup: Column2CampDeceasedRtGroup) => {
-    const valid = rtGroup.heirs.filter((h) => h.name.trim().length > 0);
-    if (!rtGroup.deceasedRtName.trim() || valid.length === 0) {
-      showNotice('error', 'Enter Deceased RT name and at least one heir before saving to Vault.');
-      return;
-    }
-    const saved = await saveRtGenealogyFromColumn2Camp(
-      rtGroup.deceasedRtName,
-      rtGroup.deceasedRtFatherName,
-      valid,
-      {
-        sourceCaseId: record.id,
-        sourceTenantId: rtGroup.id,
-        vaultFamilyId: rtGroup.vaultFamilyId,
-        asOf: caseAgeDate(record),
-        mouza: record.mouza,
-        village: record.mouza,
-        tahasil: record.tahasil,
-        district: record.district,
-      }
-    );
-    if (saved && !(await saveVaultLink(rtGroup.id, saved.id, saved.revision))) return;
-    showNotice('success', `Saved family tree for ${rtGroup.deceasedRtName} to Master RT Vault${saved ? ' and saved this record' : ''}.`);
-  };
-
   /** Change one deceased tenant's section. */
   const patchGroup = (groupId: string, change: (group: Column2CampDeceasedRtGroup) => Column2CampDeceasedRtGroup) =>
     setRecord(prev => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map(group => group.id === groupId ? change(group) : group)));
-
-  /** Record which Vault family version a tenant's section matches, and save the record so no false "Unsaved changes" shows. */
-  const saveVaultLink = (groupId: string, vaultFamilyId: string, revision?: number): Promise<boolean> => {
-    const withLink = (prev: Column2CampRecord) => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev)
-      .map(group => group.id === groupId ? { ...group, vaultFamilyId, vaultFamilyRevision: revision ?? 1 } : group));
-    setRecord(withLink);
-    return handleSaveRecord(record.status === 'Draft' ? undefined : record.status, false, false, withLink);
-  };
 
   // ==================== SIGNATURE HELPERS ====================
 
@@ -1652,9 +1626,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
-                          <HeirVaultActions onBrowse={() => setVaultTargetRtId(rtGroup.id)}
-                            onSave={() => void handleSaveToVault(rtGroup)}
-                            disabled={!rtGroup.deceasedRtName.trim() || !rtGroup.heirs.some(heir => heir.name.trim())} />
+                          <HeirVaultActions onBrowse={() => setVaultTargetRtId(rtGroup.id)} />
 
                           {!record.bhulekhTenants && rtGroups.length > 1 && (
                             <button
@@ -1759,8 +1731,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                             ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1,
                             heirs: mergeVaultPeople(group.heirs, saved, caseAgeDate(record), (person, index) =>
                               personToCampHeir(person, { index, rtName: group.deceasedRtName, asOf: caseAgeDate(record) })),
-                          }))}
-                          onKeep={saved => void saveVaultLink(rtGroup.id, saved.id, saved.revision)} />
+                          }))} />
                         <HeirEntryHeader screen="column2" onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)}
                           onQuickAdd={kind => handleQuickAdd(rtGroup, kind)} deceasedSex={groupSex(rtGroup)}
                           onDeceasedSex={sex => handleDeceasedSex(rtGroup.id, sex)} />
@@ -1894,7 +1865,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                 <Save className="w-4 h-4" /><span>Save Progress</span>
               </button>}
               next={{ label: 'Save & preview Annexure-II', disabled: !campTenantsReviewed, reason: 'Mark each Bhulekh tenant as alive or deceased first.',
-                onClick: async () => { if (await handleSaveRecord(undefined, true)) setActiveTab('print'); } }} />
+                onClick: async () => { if (await handleSaveRecord()) setActiveTab('print'); } }} />
           </div>
         )}
 
@@ -1904,7 +1875,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
             {user && <div className="print:hidden">
               {record.completedAt ? <p className="text-sm text-emerald-800">{language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ' : 'Camp enquiry completed'}</p> :
                 <button type="button" className="rounded-lg bg-emerald-900 px-3 py-2 text-sm text-white"
-                  onClick={() => void handleSaveRecord(record.status === 'Draft' ? undefined : record.status, true, true)}>
+                  onClick={() => void handleSaveRecord(record.status === 'Draft' ? undefined : record.status, true)}>
                   {language === 'or' ? 'କ୍ୟାମ୍ପ ତଦନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ' : 'Mark camp enquiry complete'}
                 </button>}
             </div>}

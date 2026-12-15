@@ -1,6 +1,6 @@
 import { auth } from '../../lib/firebase';
-import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
-import React, { useState } from 'react';
+import { linkFields, saveCaseFamilies, vaultBehindMessage } from '../../services/saveCaseFamilies';
+import React, { useRef, useState } from 'react';
 import { CaseData, OfflineCorrection, FieldVerification } from '../../types';
 import { WorkflowProgressBar } from './WorkflowProgressBar';
 import { BhulekhKhataLookup } from '../modules/BhulekhKhataLookup';
@@ -35,6 +35,26 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
   const [maxReachedStep, setMaxReachedStep] = useState<number>(initialStep);
   const [completing, setCompleting] = useState(false);
   const [completeError, setCompleteError] = useState('');
+  const [vaultNotice, setVaultNotice] = useState('');
+  const latestCase = useRef(caseData);
+  latestCase.current = caseData;
+
+  /** Saves each tenant's family to the RT Vault and records, on the case, the Vault version each now matches. */
+  const saveFamiliesToVault = async (snapshot: CaseData) => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || locked) return;
+    const links = await saveCaseFamilies(uid, { kind: 'KHANA_2', data: snapshot });
+    setVaultNotice(links.some(link => link.behind) ? vaultBehindMessage.replace('Case saved. ', '').replace('this family', 'a family') : '');
+    const current = latestCase.current;
+    let changed = false;
+    const offlineCorrections = (current.offlineCorrections ?? []).map(correction => {
+      const fields = linkFields(links.find(link => link.tenantId === correction.recordedTenantId));
+      if (!fields.vaultFamilyId || (correction.vaultFamilyId === fields.vaultFamilyId && correction.vaultFamilyRevision === fields.vaultFamilyRevision)) return correction;
+      changed = true;
+      return { ...correction, ...fields };
+    });
+    if (changed) onUpdateCase({ ...current, offlineCorrections, updatedAt: new Date().toISOString() });
+  };
 
   // Each step is a screen in the Back history.
   useNavKey('offline.step', requestedStep, step => { setCurrentStep(step); setMaxReachedStep(max => Math.max(max, step)); }, !locked);
@@ -125,6 +145,8 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
           </section>
         )}
 
+        {vaultNotice && <p role="status" className="mx-auto max-w-5xl rounded-lg border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">{vaultNotice}</p>}
+
         {currentStep === 2 && (
           <Step2VerifyROR
             caseData={caseData}
@@ -150,7 +172,12 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
             caseData={caseData}
             onUpdateCorrections={(corrections) => handlePartialUpdate({ offlineCorrections: corrections })}
             onUpdateCaseData={handlePartialUpdate}
-            onNext={() => goToStep(5)}
+            onNext={() => {
+              const snapshot = caseData;
+              goToStep(5);
+              void saveFamiliesToVault(snapshot).catch(() =>
+                setVaultNotice('The families could not be saved to the RT Vault. Press Next on the heirs step again to retry.'));
+            }}
             onBack={() => goToStep(3)}
             language={language}
           />
@@ -185,7 +212,9 @@ export const NewCaseWorkflow: React.FC<NewCaseWorkflowProps> = ({
                   verifiedAt: caseData.verifiedAt || new Date().toISOString(),
                 });
                 try {
-                  if (uid) await saveFamiliesFromCompletedCase(uid, { kind: 'KHANA_2', data: completed });
+                  // The completed case is the newest copy until the parent re-renders.
+                  latestCase.current = completed;
+                  if (uid) await saveFamiliesToVault(completed);
                   // Stay on the report review so issuance can follow completion.
                 } catch {
                   setCompleteError('Case saved. The family Vault could not sync. Complete the case again to retry.');

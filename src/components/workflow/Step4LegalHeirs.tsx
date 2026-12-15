@@ -29,7 +29,6 @@ import { CaseData, LegalHeir, OfflineCorrection, SavedRtGenealogy } from '../../
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
-  saveRtGenealogyFromKhana2,
   caseFamilyId,
   convertSavedToLegalHeirs,
 } from '../../services/rtGenealogyRegistryService';
@@ -196,44 +195,6 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     setFoundSavedGenealogy(null);
     setSaveSuccessMsg(`Imported ${importedHeirs.length} heirs from RT Vault for ${activeRT.name}`);
     setTimeout(() => setSaveSuccessMsg(null), 4000);
-  };
-
-  // Manual save current RT heirs to vault
-  const handleSaveToVault = async () => {
-    if (!activeRT || !activeCorrection) return;
-    const validHeirs = activeCorrection.legalHeirs.filter((h) => h.name.trim().length > 0);
-    if (validHeirs.length === 0) return;
-
-    try {
-      const saved = await saveRtGenealogyFromKhana2(
-        activeRT.name,
-        activeRT.fatherOrHusbandName || '',
-        validHeirs,
-        {
-          sourceCaseId: caseData.id,
-          sourceTenantId: activeRT.id,
-          sourceCampFamily: activeCorrection.sourceCampFamily,
-          vaultFamilyId: activeCorrection.vaultFamilyId,
-          mouza: doc.mouza,
-          village: doc.village,
-          tahasil: doc.tahasil,
-          district: doc.district,
-          asOf: ageDate,
-        }
-      );
-
-      if (saved) {
-        setCorrections(prev => prev.map(corr => corr.recordedTenantId === activeRT.id
-          ? { ...corr, vaultFamilyId: saved.id, vaultFamilyRevision: saved.record.revision ?? 1 } : corr));
-      }
-      setSaveSuccessMsg(!saved ? 'Add at least one heir before saving to the Vault.'
-        : saved.outcome === 'created' ? `Saved family tree for ${activeRT.name} to the RT Genealogy Vault.`
-        : saved.outcome === 'updated' ? `Updated the Vault family for ${activeRT.name}. The earlier version is kept.`
-        : `The Vault family for ${activeRT.name} is already up to date.`);
-    } catch (error) {
-      setSaveSuccessMsg(error instanceof Error ? error.message : 'Could not save this family to the Vault.');
-    }
-    setTimeout(() => setSaveSuccessMsg(null), 3000);
   };
 
   // Sync applicant contact details to parent
@@ -509,7 +470,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
               </div>
             </div>
 
-            <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} onSave={handleSaveToVault} disabled={!activeCorrection.legalHeirs.some(heir => heir.name.trim())} />
+            <HeirVaultActions onBrowse={() => setIsVaultModalOpen(true)} note="Next (and completing the case) also saves this family to the Vault." />
           </div>
 
           {/* Success notice */}
@@ -721,9 +682,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
                 ...corr, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1,
                 legalHeirs: mergeVaultPeople(corr.legalHeirs, saved, ageDate, (person, index) =>
                   personToLegalHeir(person, { index, rtName: activeRT.name, asOf: ageDate })),
-              } : corr))}
-              onKeep={saved => setCorrections(prev => prev.map(corr => corr.recordedTenantId === activeRT.id
-                ? { ...corr, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 } : corr))} />
+              } : corr))} />
             <HeirEntryHeader screen="khana2" onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={handleQuickAdd}
               deceasedSex={activeSex} onDeceasedSex={handleDeceasedSex} />
 

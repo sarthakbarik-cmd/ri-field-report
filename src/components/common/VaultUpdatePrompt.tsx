@@ -15,7 +15,7 @@ const keptKey = (caseId: string, familyId: string) => `vault-kept:${caseId}:${fa
  * case last matched and has details the case lacks. Update copies them in; Keep as is stops asking for that
  * version. Nothing changes without the RI's choice.
  */
-export function VaultUpdatePrompt({ caseId, familyId, fallbackFamilyId, revision, caseUpdatedAt, heirs, asOf, onUpdate, onKeep }: {
+export function VaultUpdatePrompt({ caseId, familyId, fallbackFamilyId, revision, caseUpdatedAt, heirs, asOf, onUpdate }: {
   caseId: string;
   /** The linked Vault family (vaultFamilyId). */
   familyId?: string;
@@ -27,7 +27,6 @@ export function VaultUpdatePrompt({ caseId, familyId, fallbackFamilyId, revision
   heirs: Heir[];
   asOf?: string;
   onUpdate: (saved: SavedRtGenealogy) => void;
-  onKeep: (saved: SavedRtGenealogy) => void;
 }) {
   const [saved, setSaved] = useState<SavedRtGenealogy | null>(null);
   const [hidden, setHidden] = useState(false);
@@ -69,14 +68,15 @@ export function VaultUpdatePrompt({ caseId, familyId, fallbackFamilyId, revision
     {missing.length > 0 && <p className="text-indigo-800">
       Only in this case (kept): {missing.map(change => change.name).join(', ')}
     </p>}
-    <p className="text-indigo-800">Nobody is removed. Applicant and contact choices stay. Reports already issued stay as they were.</p>
+    <p className="text-indigo-800">Nobody is removed. Applicant and contact choices stay. Reports already issued stay as they were.
+      Keep as is: this case keeps its own details, and saving it leaves the Vault family unchanged.</p>
     <div className="flex flex-wrap gap-2 font-semibold">
       <button type="button" className="rounded-lg bg-indigo-700 px-3 py-1.5 text-white hover:bg-indigo-800"
         onClick={() => { onUpdate(saved); setHidden(true); }}>Update this case (ଅଦ୍ୟତନ)</button>
       <button type="button" className="rounded-lg border border-indigo-300 bg-white px-3 py-1.5 hover:bg-indigo-100"
         onClick={() => {
-          try { localStorage.setItem(keptKey(caseId, saved.id), String(version)); } catch { /* the case keeps the version too */ }
-          onKeep(saved); setHidden(true);
+          try { localStorage.setItem(keptKey(caseId, saved.id), String(version)); } catch { /* the notice may show again */ }
+          setHidden(true);
         }}>Keep as is (ଯେପରି ଅଛି)</button>
     </div>
   </section>;

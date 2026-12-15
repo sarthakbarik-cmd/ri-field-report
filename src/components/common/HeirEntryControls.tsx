@@ -435,15 +435,12 @@ export function HeirTreePreview({ rootName, members }: { rootName: string; membe
   </section>;
 }
 
-export function HeirVaultActions({ onBrowse, onSave, disabled = false }: {
-  onBrowse: () => void; onSave: () => void; disabled?: boolean;
-}) {
-  return <div className="flex flex-wrap gap-2 text-xs font-semibold">
+/** Saving a case saves its family to the Vault, so only browsing is offered here. */
+export function HeirVaultActions({ onBrowse, note = 'Saving the case also saves this family to the Vault.' }: { onBrowse: () => void; note?: string }) {
+  return <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
     <button type="button" className="rounded-lg border border-slate-300 bg-white px-3 py-2" onClick={onBrowse}>
       Browse RT Vault (ବଂଶାବଳୀ ଭଣ୍ଡାର)
     </button>
-    <button type="button" className="rounded-lg bg-indigo-700 px-3 py-2 text-white disabled:opacity-50" disabled={disabled} onClick={onSave}>
-      Save to Vault (ଭଣ୍ଡାରରେ ସଂରକ୍ଷଣ)
-    </button>
+    <span className="font-normal text-slate-600">{note}</span>
   </div>;
 }
