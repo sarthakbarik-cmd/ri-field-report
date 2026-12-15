@@ -51,22 +51,34 @@ const landHoldingFields = [
   { field: 'homestead', label: 'Own homestead (acres)' },
 ] as const satisfies readonly FieldProps[];
 const acreageOrNA = /^(?:n\/?a|\d+(?:\.\d*)?|\.\d+)$/i;
+
+/** Answers that usually stay the same from one form to the next in a village; copied from the day's last form. */
+const carriedFields = ['category', 'landClass', 'areaType', 'municipalHouse', 'municipalUse', 'municipalReserved', 'landless',
+  'ownLand', 'familyLand', 'homestead', 'income', 'occupation', 'previousCase', 'comparable', 'remarks'] as const;
+type Carried = { from: GEntry; values: Partial<GForm> };
+
+/** The rate on the latest form for this village and kisam, if it had a numeric Taram. */
+function rememberedTaram(rows: GEntry[], village: string, kisam: string) {
+  if (!village || !kisam) return undefined;
+  return [...rows].reverse().find(row => row.village === village && row.kisam === kisam && /^\d+(\.\d+)?$/.test(row.taram.trim()));
+}
 const groups: { name: string; fields: FieldProps[] }[] = [
   { name: 'Office and inspection', fields: [
     { field: 'circle', label: 'RI circle' }, { field: 'tahasil', label: 'Tahasil' },
     { field: 'subdivision', label: 'Sub-division' }, { field: 'district', label: 'District' },
     { field: 'inspectionDate', label: 'Date of inspection', kind: 'date' }, { field: 'officer', label: 'Reporting officer' },
   ] },
-  { name: 'Person in occupation', fields: [
-    { field: 'name', label: 'Name' }, { field: 'father', label: 'Father’s name' },
-    { field: 'address', label: 'Address' }, { field: 'category', label: 'ST / SC category', options: ['ST', 'SC', 'Neither', 'Not verified'] },
-  ] },
+  // Plot first, as on a field visit: the plot search fills the village, khata, kisam and area.
   { name: 'Plot details', fields: [
     { field: 'village', label: 'Village / Mouza' }, { field: 'khata', label: 'Khata / holding no.' },
     { field: 'plot', label: 'Plot no.' }, { field: 'kisam', label: 'Kisam' },
     { field: 'fullArea', label: 'Full plot area (acres)', kind: 'number' }, { field: 'occupiedArea', label: 'Occupied area (acres)', kind: 'number' },
     { field: 'landClass', label: 'Class or reserved use of land', options: landClasses },
     { field: 'areaType', label: 'Area type', options: ['Rural', 'Municipality', 'Notified area', 'Urban'] },
+  ] },
+  { name: 'Person in occupation', fields: [
+    { field: 'name', label: 'Name' }, { field: 'father', label: 'Father’s name' },
+    { field: 'address', label: 'Address' }, { field: 'category', label: 'ST / SC category', options: ['ST', 'SC', 'Neither', 'Not verified'] },
   ] },
   { name: 'Enquiry and assessment', fields: [
     { field: 'landless', label: 'Whether landless', options: yesNo },
@@ -103,12 +115,38 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [notice, setNotice] = useState('');
   // The G-form issued in this visit prints without a "Reprint" label.
   const [justIssued, setJustIssued] = useState('');
+  // What the new form copied from the day's last form, and what was filled from the plot and earlier forms.
+  const [carried, setCarried] = useState<Carried | null>(null);
+  const [autoAddress, setAutoAddress] = useState('');
+  const [autoTaram, setAutoTaram] = useState('');
+  const [taramWarned, setTaramWarned] = useState('');
   // Back history: the report preview and the issue confirmation are screens; Back closes them.
   useNavKey('gform.draft', showDraft, setShowDraft);
   useNavKey('gform.confirm', confirming, setConfirming);
   useNavKey('gform.register', showRegister, setShowRegister);
   // A form being filled in is lost by leaving: ask first.
-  useLeaveGuard(useUnsaved([form, otherLandClass], id, !busy).dirty, undefined, 'app.module');
+  const unsaved = useUnsaved([form, otherLandClass], id, !busy);
+  useLeaveGuard(unsaved.dirty, undefined, 'app.module');
+
+  // A new form starts from the day's last form: same village (the cursor waits in the plot box), its address, and the usual answers.
+  const lastToday = year === currentYear ? rows.filter(row => row.reportDate === today).at(-1) : undefined;
+  const villageCode = carried ? profile.jurisdiction?.villages.find(v => v.name === carried.from.village)?.code : undefined;
+  useEffect(() => {
+    if (!lastToday || carried || otherLandClass) return;
+    const blank = emptyForm(profile);
+    if (JSON.stringify(form) !== JSON.stringify(blank)) return;
+    const values: Partial<GForm> = {};
+    for (const key of carriedFields) values[key] = lastToday[key] ?? blank[key];
+    let other = '';
+    if (values.landClass && !landClasses.includes(values.landClass)) { other = values.landClass; values.landClass = 'ଅନ୍ୟାନ୍ୟ'; }
+    const next = { ...blank, ...values, village: lastToday.village, address: lastToday.village };
+    setForm(next);
+    setOtherLandClass(other);
+    setCarried({ from: lastToday, values });
+    setAutoAddress(lastToday.village);
+    // Copied answers are not unsaved work: leaving still asks only after something is typed.
+    unsaved.markSaved([next, other]);
+  }, [lastToday, carried, form, otherLandClass, profile, unsaved]);
 
   useEffect(() => {
     if (!uid) return;
@@ -154,12 +192,19 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     occupiedAssessment: assessment,
   };
   const municipal = /^(Municipality|Notified area)$/.test(form.areaType);
+  // The rate used before for this village and kisam: a different one is checked before issuing (e.g. 200 typed for 20).
+  const taramRef = rememberedTaram(rows, form.village, form.kisam);
+  const taramDiffers = Boolean(taramRef && form.taram.trim() && Number(form.taram) !== Number(taramRef.taram));
   function field({ field, label, options, kind, optional }: FieldProps) {
     const props = {
       className: input, value: field === 'occupiedAssessment' ? assessment : form[field], required: !optional,
       onChange: (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: kind === 'number' ? normalizeNumber(event.target.value) : event.target.value })),
     };
+    const mark = field === 'address' && autoAddress && form.address === autoAddress ? 'from village'
+      : field === 'taram' && autoTaram && form.taram === autoTaram ? 'from your last form here'
+      : carried && field in carried.values && form[field] === carried.values[field] ? 'from last form' : '';
     return <label key={field}>{label}
+      {mark && <span className="ml-1 text-xs font-normal text-indigo-700">({mark})</span>}
       {options ? <select {...props}><option value="">Select</option>{options.map(option => <option key={option}>{field === 'occupation' ? occupationOdia[option] : option}</option>)}</select>
         : kind === 'textarea' ? <textarea {...props} rows={2} />
         : <input {...props} readOnly={field === 'occupiedAssessment'} type={kind === 'number' ? 'text' : kind ?? 'text'} inputMode={kind === 'number' ? 'decimal' : undefined}
@@ -182,6 +227,10 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       return setNotice('Enter acreage or N/A in each of the three landholding fields.');
     }
     if (!assessment) return setNotice('Enter a numeric Taram or comparable rate and the occupied acreage to calculate the assessment.');
+    if (taramDiffers && taramWarned !== form.taram) {
+      setTaramWarned(form.taram);
+      return setNotice(`Taram ${form.taram} is different from ${taramRef.taram} on ${formName} ${gSerial(taramRef)} for this village and kisam. Check it, then press Continue again to issue with ${form.taram}.`);
+    }
     setNotice('');
     setConfirming(true);
   }
@@ -197,6 +246,10 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       setConfirming(false);
       setForm(emptyForm(profile));
       setOtherLandClass('');
+      setCarried(null);
+      setAutoAddress('');
+      setAutoTaram('');
+      setTaramWarned('');
       setId(crypto.randomUUID());
       setJustIssued(entry.id);
       try {
@@ -221,14 +274,31 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
-          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}`}><GFormPlotLookup uid={uid} profile={profile} onPending={setLookingUpPlot} onMatch={land => {
-            setForm(previous => ({
+          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}:${villageCode ?? ''}`}><GFormPlotLookup uid={uid} profile={profile}
+            initialVillage={villageCode} onPending={setLookingUpPlot} onMatch={land => {
+            const previous = form;
+            const next: GForm = {
               ...previous,
               ...land,
               occupiedArea: previous.village === land.village && previous.plot === land.plot &&
                 previous.khata === land.khata && previous.district === land.district && previous.tahasil === land.tahasil &&
                 previous.circle === land.circle ? previous.occupiedArea : '',
-            }));
+            };
+            // Address: the village, unless the RI has typed another.
+            if (!previous.address.trim() || previous.address === autoAddress) next.address = land.village;
+            setAutoAddress(land.village);
+            // Another village: the copied answers go back to blank (the ones not changed by hand).
+            if (carried && land.village !== carried.from.village && Object.keys(carried.values).length) {
+              const blank = emptyForm(profile);
+              for (const key of carriedFields) if (previous[key] === carried.values[key]) next[key] = blank[key];
+              if (previous.landClass === 'ଅନ୍ୟାନ୍ୟ' && carried.values.landClass === 'ଅନ୍ୟାନ୍ୟ') setOtherLandClass('');
+              setCarried({ ...carried, values: {} });
+            }
+            // Taram: the rate from the last form for this village and kisam.
+            const remembered = rememberedTaram(rows, land.village, land.kisam);
+            if (remembered && (!previous.taram.trim() || previous.taram === autoTaram)) next.taram = remembered.taram.trim();
+            setAutoTaram(remembered ? remembered.taram.trim() : '');
+            setForm(next);
           }} /></div>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{group.fields.map(field)}</div>
           {group.name === 'Plot details' && form.landClass === 'ଅନ୍ୟାନ୍ୟ' && <label className="mt-3 block">
@@ -240,6 +310,8 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
             {field({ field: 'municipalUse', label: 'Adjacent land needed for holding or residence?', options: yesNo })}
             {field({ field: 'municipalReserved', label: 'Reserved for government or development?', options: yesNo })}
           </div>}
+          {group.name === 'Enquiry and assessment' && taramDiffers && taramRef && <p role="alert" className="mt-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-900">
+            Check the Taram rate: {formName} {gSerial(taramRef)} used {taramRef.taram} for this village and kisam, and this form has {form.taram}.</p>}
           {group.name === 'Enquiry and assessment' && <p className="mt-2 text-sm text-slate-700">Assessment = rate per acre × occupied acres. The comparable rate applies when Taram is unavailable.</p>}
           {group.name === 'Enquiry and assessment' && form.landless === 'No' && <div className="mt-3 grid gap-3 sm:grid-cols-3">
             {landHoldingFields.map(field)}

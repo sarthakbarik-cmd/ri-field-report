@@ -88,6 +88,8 @@ interface LandLookupProps {
   onProfile?: () => void;
   /** Show the plot rows closed, one click to open (Column 2 Annexure-II entry). */
   collapsePlots?: boolean;
+  /** Put the cursor in the plot number box (G Form: next form, same village). */
+  focusPlot?: boolean;
 }
 
 export function LandLookup(props: LandLookupProps) {
@@ -141,7 +143,7 @@ export function LandLookup(props: LandLookupProps) {
 
     <div role="tabpanel">
       {tab === 'khata' && <KhataTab {...props} current={current} chosen={chosen} initialKhata={initialKhata} showOnMap={showOnMap} />}
-      {tab === 'plot' && <PlotTab current={current} language={language} initialPlot={initialPlot} onChoose={choose} onPending={purpose === 'verifiedPlot' ? props.onPending : undefined} />}
+      {tab === 'plot' && <PlotTab current={current} language={language} initialPlot={initialPlot} autoFocus={props.focusPlot && !!village} onChoose={choose} onPending={purpose === 'verifiedPlot' ? props.onPending : undefined} />}
       {tab === 'village' && <VillageTab villages={villages} language={language} onPick={code => { setVillage(code); setChosen(null); setTab('khata'); }} />}
       {tab === 'owner' && <OwnerTab current={current} circle={villages.map(v => ref(v.code))} language={language} onChoose={choose} />}
       {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circle={villages}
@@ -368,8 +370,8 @@ function ResultCard(props: LandLookupProps & {
 }
 
 /** Tab 2: plot number → khata, from Bhulekh's plot lists for the village. */
-function PlotTab({ current, language, initialPlot, onChoose, onPending }: {
-  current: VillageRef | null; language: Lang; initialPlot: string; onChoose: (village: string, khata: string, plot: string) => void; onPending?: (pending: boolean) => void;
+function PlotTab({ current, language, initialPlot, autoFocus, onChoose, onPending }: {
+  current: VillageRef | null; language: Lang; initialPlot: string; autoFocus?: boolean; onChoose: (village: string, khata: string, plot: string) => void; onPending?: (pending: boolean) => void;
 }) {
   const t = useT(language);
   const [plot, setPlot] = useState(initialPlot);
@@ -396,7 +398,7 @@ function PlotTab({ current, language, initialPlot, onChoose, onPending }: {
   return <div className="space-y-3">
     <SearchRow onRun={() => { if (!progress) void find(); }}>
       <label className="text-sm font-semibold">{t('Plot number', 'ପ୍ଲଟ ନମ୍ବର')}
-        <input className={field} inputMode="numeric" value={plot} onChange={e => setPlot(e.target.value)} placeholder="125" /></label>
+        <input className={field} inputMode="numeric" value={plot} onChange={e => setPlot(e.target.value)} placeholder="125" autoFocus={autoFocus} /></label>
       <button type="button" className={primary} disabled={!!progress} onClick={() => void find()}><Search aria-hidden="true" className="h-4 w-4" />{t('Find khata', 'ଖତିୟାନ ଖୋଜନ୍ତୁ')}</button>
     </SearchRow>
     {!cachedPlots(current) && !progress && <p className="text-xs text-slate-600">{t("The first search reads the village's plot lists from Bhulekh (about 15–30 seconds); later searches are instant.",
