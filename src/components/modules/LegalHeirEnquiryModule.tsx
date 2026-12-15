@@ -552,6 +552,9 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     if (vaultNotice) {
       setActionNotice({ type: 'error', message: vaultNotice });
       if (isReportGenerated && !vaultNotice.includes('newer details')) return false;
+    } else {
+      // A clean save clears an earlier Vault warning, so it does not look like this save failed.
+      setActionNotice(previous => previous?.message.includes('RT Vault') ? null : previous);
     }
 
     loadAllSavedCases();
