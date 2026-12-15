@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, onSnapshot, runTransaction, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { dispatchDate, downloadArchivedPdf, readArchivedPdf } from './dispatchRegister';
 import { writeSnapshotParts } from './snapshotParts';
@@ -104,6 +104,33 @@ export function watchGEntries(uid: string, year: string, receive: (rows: GEntry[
   return onSnapshot(collection(yearRef(uid, year), 'entries'), snapshot => {
     receive(snapshot.docs.map(item => item.data() as GEntry).sort((a, b) => a.serial - b.serial));
   }, fail);
+}
+
+/** A G Form saved without a serial number, to finish and issue later (on any device). */
+export interface GDraft {
+  id: string;
+  form: GForm;
+  otherLandClass: string;
+  savedAt: string;
+}
+
+const draftRef = (uid: string, id: string) => doc(db, 'users', uid, 'encroachmentDrafts', id);
+
+export function watchGDrafts(uid: string, receive: (drafts: GDraft[]) => void, fail: (error: Error) => void) {
+  return onSnapshot(collection(db, 'users', uid, 'encroachmentDrafts'), snapshot => {
+    receive(snapshot.docs.map(item => item.data() as GDraft).sort((a, b) => b.savedAt.localeCompare(a.savedAt)));
+  }, fail);
+}
+
+export function saveGDraft(uid: string, draft: GDraft) {
+  // Like case saves: offline, say so at once instead of waiting for the network.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline. The draft was not saved. Reconnect and try again.');
+  return setDoc(draftRef(uid, draft.id), draft);
+}
+
+/** Removes a draft; issuing a draft removes it (its id becomes the entry id). */
+export function deleteGDraft(uid: string, id: string) {
+  return deleteDoc(draftRef(uid, id));
 }
 
 export function watchGCounter(uid: string, year: string, receive: (next: number) => void, fail: (error: Error) => void) {

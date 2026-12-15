@@ -3,16 +3,16 @@ import { printReportPdf, PrintReportButton } from '../common/PrintReport';
 import { captureReportPage, printSnapshot } from '../../utils/reportSnapshot';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { GFormPlotLookup } from './GFormPlotLookup';
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
 import { dispatchDate, downloadFile } from '../../services/dispatchRegister';
 import {
-  changeGStart, downloadGForm, readGFormPage, readGFormPdf, saveGFormPage, financialYear, followUpFields, gSerial, issueGForm,
+  changeGStart, deleteGDraft, downloadGForm, saveGDraft, watchGDrafts, readGFormPage, readGFormPdf, saveGFormPage, financialYear, followUpFields, gSerial, issueGForm,
   occupiedLandAssessment, occupationModes, occupationOdia, registerColumns, registerIvLabels, saveGFollowUp, watchGCounter, watchGEntries,
 } from '../../services/encroachmentRegister';
-import type { FollowUp, GEntry, GForm } from '../../services/encroachmentRegister';
+import type { FollowUp, GDraft, GEntry, GForm } from '../../services/encroachmentRegister';
 
 const EncroachmentReportPreview = lazy(() => import('./EncroachmentReportPreview'));
 
@@ -56,7 +56,7 @@ const acreageOrNA = /^(?:n\/?a|\d+(?:\.\d*)?|\.\d+)$/i;
 /** Answers that usually stay the same from one form to the next in a village; copied from the day's last form. */
 const carriedFields = ['category', 'areaType', 'municipalHouse', 'municipalUse', 'municipalReserved', 'landless',
   'ownLand', 'familyLand', 'homestead', 'income', 'occupation', 'previousCase', 'comparable', 'remarks'] as const;
-type Carried = { from: GEntry; values: Partial<GForm> };
+type Carried = { from: GForm; values: Partial<GForm> };
 
 /** The rate on the latest form for this village and kisam, if it had a numeric Taram. */
 /** A saved land class as the form shows it: a listed class, or "Other" with the text. Older forms typed Abada Jogya Anabadi under Other. */
@@ -133,7 +133,10 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [showDraft, setShowDraft] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [followUp, setFollowUp] = useState<FollowUp>(initialEntry?.followUp ?? {});
-  const [confirming, setConfirming] = useState(false);
+  const [drafts, setDrafts] = useState<GDraft[]>([]);
+  const [deletingDraft, setDeletingDraft] = useState('');
+  // The form saved last in this visit (issued or draft): the next form starts from it.
+  const lastSaved = useRef<GForm>(undefined);
   const [busy, setBusy] = useState(false);
   const [lookingUpPlot, setLookingUpPlot] = useState(false);
   const [notice, setNotice] = useState('');
@@ -152,31 +155,35 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     const box = document.querySelector<HTMLInputElement>('#g-form-plot-lookup input[placeholder="125"]');
     if (box) { box.focus(); setFocusPlot(false); }
   }, [focusPlot, busy, form]);
-  // Back history: the report preview and the issue confirmation are screens; Back closes them.
-  useNavKey('gform.draft', showDraft, setShowDraft);
-  // The issue confirmation opens below the form: Continue and Save keep the page where it is.
-  useNavKey('gform.confirm', confirming, setConfirming, true, true);
+  // Back history: Back closes the preview, which opens below the form (the page stays where it is).
+  useNavKey('gform.draft', showDraft, setShowDraft, true, true);
   useNavKey('gform.register', showRegister, setShowRegister);
   // A form being filled in is lost by leaving: ask first.
   const unsaved = useUnsaved([form, otherLandClass], id, !busy);
-  useLeaveGuard(unsaved.dirty, undefined, 'app.module');
+  // Leaving with unsaved typing offers to save it as a draft.
+  useLeaveGuard(unsaved.dirty, () => saveDraft(), 'app.module');
+
+  useEffect(() => {
+    if (uid) return watchGDrafts(uid, setDrafts, error => setNotice(error.message));
+  }, [uid]);
 
   // A new form starts from the day's last form: same village (the cursor waits in the plot box), its address, and the usual answers.
   const lastToday = year === currentYear ? rows.filter(row => row.reportDate === today).at(-1) : undefined;
+  const carrySource: GForm | undefined = lastSaved.current ?? lastToday;
   const villageCode = carried ? profile.jurisdiction?.villages.find(v => v.name === carried.from.village)?.code : undefined;
   useEffect(() => {
-    if (!lastToday || carried || otherLandClass) return;
+    if (!carrySource || carried || otherLandClass) return;
     const blank = emptyForm(profile);
     if (JSON.stringify(form) !== JSON.stringify(blank)) return;
     const values: Partial<GForm> = {};
-    for (const key of carriedFields) values[key] = lastToday[key] ?? blank[key];
-    const next = { ...blank, ...values, village: lastToday.village, address: lastToday.village };
+    for (const key of carriedFields) values[key] = carrySource[key] ?? blank[key];
+    const next = { ...blank, ...values, village: carrySource.village, address: carrySource.village };
     setForm(next);
-    setCarried({ from: lastToday, values });
-    setAutoAddress(lastToday.village);
+    setCarried({ from: carrySource, values });
+    setAutoAddress(carrySource.village);
     // Copied answers are not unsaved work: leaving still asks only after something is typed.
     unsaved.markSaved([next, '']);
-  }, [lastToday, carried, form, otherLandClass, profile, unsaved]);
+  }, [carrySource, carried, form, otherLandClass, profile, unsaved]);
 
   useEffect(() => {
     if (!uid) return;
@@ -245,7 +252,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
 
   function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || confirming || lookingUpPlot) return;
+    if (busy || lookingUpPlot) return;
     if (!uid) return void perform(async () => { await login(); });
     if (next === undefined) return setNotice('Wait until the financial-year counter has loaded.');
     const requiredText = [form.circle, form.tahasil, form.subdivision, form.district, form.officer, form.name, form.father,
@@ -260,30 +267,66 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     if (!assessment) return setNotice('Enter a numeric Taram or comparable rate and the occupied acreage to calculate the assessment.');
     if (taramDiffers && taramWarned !== form.taram) {
       setTaramWarned(form.taram);
-      return setNotice(`Taram ${form.taram} is different from ${taramRef.taram} on ${formName} ${gSerial(taramRef)} for this village and kisam. Check it, then press Continue again to issue with ${form.taram}.`);
+      return setNotice(`Taram ${form.taram} is different from ${taramRef.taram} on ${formName} ${gSerial(taramRef)} for this village and kisam. Check it, then press Issue again to issue with ${form.taram}.`);
     }
     setNotice('');
-    setConfirming(true);
+    void signAndIssue();
+  }
+
+  /** A fresh form for the next plot, starting from the form just saved. */
+  function startNextForm(saved: GForm) {
+    lastSaved.current = saved;
+    setShowDraft(false);
+    setForm(emptyForm(profile));
+    setOtherLandClass('');
+    setCarried(null);
+    setAutoAddress('');
+    setAutoTaram('');
+    setTaramWarned('');
+    setAutoLandClass(undefined);
+    setId(crypto.randomUUID());
+    setFocusPlot(true);
+  }
+
+  /** Saves the form as it is, without a serial number. Returns false if it was not saved. */
+  async function saveDraft() {
+    if (!uid) { await perform(async () => { await login(); }); return false; }
+    let saved = false;
+    await perform(async () => {
+      await saveGDraft(uid, { id, form, otherLandClass, savedAt: new Date().toISOString() });
+      setNotice('Draft saved without a number. Open it from Drafts to finish and issue it.');
+      startNextForm(form);
+      saved = true;
+    });
+    return saved;
+  }
+
+  function openDraft(draft: GDraft) {
+    if (unsaved.dirty) return setNotice('Save the form you are filling as a draft first, or issue it.');
+    setShowDraft(false);
+    setForm(draft.form);
+    setOtherLandClass(draft.otherLandClass);
+    setCarried({ from: draft.form, values: {} });
+    setAutoAddress('');
+    setAutoTaram('');
+    setTaramWarned('');
+    setAutoLandClass(undefined);
+    setId(draft.id);
+    setNotice(`Draft opened: ${draft.form.village || 'no village'} · plot ${draft.form.plot || '—'}.`);
+    document.getElementById('g-form-top')?.scrollIntoView();
   }
 
   async function signAndIssue() {
-    if (!uid || !confirming) return;
+    if (!uid) return;
     let toPrint: GEntry | undefined;
     await perform(async () => {
       const entry = await issueGForm(uid, id, finalizedForm);
-      setShowDraft(false);
+      // A draft issued now leaves the Drafts list (same id).
+      if (drafts.some(draft => draft.id === entry.id)) void deleteGDraft(uid, entry.id).catch(() => undefined);
       setYear(entry.year);
       setActive(entry);
       setFollowUp(entry.followUp);
-      setConfirming(false);
-      setForm(emptyForm(profile));
-      setOtherLandClass('');
-      setCarried(null);
-      setAutoAddress('');
-      setAutoTaram('');
-      setTaramWarned('');
-      setAutoLandClass(undefined);
-      setId(crypto.randomUUID());
+      startNextForm(finalizedForm);
       setJustIssued(entry.id);
       try {
         const pageParts = entry.pageParts || await saveIssuedPage(entry);
@@ -291,7 +334,6 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
         setActive(saved);
         setNotice(`${formName} ${gSerial(entry)} issued and saved. Print it and sign in ink.`);
         toPrint = saved;
-        setFocusPlot(true);
       } catch (error) {
         setNotice(`${formName} ${gSerial(entry)} was issued. Save its page from the entry. ${error instanceof Error ? error.message : ''}`);
       }
@@ -313,9 +355,27 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     {uid && <p className="text-sm">Next {formName} serial: <strong>{next === undefined ? 'Loading…' : `${next}/${currentYear}`}</strong>
       <a href="#g-form-numbering" onClick={event => { event.preventDefault(); document.getElementById('g-form-numbering')?.scrollIntoView(); }}
         className="ml-3 text-indigo-800 underline">Change next serial</a></p>}
-    <form onSubmit={review} className="space-y-4 rounded-xl bg-white p-4 shadow-sm">
+    {uid && drafts.length > 0 && <section aria-labelledby="g-drafts" className="rounded-xl bg-white p-4 shadow-sm">
+      <h2 id="g-drafts" className="font-semibold">Drafts ({drafts.length}) · not numbered</h2>
+      <ul>{drafts.map(draft => <li key={draft.id} className="flex flex-wrap items-center gap-2 border-t py-2 text-sm">
+        <span className="font-medium">{draft.form.village || 'No village'} · Plot {draft.form.plot || '—'} · {draft.form.name || 'No name'}</span>
+        <span className="text-slate-600">saved {new Date(draft.savedAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span>
+        {draft.id === id ? <span className="text-indigo-800">(open below)</span>
+          : deletingDraft === draft.id ? <>
+            <span>Delete this draft?</span>
+            <button type="button" className={outline} disabled={busy} onClick={() => void perform(async () => {
+              await deleteGDraft(uid, draft.id); setDeletingDraft(''); setNotice('Draft deleted.');
+            })}>Yes, delete</button>
+            <button type="button" className={outline} onClick={() => setDeletingDraft('')}>No</button>
+          </> : <>
+            <button type="button" className={outline} disabled={busy} onClick={() => openDraft(draft)}>Open</button>
+            <button type="button" className={outline} disabled={busy} onClick={() => setDeletingDraft(draft.id)}>Delete</button>
+          </>}
+      </li>)}</ul>
+    </section>}
+    <form id="g-form-top" onSubmit={review} className="space-y-4 rounded-xl bg-white p-4 shadow-sm">
       <h2 className="text-xl font-semibold">{formName}</h2>
-      <fieldset disabled={busy || confirming} className="space-y-4">
+      <fieldset disabled={busy} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
           {group.name === 'Plot details' && uid && <div id="g-form-plot-lookup" key={`${uid}:${id}:${villageCode ?? ''}`}><GFormPlotLookup uid={uid} profile={profile}
@@ -369,18 +429,16 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
           </div>}
         </section>)}
       </fieldset>
-      {confirming ? <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-3">
-        <p>Issue the next {formName} serial for {currentYear} for physical signature?</p>
-        <button className={button} type="button" disabled={busy} onClick={() => void signAndIssue()}>Save numbered copy</button>
-        <button className={outline + ' ml-2'} type="button" disabled={busy} onClick={() => setConfirming(false)}>Back to review</button>
-      </div> : <div className="flex flex-wrap gap-2">
+      {/* Save draft keeps it without a number; Issue gives the number shown on the button and opens the print window. */}
+      <div className="flex flex-wrap gap-2">
         <button type="button" className={outline} onClick={() => setShowDraft(current => !current)}>
-          {showDraft ? 'Back to edit' : 'View report'}
+          {showDraft ? 'Back to edit' : 'Preview'}
         </button>
-        <button type="submit" className={button} disabled={busy || lookingUpPlot}>
-          {uid ? `Continue to issue ${formName}` : `Sign in to issue ${formName}`}
+        <button type="button" className={outline} disabled={busy} onClick={() => void saveDraft()}>Save draft</button>
+        <button type="submit" className={button} disabled={busy || lookingUpPlot || (Boolean(uid) && next === undefined)}>
+          {!uid ? `Sign in to issue ${formName}` : next === undefined ? 'Loading serial…' : `Issue No. ${next}/${currentYear} & Print`}
         </button>
-      </div>}
+      </div>
       {showDraft && <Suspense fallback={<p>Loading report…</p>}>
         <PrintReportButton targetId="g-form-draft" language={language} disabled={busy} />
         <EncroachmentReportPreview targetId="g-form-draft" entry={{ ...finalizedForm, id, year: currentYear, serial: 0,
