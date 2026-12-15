@@ -356,7 +356,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     if (initialReport && user) handleOpenRecord(initialReport, initialTab === 'annexure3' ? 'annexure3' : 'print');
   }, [initialReport, user?.uid]);
 
-  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false): Promise<boolean> => {
+  const handleSaveRecord = async (overrideStatus?: Column2CampRecord['status'], saveFamilies = false, markComplete = false,
+    adjust: (record: Column2CampRecord) => Column2CampRecord = record => record): Promise<boolean> => {
     if (!user) {
       showNotice('error', 'Sign in to save Column 2 records. Records are kept only in the cloud.');
       return false;
@@ -382,7 +383,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       showNotice('error', 'Complete the village, khata and tenant details before closing this camp enquiry.');
       return false;
     }
-    const syncedRecord = applyRtEntriesToRecord(record, rtGroups);
+    const syncedRecord = adjust(applyRtEntriesToRecord(record, rtGroups));
     const toSave: Column2CampRecord = {
       ...syncedRecord,
       status: nextStatus,
@@ -760,13 +761,21 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         district: record.district,
       }
     );
-    if (saved) patchGroup(rtGroup.id, group => ({ ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }));
-    showNotice('success', `Saved family tree for ${rtGroup.deceasedRtName} to Master RT Vault.`);
+    if (saved && !(await saveVaultLink(rtGroup.id, saved.id, saved.revision))) return;
+    showNotice('success', `Saved family tree for ${rtGroup.deceasedRtName} to Master RT Vault${saved ? ' and saved this record' : ''}.`);
   };
 
   /** Change one deceased tenant's section. */
   const patchGroup = (groupId: string, change: (group: Column2CampDeceasedRtGroup) => Column2CampDeceasedRtGroup) =>
     setRecord(prev => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map(group => group.id === groupId ? change(group) : group)));
+
+  /** Record which Vault family version a tenant's section matches, and save the record so no false "Unsaved changes" shows. */
+  const saveVaultLink = (groupId: string, vaultFamilyId: string, revision?: number): Promise<boolean> => {
+    const withLink = (prev: Column2CampRecord) => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev)
+      .map(group => group.id === groupId ? { ...group, vaultFamilyId, vaultFamilyRevision: revision ?? 1 } : group));
+    setRecord(withLink);
+    return handleSaveRecord(record.status === 'Draft' ? undefined : record.status, false, false, withLink);
+  };
 
   // ==================== SIGNATURE HELPERS ====================
 
@@ -1751,7 +1760,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                             heirs: mergeVaultPeople(group.heirs, saved, caseAgeDate(record), (person, index) =>
                               personToCampHeir(person, { index, rtName: group.deceasedRtName, asOf: caseAgeDate(record) })),
                           }))}
-                          onKeep={saved => patchGroup(rtGroup.id, group => ({ ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+                          onKeep={saved => void saveVaultLink(rtGroup.id, saved.id, saved.revision)} />
                         <HeirEntryHeader screen="column2" onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)}
                           onQuickAdd={kind => handleQuickAdd(rtGroup, kind)} deceasedSex={groupSex(rtGroup)}
                           onDeceasedSex={sex => handleDeceasedSex(rtGroup.id, sex)} />

@@ -506,7 +506,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   }
 
   // Save active case (Local + Cloud + RT Vault update)
-  const handleSaveCase = async (): Promise<boolean> => {
+  const handleSaveCase = async (extra: Partial<LegalHeirEnquiryCase> = {}): Promise<boolean> => {
     if (legalLocked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report to change it.' });
       return false;
@@ -520,6 +520,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     const savedAt = new Date().toISOString();
     const updated: LegalHeirEnquiryCase = {
       ...caseData,
+      ...extra,
       status: wasCompleted ? caseData.status : isReportGenerated ? 'Report Generated' : 'Draft',
       ...(isReportGenerated ? { reportCompletedAt: caseData.reportCompletedAt || (wasCompleted && caseData.updatedAt) || savedAt } : {}),
       updatedAt: savedAt,
@@ -553,6 +554,13 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
     setSavedSuccess(true);
     setTimeout(() => setSavedSuccess(false), 3000);
     return true;
+  };
+
+  /** Record which Vault family version this case matches, and save the case so no false "Unsaved changes" shows. */
+  const saveVaultLink = async (vaultFamilyId: string, revision?: number): Promise<boolean> => {
+    const link = { vaultFamilyId, vaultFamilyRevision: revision ?? 1 };
+    setCaseData(previous => ({ ...previous, ...link }));
+    return legalLocked ? true : handleSaveCase(link);
   };
 
   // Start a fresh new case
@@ -865,7 +873,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
               <button
                 type="button"
-                onClick={handleSaveCase}
+                onClick={() => void handleSaveCase()}
                 className="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition shadow-sm"
               >
                 <Save className="w-4 h-4" />
@@ -1445,9 +1453,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   onSave={() => {
                     const [family] = collectSavedFamilies({ kind: 'LEGAL_HEIR_ENQUIRY', data: caseData });
                     if (!family) return;
-                    void saveRtGenealogy(family).then(record => {
-                      setCaseData(previous => ({ ...previous, vaultFamilyId: record.id, vaultFamilyRevision: record.revision ?? 1 }));
-                      setActionNotice({ type: 'success', message: 'Saved family to the RT Vault.' });
+                    void saveRtGenealogy(family).then(async record => {
+                      if (await saveVaultLink(record.id, record.revision)) {
+                        setActionNotice({ type: 'success', message: 'Saved family to the RT Vault and saved this case.' });
+                      }
                     })
                       .catch((error: unknown) => setActionNotice({ type: 'error', message: error instanceof Error ? error.message : 'Could not save family to the RT Vault.' }));
                   }} />}
@@ -1496,7 +1505,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                       return { ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1, legalHeirs,
                         genealogyTree: autoSyncTableToTreeNodes(legalHeirs, previous.deceasedName, previous.deceasedFatherHusband) };
                     })}
-                    onKeep={saved => setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+                    onKeep={saved => void saveVaultLink(saved.id, saved.revision)} />
                   <HeirEntryHeader screen="legalHeir" onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={quickAddHeir}
                     deceasedSex={caseData.deceasedGender} disabled={!caseData.deceasedGender || !caseData.deceasedReligion} />
                   {(!caseData.deceasedGender || !caseData.deceasedReligion) &&

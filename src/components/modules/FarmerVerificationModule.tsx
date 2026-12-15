@@ -202,6 +202,13 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     setTimeout(() => setActionNotice(null), 4000);
   };
 
+  /** Record which Vault family version this case matches, and save the case so no false "Unsaved changes" shows. */
+  const saveVaultLink = async (vaultFamilyId: string, revision?: number): Promise<boolean> => {
+    const link = { vaultFamilyId, vaultFamilyRevision: revision ?? 1 };
+    setCaseData(previous => ({ ...previous, ...link }));
+    return locked ? true : handleSave(link);
+  };
+
   // Manual save RT genealogy to vault
   const handleSaveToVault = async () => {
     if (!caseData.recordedTenantName || caseData.heirs.length === 0) return;
@@ -220,11 +227,11 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         district: caseData.district,
       }
     );
+    if (saved && !(await saveVaultLink(saved.id, saved.revision))) return;
     setActionNotice({
       type: 'success',
-      message: `Saved family tree for ${caseData.recordedTenantName} to Master RT Vault!`,
+      message: `Saved family tree for ${caseData.recordedTenantName} to Master RT Vault${saved ? ' and saved this case' : ''}.`,
     });
-    if (saved) setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }));
     setTimeout(() => setActionNotice(null), 3500);
   };
 
@@ -718,7 +725,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   };
 
   // Save case
-  const handleSave = async (): Promise<boolean> => {
+  const handleSave = async (extra: Partial<FarmerVerificationCase> = {}): Promise<boolean> => {
     if (locked) {
       setActionNotice({ type: 'error', message: 'This case was issued and is locked. Use Revise on the report tab to change it.' });
       return false;
@@ -730,6 +737,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     try {
       const updated: FarmerVerificationCase = {
         ...caseData,
+        ...extra,
         heirs: computedHeirs,
         status: genealogyReady ? 'Report Generated' : 'Draft',
         updatedAt: new Date().toISOString(),
@@ -1468,7 +1476,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
           )}
 
           <button
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             disabled={locked}
             className="disabled:opacity-50 px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold flex items-center space-x-1.5 shadow-sm transition"
           >
@@ -2075,7 +2083,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                 heirs: mergeVaultPeople(previous.heirs, saved, caseAgeDate(previous), (person, index) =>
                   personToFarmerNode(person, { index, rtName: previous.recordedTenantName, asOf: caseAgeDate(previous) })),
               }))}
-              onKeep={saved => setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+              onKeep={saved => void saveVaultLink(saved.id, saved.revision)} />
             <HeirEntryHeader screen="ppas" onAdd={deceased => handleAddDirectHeir(deceased)} onQuickAdd={handleQuickAdd} deceasedSex={deceasedSex}
               onDeceasedSex={sex => setCaseData(previous => ({ ...previous, recordedTenantSex: { rtId: previous.selectedRtId ?? '', sex } }))} />
 
