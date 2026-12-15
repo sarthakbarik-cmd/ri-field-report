@@ -6,7 +6,7 @@ type CaseKind = Exclude<Family['sourceModule'], 'MANUAL'>;
 type Source = { kind: CaseKind; data: CaseData | Column2CampRecord | FarmerVerificationCase | LegalHeirEnquiryCase };
 
 type Heir = Omit<Partial<SavedRtGenealogy['heirs'][number]>, 'parentHeirId'> & {
-  parentHeirId?: string | null; mobileNumber?: string; parentHeirName?: string; livingStatus?: string;
+  parentHeirId?: string | null; mobileNumber?: string; aadhaarNumber?: string; parentHeirName?: string; livingStatus?: string;
 };
 
 export function collectSavedFamilies(source: Source): Family[] {
@@ -29,6 +29,8 @@ export function collectSavedFamilies(source: Source): Family[] {
       maritalStatus: heir.maritalStatus,
       age: heir.age,
       phone: heir.phone || heir.mobileNumber,
+      // The full Aadhaar is shared through the Vault (prints mask it).
+      ...((heir.aadhaarNo || heir.aadhaarNumber) ? { aadhaarNo: heir.aadhaarNo || heir.aadhaarNumber } : {}),
       address: heir.address,
     }] : []);
     if (!people.length) return [];

@@ -4,7 +4,9 @@ import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAct
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { buildCampTenantBranches, partialUpdateLabel, updateTenantsReviewed } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits } from '../common/HeirEntryControls';
+import { AadhaarInput, AadhaarText } from '../common/AadhaarInput';
+import { isValidAadhaar } from '../../utils/aadhaar';
+import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits, inferDeceasedSex, quickHeirPreset, type DeceasedSex, type QuickHeirKind } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import { PpasCaseImport } from './PpasCaseImport';
 import { BhulekhKhataLookup } from './BhulekhKhataLookup';
@@ -113,15 +115,6 @@ function RouteTag({ item }: { item: Column2Item }) {
     <strong>{item.kind === 'old-offline' ? 'Offline correction (old)' : routeLabels[item.route]}</strong>{detail && ` · ${detail}`}
   </p>;
 }
-
-const RELATIONSHIP_OPTIONS: Column2CampHeir['relationship'][] = [
-  'Son', 'Daughter', 'Wife', 'Husband', 'Daughter-in-law', 'Son-in-law', 'Grandson', 'Granddaughter', 'Granddaughter-in-law', 'Great-Grandson', 'Great-Granddaughter', 'Great-Granddaughter-in-law', 'Mother', 'Father', 'Brother', 'Sister', 'Other',
-];
-
-const formatAadhaarDisplay = (raw?: string): string => {
-  const digits = (raw || '').replace(/\D/g, '').slice(0, 12);
-  return digits.replace(/(\d{4})(?=\d)/g, '$1 ');
-};
 
 const getGenerationLevel = (heir: Column2CampHeir, allHeirs: Column2CampHeir[], depth = 1): number => {
   if (!heir.parentHeirId || depth > 5) return depth;
@@ -308,11 +301,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
   const contactCoverage = useMemo(() => {
     const withMobile = livingHeirs.filter((h) => heirMobileDigits(h.mobileNumber || '').length === 10).length;
-    const withAadhaar = livingHeirs.filter((h) => (h.aadhaarNumber || '').replace(/\D/g, '').length === 12).length;
+    const withAadhaar = livingHeirs.filter((h) => isValidAadhaar(h.aadhaarNumber || '')).length;
     const withBoth = livingHeirs.filter(
       (h) =>
         heirMobileDigits(h.mobileNumber || '').length === 10 &&
-        (h.aadhaarNumber || '').replace(/\D/g, '').length === 12
+        isValidAadhaar(h.aadhaarNumber || '')
     ).length;
     const hasAtLeastOneContact = withBoth > 0 || (withMobile > 0 && withAadhaar > 0);
     return { withMobile, withAadhaar, withBoth, hasAtLeastOneContact };
@@ -574,6 +567,16 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   };
 
   // A deceased tenant found to have died without legal heirs: zero heirs, with a note on how this was found.
+  /** The deceased's sex: as set by the RI, else as Bhulekh suggests (a tenant recorded with a husband is a woman). */
+  const groupSex = (g: Column2CampDeceasedRtGroup): DeceasedSex | undefined => g.deceasedSex
+    ?? inferDeceasedSex(record.bhulekhTenants?.find(tenant => tenant.id === g.id || tenant.name === g.deceasedRtName)?.relativeKind);
+  const handleDeceasedSex = (rtGroupId: string, sex: DeceasedSex) => {
+    setRecord((prev) => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map((g) => g.id === rtGroupId ? { ...g, deceasedSex: sex } : g)));
+  };
+  const handleQuickAdd = (g: Column2CampDeceasedRtGroup, kind: QuickHeirKind) => {
+    handleAddDirectHeir(g.id, false, quickHeirPreset(kind, { sex: groupSex(g), name: g.deceasedRtName, relative: g.deceasedRtFatherName }));
+  };
+
   const handleSetNoLegalHeir = (rtGroupId: string, noLegalHeir: boolean, note?: string) => {
     setRecord((prev) => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map((g) => {
       if (g.id !== rtGroupId) return g;
@@ -594,7 +597,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     });
   };
 
-  const handleAddDirectHeir = (rtGroupId: string, isDeceased: boolean) => {
+  const handleAddDirectHeir = (rtGroupId: string, isDeceased: boolean, preset?: Partial<Column2CampHeir>) => {
     setRecord((prev) => {
       const groups = getNormalizedRtGroups(prev);
       const anyApplicantExists = groups.some((g) => g.heirs.some((h) => h.isApplicant));
@@ -613,6 +616,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           mobileNumber: '',
           aadhaarNumber: '',
           address: prev.mouza ? `${prev.mouza}` : '',
+          ...preset,
         };
         return { ...g, heirs: [...g.heirs, newHeir] };
       });
@@ -813,7 +817,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
   ): React.ReactNode => {
     const update = (patch: Partial<Column2CampHeir>, confirmBranch = false) => handleUpdateHeir(rtGroupId, heir.id, patch, confirmBranch);
     return <div key={heir.id}><HeirMemberCard member={{ ...heir, phone: heir.mobileNumber }} members={allRtHeirs} index={heir.slNo}
-      rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''} options={RELATIONSHIP_OPTIONS}
+      rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''} options={HEIR_RELATIONSHIPS}
       onName={name => update({ name })} onRelative={fatherOrHusbandName => update({ fatherOrHusbandName })}
       onRelationship={relationship => update({ relationship })}
       onDetails={({ phone, ...details }) => update(phone === undefined ? details : { ...details, mobileNumber: phone })}
@@ -827,11 +831,8 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),
         daughter: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
       }}
-      extra={<label>Aadhaar No. (ଆଧାର)
-        <input type="tel" maxLength={14} value={formatAadhaarDisplay(heir.aadhaarNumber)}
-          onChange={event => update({ aadhaarNumber: heirMobileDigits(event.target.value).slice(0, 12) })}
-          className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" />
-      </label>} /></div>;
+      extra={<AadhaarInput label="Aadhaar No. (ଆଧାର)" value={heir.aadhaarNumber}
+        onChange={digits => update({ aadhaarNumber: digits })} />} /></div>;
   };
 
   const pendingComma = records.filter(row => row.correctionRoute === 'comma');
@@ -1732,7 +1733,9 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
                       {/* Interactive Heir Nodes for this RT */}
                       <div className="space-y-3">
-                        <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)} />
+                        <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)}
+                          onQuickAdd={kind => handleQuickAdd(rtGroup, kind)} deceasedSex={groupSex(rtGroup)}
+                          onDeceasedSex={sex => handleDeceasedSex(rtGroup.id, sex)} />
                         {orderHeirCards<Column2CampHeir>(rtGroup.heirs).map(({ member, level }) =>
                           renderHeirEditorNode(rtGroup.id, rtGroup.heirs, member, level))}
                       </div>
@@ -2262,23 +2265,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
                             )}
                           </td>
                           <td className="py-2.5 px-3 font-mono tabular-nums">
-                            {h.aadhaarNumber ? (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyText(`aad-${h.id}`, h.aadhaarNumber || '')}
-                                className="hover:text-blue-700 flex items-center gap-1 font-semibold text-slate-900"
-                                title="Click to copy 12-digit Aadhaar"
-                              >
-                                <span>{formatAadhaarDisplay(h.aadhaarNumber)}</span>
-                                {copiedFieldKey === `aad-${h.id}` ? (
-                                  <Check className="w-3 h-3 text-emerald-600" />
-                                ) : (
-                                  <Copy className="w-3 h-3 text-slate-400" />
-                                )}
-                              </button>
-                            ) : (
-                              '—'
-                            )}
+                            <AadhaarText value={h.aadhaarNumber} />
                           </td>
                           <td className="py-2.5 px-3 text-right">
                             <button

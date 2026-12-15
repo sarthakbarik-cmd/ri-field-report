@@ -1,6 +1,6 @@
 import { StepFooter } from '../common/Navigation';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
+import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, inferDeceasedSex, quickHeirPreset, type DeceasedSex, type QuickHeirKind } from '../common/HeirEntryControls';
 import React, { useState, useEffect } from 'react';
 import {
   Users,
@@ -29,10 +29,6 @@ import {
   saveRtGenealogyFromKhana2,
   convertSavedToLegalHeirs,
 } from '../../services/rtGenealogyRegistryService';
-
-const KHANA_HEIR_RELATIONSHIPS = [
-  'Son', 'Daughter', 'Grandson', 'Granddaughter', 'Great-Grandson', 'Great-Granddaughter', 'Daughter-in-law', 'Son-in-law', 'Wife', 'Husband', 'Mother', 'Father', 'Brother', 'Sister', 'Other',
-] as const;
 
 interface Step4LegalHeirsProps {
   caseData: CaseData;
@@ -81,6 +77,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
       return {
         sourceCampFamily: existing?.sourceCampFamily,
         ...(existing?.vaultFamilyId ? { vaultFamilyId: existing.vaultFamilyId } : {}),
+        ...(existing?.deceasedSex ? { deceasedSex: existing.deceasedSex } : {}),
         recordedTenantId: rt.id,
         recordedTenantName: rt.name,
         recordedTenantFatherName: rt.fatherOrHusbandName,
@@ -120,6 +117,15 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
     corrections.find((c) => c.recordedTenantId === activeRT?.id) || corrections[0];
 
   const activeSurname = activeRT ? extractSurname(activeRT.name) : '';
+  const activeSex = activeCorrection?.deceasedSex ?? inferDeceasedSex(activeRT?.relativeKind);
+  const handleDeceasedSex = (sex: DeceasedSex) => {
+    if (!activeRT) return;
+    setCorrections(prev => prev.map(corr => corr.recordedTenantId === activeRT.id ? { ...corr, deceasedSex: sex } : corr));
+  };
+  const handleQuickAdd = (kind: QuickHeirKind) => {
+    if (!activeRT) return;
+    handleAddDirectMember(false, quickHeirPreset(kind, { sex: activeSex, name: activeRT.name, relative: activeRT.fatherOrHusbandName }));
+  };
 
   // Auto-check for existing saved genealogy in Vault whenever active RT changes
   useEffect(() => {
@@ -259,7 +265,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
   };
 
   // Add Direct Member (Living Son/Daughter/Spouse or Pre-deceased Child)
-  const handleAddDirectMember = (isPreDeceased: boolean = false) => {
+  const handleAddDirectMember = (isPreDeceased: boolean = false, preset?: Partial<LegalHeir>) => {
     if (!activeRT) return;
     setCorrections((prev) =>
       prev.map((corr) => {
@@ -278,6 +284,7 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
             isClaimantLegalHeir: !isPreDeceased,
             address: doc.mouza ? `At/PO: ${doc.mouza}, Dist: ${doc.district}` : '',
             remarks: isPreDeceased ? 'Pre-deceased' : '',
+            ...preset,
           };
           return {
             ...corr,
@@ -695,13 +702,14 @@ export const Step4LegalHeirs: React.FC<Step4LegalHeirsProps> = ({
           {/* Action Bar for Adding Members */}
           <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-5">
             <HeirTreePreview rootName={activeRT.name} members={activeCorrection.legalHeirs} />
-            <HeirEntryHeader onAdd={handleAddDirectMember} />
+            <HeirEntryHeader onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={handleQuickAdd}
+              deceasedSex={activeSex} onDeceasedSex={handleDeceasedSex} />
 
             {/* Members Cards List */}
             <div className="space-y-4">
               {orderHeirCards<LegalHeir>(activeCorrection.legalHeirs).map(({ member: heir }, index) => (
                 <div key={heir.id}><HeirMemberCard member={heir} members={activeCorrection.legalHeirs} index={index + 1}
-                  rootName={activeRT.name} options={KHANA_HEIR_RELATIONSHIPS}
+                  rootName={activeRT.name} options={HEIR_RELATIONSHIPS}
                   onName={value => handleHeirChange(heir.id, 'name', value)}
                   onRelative={value => handleHeirChange(heir.id, 'fatherOrHusbandName', value)}
                   onRelationship={value => handleHeirChange(heir.id, 'relationship', value)}

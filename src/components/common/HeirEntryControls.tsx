@@ -108,6 +108,7 @@ const relationshipLabels: Record<string, string> = {
   Son: 'ପୁଅ (Son)',
   Daughter: 'ଝିଅ (Daughter)',
   Wife: 'ସ୍ତ୍ରୀ / ବିଧବା (Wife / Widow)',
+  Widow: 'ବିଧବା ପତ୍ନୀ (Widow)',
   Husband: 'ସ୍ୱାମୀ (Husband)',
   'Daughter-in-law': 'ବୋହୂ (Daughter-in-law)',
   'Son-in-law': 'ଜ୍ୱାଇଁ (Son-in-law)',
@@ -245,10 +246,90 @@ export function HeirMemberCard<R extends string>({
 }
 
 
-export function HeirEntryHeader({ onAdd }: { onAdd: (deceased: boolean) => void }) {
-  return <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-    <h3 className="font-bold text-slate-900">Family Tree Members &amp; Legal Heirs (ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ)</h3>
-    <DirectHeirActions onAdd={onAdd} />
+/** The one relationship list for heir entry (labels in both languages come from the shared select). */
+export const HEIR_RELATIONSHIPS = [
+  'Wife', 'Husband', 'Son', 'Daughter', 'Father', 'Mother', 'Daughter-in-law', 'Son-in-law',
+  'Grandson', 'Granddaughter', 'Granddaughter-in-law', 'Great-Grandson', 'Great-Granddaughter',
+  'Great-Granddaughter-in-law', 'Brother', 'Sister', 'Other',
+] as const;
+export type HeirRelationship = typeof HEIR_RELATIONSHIPS[number];
+
+export type DeceasedSex = 'Male' | 'Female';
+export type QuickHeirKind = 'spouse' | 'son' | 'daughter' | 'father' | 'mother';
+
+/**
+ * The deceased's sex as Bhulekh suggests it: a tenant recorded with a husband is a woman. A tenant recorded
+ * with a father is taken as a man, which the RI can change (unmarried women are also recorded with a father).
+ */
+export function inferDeceasedSex(relativeKind?: 'father' | 'husband'): DeceasedSex | undefined {
+  return relativeKind === 'husband' ? 'Female' : relativeKind === 'father' ? 'Male' : undefined;
+}
+
+/** Relationship, marital status and father/husband name for a quick-added heir. */
+export function quickHeirPreset(kind: QuickHeirKind, deceased: { sex?: DeceasedSex; name: string; relative?: string }): {
+  relationship: HeirRelationship; maritalStatus?: string; fatherOrHusbandName: string;
+} {
+  const female = deceased.sex === 'Female';
+  // A woman's recorded relative is her husband, the father of her children.
+  const childFather = female ? (deceased.relative ?? '') : deceased.name;
+  switch (kind) {
+    case 'spouse': return female
+      ? { relationship: 'Husband', maritalStatus: 'ବିପତ୍ନୀକ', fatherOrHusbandName: '' }
+      : { relationship: 'Wife', maritalStatus: 'ବିଧବା', fatherOrHusbandName: deceased.name };
+    case 'son': return { relationship: 'Son', fatherOrHusbandName: childFather };
+    case 'daughter': return { relationship: 'Daughter', maritalStatus: 'ଅବିବାହିତ', fatherOrHusbandName: childFather };
+    case 'father': return { relationship: 'Father', maritalStatus: 'ବିବାହିତ', fatherOrHusbandName: '' };
+    case 'mother': return { relationship: 'Mother', maritalStatus: 'ବିବାହିତ', fatherOrHusbandName: female ? '' : (deceased.relative ?? '') };
+  }
+}
+
+const sexChoices = [['Male', 'ପୁରୁଷ (Male)'], ['Female', 'ମହିଳା (Female)']] as const;
+
+/**
+ * The same add bar on every heir screen: quick-add Wife/Husband, Son, Daughter, Father, Mother, then any other
+ * living heir or a deceased branch. Wife or husband follows the deceased's sex; where the screen lets the RI
+ * set it (onDeceasedSex), a small Male / Female choice is shown, and the spouse button waits for it.
+ */
+export function HeirEntryHeader({ onAdd, onQuickAdd, deceasedSex, onDeceasedSex, disabled = false }: {
+  onAdd: (deceased: boolean) => void;
+  onQuickAdd?: (kind: QuickHeirKind) => void;
+  deceasedSex?: DeceasedSex;
+  onDeceasedSex?: (sex: DeceasedSex) => void;
+  disabled?: boolean;
+}) {
+  const quick = ([
+    ...(deceasedSex ? [['spouse', deceasedSex === 'Female' ? 'Add husband (ସ୍ୱାମୀ)' : 'Add wife (ସ୍ତ୍ରୀ)'] as const] : []),
+    ['son', 'Add son (ପୁଅ)'], ['daughter', 'Add daughter (ଝିଅ)'], ['father', 'Add father (ବାପା)'], ['mother', 'Add mother (ମା)'],
+  ] as const);
+  return <div className="space-y-2 border-b border-slate-200 pb-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="font-bold text-slate-900">Family Tree Members &amp; Legal Heirs (ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ)</h3>
+      {onDeceasedSex && <div role="radiogroup" aria-label="Deceased person's sex" data-deceased-sex
+        className="flex flex-wrap items-center gap-1.5 text-xs">
+        <span className="font-semibold text-slate-700">Deceased is (ମୃତ ବ୍ୟକ୍ତି):</span>
+        {sexChoices.map(([value, text]) => <button key={value} type="button" role="radio" aria-checked={deceasedSex === value}
+          onClick={() => onDeceasedSex(value)}
+          className={`rounded-full border px-2.5 py-1 font-semibold ${deceasedSex === value
+            ? 'border-slate-800 bg-slate-800 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{text}</button>)}
+      </div>}
+    </div>
+    {onQuickAdd ? <div data-quick-add className="flex flex-wrap items-center gap-1.5 text-xs">
+      {quick.map(([kind, text]) =>
+        <button key={kind} type="button" disabled={disabled} onClick={() => onQuickAdd(kind)}
+          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-2 font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />{text}
+        </button>)}
+      <button type="button" disabled={disabled} onClick={() => onAdd(false)}
+        className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-2 font-semibold text-white hover:bg-emerald-800 disabled:opacity-40">
+        <Plus className="h-3.5 w-3.5" aria-hidden="true" />Other living heir (ଅନ୍ୟ)
+      </button>
+      <button type="button" disabled={disabled} onClick={() => onAdd(true)}
+        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-2 font-semibold text-white hover:bg-slate-700 disabled:opacity-40">
+        <Skull className="h-3.5 w-3.5 text-rose-300" aria-hidden="true" />Deceased branch (ମୃତ ଶାଖା)
+      </button>
+    </div> : <DirectHeirActions onAdd={onAdd} />}
+    {onQuickAdd && onDeceasedSex && !deceasedSex &&
+      <p className="text-[11px] text-slate-600">Choose the deceased's sex to add a wife or husband. (ସ୍ତ୍ରୀ ବା ସ୍ୱାମୀ ଯୋଡ଼ିବାକୁ ମୃତ ବ୍ୟକ୍ତିଙ୍କ ଲିଙ୍ଗ ବାଛନ୍ତୁ।)</p>}
   </div>;
 }
 

@@ -520,6 +520,7 @@ export function convertSavedToLegalHeirs(
     maritalStatus: h.maritalStatus,
     age: h.age ?? '',
     phone: h.phone || '',
+    ...(h.aadhaarNo ? { aadhaarNo: h.aadhaarNo } : {}),
     address: h.address || defaultAddress || '',
   }));
 }
@@ -543,6 +544,7 @@ export function convertSavedToFarmerHeirNodes(
     maritalStatus: h.maritalStatus,
     age: h.age ?? '',
     phone: h.phone || '',
+    ...(h.aadhaarNo ? { aadhaarNo: h.aadhaarNo } : {}),
     address: h.address || defaultAddress || '',
   }));
 }

@@ -114,6 +114,7 @@ export function buildCampCorrection(record: Column2CampRecord, base: CaseData): 
       const vaultFamilyId = g.vaultFamilyId || previous(g.id)?.vaultFamilyId;
       return {
         sourceCampFamily: { caseId: record.id, tenantId: g.id },
+        ...(g.deceasedSex ? { deceasedSex: g.deceasedSex } : {}),
         ...(vaultFamilyId ? { vaultFamilyId } : {}),
         recordedTenantId: deceased[idx].id, recordedTenantName: deceased[idx].name, recordedTenantFatherName: deceased[idx].fatherOrHusbandName,
         legalHeirs: g.heirs.map((h, i) => toLegalHeir(h, i, record.mouza)),

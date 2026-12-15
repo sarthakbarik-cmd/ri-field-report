@@ -6,7 +6,6 @@ import {
   getDocs,
   runTransaction,
   deleteDoc,
-  deleteField,
   onSnapshot,
   Unsubscribe,
 } from 'firebase/firestore';
@@ -24,7 +23,6 @@ import {
   Column2CampRecord,
   UserProfile,
 } from '../types';
-import { withMaskedAadhaar } from '../utils/aadhaar';
 
 export enum OperationType {
   CREATE = 'create',
@@ -285,17 +283,15 @@ export const deleteCloudFarmerCase = async (userId: string, caseId: string): Pro
 export const saveCloudLegalHeirCase = async (userId: string, legalHeirData: LegalHeirEnquiryCase): Promise<void> => {
   assertOnline();
   try {
-    // Only the last 4 digits of any Aadhaar number are ever saved.
     const sanitized = JSON.parse(JSON.stringify({
-      ...withMaskedAadhaar(legalHeirData),
+      ...legalHeirData,
       userId,
       moduleType: 'LEGAL_HEIR_ENQUIRY',
       updatedAt: new Date().toISOString(),
     }));
 
     const caseDocRef = doc(db, 'users', userId, 'cases', legalHeirData.id);
-    // A merge keeps fields the save leaves out: remove an older case's full applicant Aadhaar explicitly.
-    await setDoc(caseDocRef, { ...sanitized, applicantAadhaar: deleteField() }, { merge: true });
+    await setDoc(caseDocRef, sanitized, { merge: true });
   } catch (err) {
     console.error('Error saving Legal Heir case to Firestore:', err);
     throw err;
@@ -310,7 +306,7 @@ export const fetchCloudLegalHeirCases = async (userId: string): Promise<LegalHei
     snap.forEach((d) => {
       const data = d.data();
       if (data.moduleType === 'LEGAL_HEIR_ENQUIRY') {
-        results.push(withMaskedAadhaar(data as LegalHeirEnquiryCase));
+        results.push(data as LegalHeirEnquiryCase);
       }
     });
     return results.sort((a, b) => new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime());

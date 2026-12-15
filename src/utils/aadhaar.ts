@@ -1,8 +1,7 @@
-import type { LegalHeirEnquiryCase } from '../types';
-
 /**
- * Aadhaar in the Legal Heir report: the RI may type the full 12-digit number to check it, but only the last
- * 4 digits are kept, saved and printed (as "XXXX XXXX 1234"). The full number never reaches the cloud or paper.
+ * Aadhaar across all modules: the full 12-digit number is kept and shared between modules; screens hide it
+ * until asked, and prints show only the last 4 digits ("XXXX XXXX 1234"). Older Legal Heir cases saved
+ * between 14 and 15 Dec 2026 hold only the last 4 digits (aadhaarLast4).
  */
 
 const ODIA_DIGITS = '୦୧୨୩୪୫୬୭୮୯';
@@ -40,36 +39,28 @@ export function aadhaarLast4(value?: string | null) {
   return digits.length >= 4 ? digits.slice(-4) : '';
 }
 
-/** How the number appears on screen and in print. */
+/** How the number appears in print, and on screen while hidden. */
 export function maskedAadhaar(last4?: string | null) {
   const digits = aadhaarLast4(last4);
   return digits ? `XXXX XXXX ${digits}` : '';
 }
 
-/**
- * Removes full Aadhaar numbers from a Legal Heir case, keeping the last 4 digits. Run on every case read from or
- * written to the cloud, so older cases that held full numbers are cut down too.
- */
-function maskMember<T extends { aadhaarNo?: string; aadhaarLast4?: string }>({ aadhaarNo, ...member }: T): Omit<T, 'aadhaarNo'> & { aadhaarLast4?: string } {
-  const last4 = member.aadhaarLast4 || aadhaarLast4(aadhaarNo);
-  return { ...member, ...(last4 ? { aadhaarLast4: last4 } : {}) };
+/** Groups the digits typed so far as "1234 5678 9012". */
+export function formatAadhaar(digits: string) {
+  return aadhaarDigits(digits).slice(0, 12).replace(/(\d{4})(?=\d)/g, '$1 ');
 }
 
-export function withMaskedAadhaar(record: LegalHeirEnquiryCase): LegalHeirEnquiryCase {
-  const { applicantAadhaar, ...rest } = record;
-  const applicantLast4 = record.applicantAadhaarLast4 || aadhaarLast4(applicantAadhaar);
-  return {
-    ...rest,
-    ...(applicantLast4 ? { applicantAadhaarLast4: applicantLast4 } : {}),
-    legalHeirs: (record.legalHeirs ?? []).map(maskMember),
-    // The family tree holds its own copy of each person.
-    ...(record.genealogyTree ? { genealogyTree: record.genealogyTree.map(node => {
-      const { aadhaarNo: _full, aadhaarNumber: _number, ...rest } = node as typeof node & { aadhaarNo?: string; aadhaarNumber?: string };
-      return rest;
-    }) } : {}),
-    witnesses: (record.witnesses ?? []).map(({ aadhaarNo, ...witness }) => {
-      const last4 = witness.aadhaarLast4 || aadhaarLast4(aadhaarNo);
-      return { ...witness, ...(last4 ? { aadhaarLast4: last4 } : {}) };
-    }),
-  };
+/** What is wrong with a typed number, or '' when it is a valid Aadhaar number (or still empty). */
+export function aadhaarProblem(value: string, language: 'en' | 'or' = 'en') {
+  const digits = aadhaarDigits(value);
+  if (!digits) return '';
+  const odia = language === 'or';
+  if (digits.length < 12) return odia ? `${digits.length} ଅଙ୍କ ଲେଖାଯାଇଛି। ଆଧାରରେ ୧୨ ଅଙ୍କ ଥାଏ।` : `${digits.length} of 12 digits entered.`;
+  if (!isValidAadhaar(digits)) return odia ? 'ଏହା ଠିକ୍ ଆଧାର ନମ୍ବର ନୁହେଁ। ପୁଣି ଯାଞ୍ଚ କରନ୍ତୁ।' : 'This is not a valid Aadhaar number. Check it again.';
+  return '';
+}
+
+/** A person's stored Aadhaar: the full number, else the last 4 digits an older Legal Heir case kept. */
+export function storedAadhaar(member?: { aadhaarNo?: string; aadhaarLast4?: string } | null) {
+  return aadhaarDigits(member?.aadhaarNo || member?.aadhaarLast4 || '');
 }

@@ -6,12 +6,12 @@ import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import type { CorrectionKhata } from './BhulekhKhataLookup';
 import type { CaseReportPreview } from '../common/CaseDispatchPanel';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, type QuickHeirKind } from '../common/HeirEntryControls';
 import { collectSavedFamilies, saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
-import { aadhaarLast4, maskedAadhaar, withMaskedAadhaar } from '../../utils/aadhaar';
+import { maskedAadhaar, storedAadhaar } from '../../utils/aadhaar';
 import { heirClassOf, heirSex, laterClassHeirs, noClassReason, religionChoices, sortHeirsByClass, successionClassChoices, usesSuccessionClasses } from '../../utils/heirClass';
-import { AadhaarLast4Input } from '../common/AadhaarLast4Input';
+import { AadhaarInput } from '../common/AadhaarInput';
 import { DeathCertificateCheckPanel, checkSummary } from '../common/DeathCertificateCheckPanel';
 import {
   FileText,
@@ -76,7 +76,8 @@ import {
 } from '../../services/rtGenealogyRegistryService';
 
 const ENQUIRY_HEIR_RELATIONSHIPS = [
-  'ପୁଅ', 'ଝିଅ', 'ସ୍ତ୍ରୀ', 'ସ୍ୱାମୀ', 'ବିଧବା ପତ୍ନୀ', 'ବୋହୂ', 'ନାତି', 'ନାତୁଣୀ', 'ମା', 'ବାପା', 'ଭାଇ', 'ଭଉଣୀ', 'ଅନ୍ୟାନ୍ୟ',
+  // Same order as the shared HEIR_RELATIONSHIPS; Legal Heir keeps saving Odia values.
+  'ସ୍ତ୍ରୀ', 'ବିଧବା ପତ୍ନୀ', 'ସ୍ୱାମୀ', 'ପୁଅ', 'ଝିଅ', 'ବାପା', 'ମା', 'ବୋହୂ', 'ନାତି', 'ନାତୁଣୀ', 'ଭାଇ', 'ଭଉଣୀ', 'ଅନ୍ୟାନ୍ୟ',
 ] as const;
 
 interface LegalHeirEnquiryModuleProps {
@@ -290,7 +291,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   };
 
   // Quick-add buttons: each fills in the relationship and sex, the way the deceased-branch buttons do.
-  const quickAddHeir = (kind: 'father' | 'mother' | 'spouse' | 'son' | 'daughter') => {
+  const quickAddHeir = (kind: QuickHeirKind) => {
     const female = caseData.deceasedGender === 'Female';
     const presets: Record<typeof kind, Partial<LegalHeirMember>> = {
       father: { relationship: 'ବାପା', sex: 'Male', maritalStatus: 'ବିବାହିତ', name: '', fatherOrHusbandName: '' },
@@ -371,6 +372,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
         parentHeirId: existing?.parentHeirId,
         fatherOrHusbandName: existing?.fatherOrHusbandName,
         isApplicant: ext.isApplicant,
+        ...(existing?.aadhaarNo ? { aadhaarNo: existing.aadhaarNo } : {}),
         ...(existing?.aadhaarLast4 ? { aadhaarLast4: existing.aadhaarLast4 } : {}),
         ...(existing?.sex ? { sex: existing.sex } : {}),
         phone: existing?.phone || '',
@@ -426,10 +428,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   // Apply imported genealogy from Vault
   const handleApplySavedGenealogy = (saved: SavedRtGenealogy) => {
     const treeNodes = convertSavedToFarmerHeirNodes(saved, caseData.applicantAddress);
-    const extractedHeirs: LegalHeirMember[] = saved.heirs.map(({ aadhaarNo, ...heir }, index) => ({
+    const extractedHeirs: LegalHeirMember[] = saved.heirs.map((heir, index) => ({
       ...heir,
-      // Only the last 4 digits of an Aadhaar number held in the Vault come into this report.
-      ...(aadhaarLast4(aadhaarNo) ? { aadhaarLast4: aadhaarLast4(aadhaarNo) } : {}),
       id: treeNodes[index].id,
       age: heir.age ?? '',
       maritalStatus: heir.maritalStatus ?? '',
@@ -551,8 +551,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
 
   // Open an existing case
   const handleOpenCase = (opened: LegalHeirEnquiryCase) => {
-    // An older case may hold a full Aadhaar number: keep only the last 4 digits.
-    const c = withMaskedAadhaar(opened);
+    const c = opened;
     const tree = c.genealogyTree ?? [];
     const rows = c.legalHeirs ?? [];
     const byId = new Map(tree.map(node => [node.id, node]));
@@ -1234,8 +1233,9 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   </div>
 
                   <div className="font-semibold text-slate-700">
-                    <AadhaarLast4Input language={language} label={language === 'or' ? 'ଆବେଦନକାରୀଙ୍କ ଆଧାର ନମ୍ବର (ଇଚ୍ଛାଧୀନ)' : 'Applicant Aadhaar (optional)'}
-                      value={caseData.applicantAadhaarLast4} onChange={last4 => setCaseData(previous => ({ ...previous, applicantAadhaarLast4: last4 || undefined }))} />
+                    <AadhaarInput language={language} label={language === 'or' ? 'ଆବେଦନକାରୀଙ୍କ ଆଧାର ନମ୍ବର (ଇଚ୍ଛାଧୀନ)' : 'Applicant Aadhaar (optional)'}
+                      value={caseData.applicantAadhaar || caseData.applicantAadhaarLast4}
+                      onChange={digits => setCaseData(previous => ({ ...previous, applicantAadhaar: digits, applicantAadhaarLast4: '' }))} />
                   </div>
                 </div>
               </div>
@@ -1469,28 +1469,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           : 'Section 15(2): with no son or daughter, property she inherited from her father or mother goes to her father’s heirs, and property from her husband or father-in-law goes to her husband’s heirs.'}
                       </p>}
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
-                    <h3 className="font-bold text-slate-900">Family Tree Members &amp; Legal Heirs (ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ)</h3>
-                    <div data-quick-add className="flex flex-wrap items-center gap-1.5 text-xs">
-                      {([
-                        ['father', 'Add father (ବାପା)'], ['mother', 'Add mother (ମା)'],
-                        ['spouse', caseData.deceasedGender === 'Female' ? 'Add husband (ସ୍ୱାମୀ)' : 'Add wife (ସ୍ତ୍ରୀ)'],
-                        ['son', 'Add son (ପୁଅ)'], ['daughter', 'Add daughter (ଝିଅ)'],
-                      ] as const).map(([kind, text]) =>
-                        <button key={kind} type="button" disabled={!caseData.deceasedGender || !caseData.deceasedReligion} onClick={() => quickAddHeir(kind)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-2 font-semibold text-emerald-900 hover:bg-emerald-50 disabled:opacity-40">
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />{text}
-                        </button>)}
-                      <button type="button" disabled={!caseData.deceasedGender || !caseData.deceasedReligion} onClick={() => handleAddDirectMember(false)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-2 font-semibold text-white hover:bg-emerald-800 disabled:opacity-40">
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />Other living heir
-                      </button>
-                      <button type="button" disabled={!caseData.deceasedGender || !caseData.deceasedReligion} onClick={() => handleAddDirectMember(true)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-800 px-2.5 py-2 font-semibold text-white hover:bg-slate-700 disabled:opacity-40">
-                        Deceased branch (ମୃତ ଶାଖା)
-                      </button>
-                    </div>
-                  </div>
+                  <HeirEntryHeader onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={quickAddHeir}
+                    deceasedSex={caseData.deceasedGender} disabled={!caseData.deceasedGender || !caseData.deceasedReligion} />
                   {(!caseData.deceasedGender || !caseData.deceasedReligion) &&
                     <p className="text-xs text-slate-600">{language === 'or' ? 'ଉପରେ ଲିଙ୍ଗ ଓ ଧର୍ମ ବାଛିଲେ ଯୋଡ଼ିବା ବଟନ ଖୋଲିବ।' : 'Choose the gender and religion above to add heirs.'}</p>}
                   {classAdvice && <p role="note" data-class-advice className="rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-950">{classAdvice}</p>}
@@ -1522,8 +1502,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                               <option value="Female">ମହିଳା (Female)</option>
                             </select>
                           </label>
-                          <AadhaarLast4Input language={language} label="Aadhaar (ଆଧାର)" value={heir.aadhaarLast4}
-                            onChange={last4 => handleUpdateLegalHeirRow(heir.id, { aadhaarLast4: last4 || undefined })} />
+                          <AadhaarInput language={language} label="Aadhaar (ଆଧାର)" value={storedAadhaar(heir)}
+                            onChange={digits => handleUpdateLegalHeirRow(heir.id, { aadhaarNo: digits, aadhaarLast4: '' })} />
                         </>}>
                           {heirClassBadge(heir)}
                         </HeirMemberCard></div>
@@ -1644,7 +1624,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         <th className="px-3 py-2.5 w-16 text-center">SL NO</th>
                         <th className="px-3 py-2.5">NAME (ନାମ)</th>
                         <th className="px-3 py-2.5">FATHERS NAME (ପିତାଙ୍କ ନାମ)</th>
-                        <th className="px-3 py-2.5">AADHAAR (ଆଧାର) · last 4 kept</th>
+                        <th className="px-3 py-2.5">AADHAAR (ଆଧାର)</th>
                         <th className="px-3 py-2.5 w-28 text-center">SIGNATURE</th>
                       </tr>
                     </thead>
@@ -1673,8 +1653,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                             />
                           </td>
                           <td className="px-3 py-2">
-                            <AadhaarLast4Input compact language={language} label={`Aadhaar · ${w.name || `witness ${idx + 1}`}`}
-                              value={w.aadhaarLast4} onChange={last4 => handleUpdateWitness(w.id, { aadhaarLast4: last4 || undefined })} />
+                            <AadhaarInput compact language={language} label={`Aadhaar · ${w.name || `witness ${idx + 1}`}`}
+                              value={storedAadhaar(w)} onChange={digits => handleUpdateWitness(w.id, { aadhaarNo: digits, aadhaarLast4: '' })} />
                           </td>
                           <td className="px-3 py-2 text-center text-slate-400 italic">
                             [ Sign On Print ]
@@ -1781,10 +1761,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           <span className="font-normal font-mono">{reportData.applicantPhone}</span>
                         </p>
                       )}
-                      {reportData.applicantAadhaarLast4 && (
+                      {(reportData.applicantAadhaar || reportData.applicantAadhaarLast4) && (
                         <p>
                           <span className="font-semibold">Aadhaar: </span>
-                          <span className="font-normal font-mono">{maskedAadhaar(reportData.applicantAadhaarLast4)}</span>
+                          <span className="font-normal font-mono">{maskedAadhaar(reportData.applicantAadhaar || reportData.applicantAadhaarLast4)}</span>
                         </p>
                       )}
                     </div>
@@ -1909,7 +1889,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 font-semibold">
                                 {heir.name}
-                                {heir.aadhaarLast4 && <span className="block font-mono text-[0.85em] font-normal">Aadhaar {maskedAadhaar(heir.aadhaarLast4)}</span>}
+                                {storedAadhaar(heir) && <span className="block font-mono text-[0.85em] font-normal">Aadhaar {maskedAadhaar(storedAadhaar(heir))}</span>}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 text-center">
                                 {toOdiaNumber(heir.age) || heir.age}
@@ -1977,7 +1957,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                                 {w.fatherName}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1 font-mono">
-                                {maskedAadhaar(w.aadhaarLast4)}
+                                {maskedAadhaar(storedAadhaar(w))}
                               </td>
                               <td className="px-3 py-1 text-center">
                                 {/* Signature line space */}

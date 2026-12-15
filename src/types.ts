@@ -200,6 +200,8 @@ export interface OfflineCorrection {
   recordedTenantId: string;
   recordedTenantName: string;
   recordedTenantFatherName: string;
+  /** The deceased tenant's sex, for the wife / husband quick-add button. */
+  deceasedSex?: 'Male' | 'Female';
   legalHeirs: LegalHeir[];
 }
 
@@ -360,6 +362,8 @@ export interface FarmerHeirNode {
   calculatedAreaDecimals?: number; // e.g. 50.0
   age?: number | string;
   phone?: string; // Mobile number of the co-sharer / heir
+  /** Full Aadhaar number, carried from the RT Vault (prints mask it). */
+  aadhaarNo?: string;
   address?: string;
 }
 
@@ -417,6 +421,8 @@ export interface FarmerVerificationCase {
   // Active Recorded Tenant (RT) info for this case's branch
   recordedTenantName: string;
   recordedTenantFather: string;
+  /** The deceased tenant's sex as set by the RI, for the wife / husband quick-add button (for the RT it was set on). */
+  recordedTenantSex?: { rtId: string; sex: 'Male' | 'Female' };
 
   // Co-Sharers & Genealogy Tree (under the Active RT branch)
   heirs: FarmerHeirNode[];
@@ -445,9 +451,9 @@ export interface LegalHeirMember {
   parentHeirId?: string | null;
   fatherOrHusbandName?: string;
   isApplicant?: boolean;
-  /** Legacy: older cases held the full number. Removed on read and save; only aadhaarLast4 is kept. */
+  /** The full Aadhaar number (shared between modules; prints show the last 4 digits only). */
   aadhaarNo?: string;
-  /** Last 4 digits of the heir's Aadhaar (the full number is never stored). */
+  /** Legacy: cases saved 14–15 Dec 2026 kept only the last 4 digits. Cleared once the full number is typed. */
   aadhaarLast4?: string;
   /** Set by the quick-add buttons and used for Hindu Succession Act classes; editable. */
   sex?: 'Male' | 'Female';
@@ -462,9 +468,9 @@ export interface LegalHeirWitness {
   slNo: number;
   name: string;
   fatherName: string;
-  /** Legacy: older cases held the full number. Removed on read and save; only aadhaarLast4 is kept. */
+  /** The full Aadhaar number (prints show the last 4 digits only). */
   aadhaarNo?: string;
-  /** Last 4 digits of the witness's Aadhaar (the full number is never stored). */
+  /** Legacy: cases saved 14–15 Dec 2026 kept only the last 4 digits. Cleared once the full number is typed. */
   aadhaarLast4?: string;
   address?: string;
 }
@@ -511,9 +517,9 @@ export interface LegalHeirEnquiryCase {
   applicantAddress: string;
   applicantVillage: string;
   applicantPhone: string; // Required / requested mobile number
-  /** Legacy: older cases held the full number. Removed on read and save. */
+  /** The applicant's full Aadhaar number (prints show the last 4 digits only). */
   applicantAadhaar?: string;
-  /** Last 4 digits of the applicant's Aadhaar (the full number is never stored). */
+  /** Legacy: cases saved 14–15 Dec 2026 kept only the last 4 digits of applicantAadhaar. */
   applicantAadhaarLast4?: string;
 
   // 2. Death Certificate Verification
@@ -681,6 +687,8 @@ export interface Column2CampDeceasedRtGroup {
   heirs: Column2CampHeir[];
   /** The Vault family imported into this RT group, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The deceased tenant's sex, for the wife / husband quick-add button. */
+  deceasedSex?: 'Male' | 'Female';
   /** The enquiry found no legal heir of this deceased tenant; the note records how this was found. */
   noLegalHeir?: boolean;
   noLegalHeirNote?: string;

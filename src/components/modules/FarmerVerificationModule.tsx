@@ -5,7 +5,7 @@ import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { allTenantStatusesSet } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions } from '../common/HeirEntryControls';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, inferDeceasedSex, quickHeirPreset, type QuickHeirKind } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import {
@@ -71,7 +71,7 @@ import {
 } from '../../services/rtGenealogyRegistryService';
 
 const PPAS_HEIR_RELATIONSHIPS = [
-  ['Son', 'Daughter', 'Wife', 'Husband', 'Mother', 'Brother', 'Sister', 'Other'],
+  ['Wife', 'Husband', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'],
   [
     { value: 'Daughter-in-law', label: 'ବୋହୂ / ସ୍ତ୍ରୀ (Daughter-in-law / Widow)' },
     'Wife', 'Son-in-law', 'Grandson', 'Granddaughter', 'Son', 'Daughter', 'Other'],
@@ -600,7 +600,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   }, [savedCasesList, savedSearchQuery]);
 
   // Add a new Level-1 Direct Heir
-  const handleAddDirectHeir = (deceased: boolean) => {
+  const deceasedSex = (caseData.recordedTenantSex?.rtId === (caseData.selectedRtId ?? '') ? caseData.recordedTenantSex.sex : undefined)
+    ?? inferDeceasedSex(caseData.coTenants?.find(tenant => tenant.id === caseData.selectedRtId)?.relativeKind);
+  const handleQuickAdd = (kind: QuickHeirKind) => handleAddDirectHeir(false,
+    quickHeirPreset(kind, { sex: deceasedSex, name: caseData.recordedTenantName, relative: caseData.recordedTenantFather }));
+
+  const handleAddDirectHeir = (deceased: boolean, preset?: Partial<FarmerHeirNode>) => {
     const newId = crypto.randomUUID();
     const newHeir: FarmerHeirNode = {
       id: newId,
@@ -609,6 +614,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       fatherOrHusbandName: caseData.recordedTenantName,
       isDeceased: deceased,
       isApplicant: !deceased && !caseData.heirs.some(heir => !heir.isDeceased),
+      ...preset,
     };
     setCaseData((prev) => ({
       ...prev,
@@ -2050,7 +2056,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             )}
 
             <HeirTreePreview rootName={caseData.recordedTenantName} members={caseData.heirs} />
-            <HeirEntryHeader onAdd={handleAddDirectHeir} />
+            <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(deceased)} onQuickAdd={handleQuickAdd} deceasedSex={deceasedSex}
+              onDeceasedSex={sex => setCaseData(previous => ({ ...previous, recordedTenantSex: { rtId: previous.selectedRtId ?? '', sex } }))} />
 
             {/* Tree Nodes Recursive Renderer */}
             <div className="space-y-3">

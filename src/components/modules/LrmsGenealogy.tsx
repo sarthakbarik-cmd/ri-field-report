@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { HeirEntryHeader, HeirMemberCard, HeirTreePreview } from '../common/HeirEntryControls';
+import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, quickHeirPreset, type DeceasedSex } from '../common/HeirEntryControls';
 import { RevenueLineGenealogyTree, type GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import { useAuth } from '../../lib/AuthContext';
@@ -7,9 +7,10 @@ import { convertSavedToLegalHeirs } from '../../services/rtGenealogyRegistryServ
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
 
 type Member = Omit<GenericGenealogyNode, 'age'> & { age?: string | number; phone?: string; address?: string; maritalStatus?: string; isPrimaryContact?: boolean; proofReference?: string; statusVerified?: boolean };
-export type MutationFamily = { root: string; members: Member[] };
+/** rootSex: the deceased's sex as set by the RI, for the wife / husband quick-add button. */
+export type MutationFamily = { root: string; rootSex?: DeceasedSex; members: Member[] };
 type Language = 'or' | 'en';
-const relationships = ['Son', 'Daughter', 'Wife', 'Husband', 'Mother', 'Father', 'Grandson', 'Granddaughter', 'Daughter-in-law', 'Son-in-law', 'Brother', 'Sister', 'Other'];
+const relationships: string[] = [...HEIR_RELATIONSHIPS];
 const field = 'block w-full rounded-lg border border-emerald-900/25 bg-white p-2';
 
 export function LrmsGenealogy({ language, family, onChange, required = false, evidence = false, rootStatus }: {
@@ -19,11 +20,11 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
   const [vault, setVault] = useState(false);
   const t = (en: string, or: string) => language === 'or' ? or : en;
 
-  function add(deceased: boolean, relationship = '', parent?: Member) {
+  function add(deceased: boolean, relationship = '', parent?: Member, preset?: Partial<Member>) {
     if (!family) return;
     onChange({ ...family, members: [...family.members, {
       id: crypto.randomUUID(), name: '', relationship, isDeceased: deceased,
-      parentHeirId: parent?.id, fatherOrHusbandName: parent?.name,
+      parentHeirId: parent?.id, fatherOrHusbandName: parent?.name, ...preset,
     }] });
   }
 
@@ -50,7 +51,9 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
         nodes={family.members.filter(member => member.name.trim()).map(member => ({
           ...member, statusVerified: Boolean(member.statusVerified), age: Number(member.age) || undefined,
         }))} compact /> : <HeirTreePreview rootName={family.root} members={family.members} />}
-      <HeirEntryHeader onAdd={add} />
+      <HeirEntryHeader onAdd={deceased => add(deceased)} deceasedSex={family.rootSex}
+        onDeceasedSex={rootSex => onChange({ ...family, rootSex })}
+        onQuickAdd={kind => add(false, '', undefined, quickHeirPreset(kind, { sex: family.rootSex, name: family.root }))} />
       {orderHeirCards(family.members).map(({ member }, index) => <div key={member.id}>
         <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} options={evidence ? [...relationships, 'Unverified'] : relationships}
           onName={name => update(member.id, { name })} onRelative={fatherOrHusbandName => update(member.id, { fatherOrHusbandName })}
