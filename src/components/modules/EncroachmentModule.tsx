@@ -43,7 +43,8 @@ interface FieldProps {
 }
 
 const yesNo = ['Yes', 'No', 'Not verified'];
-const landClasses = ['ପତିତ', 'ଉନ୍ନୟନ ଯୋଜନାଯୋଗ୍ୟ', 'ବସତିଯୋଗ୍ୟ', 'ଜଙ୍ଗଲ', 'ଗୋଚର', 'ନଦୀବନ୍ଧ', 'ରାସ୍ତା',
+const abadaJogya = 'ଆବାଦ ଯୋଗ୍ୟ ଅନାବାଦୀ';
+const landClasses = ['ପତିତ', 'ଉନ୍ନୟନ ଯୋଜନାଯୋଗ୍ୟ', 'ବସତିଯୋଗ୍ୟ', 'ଜଙ୍ଗଲ', 'ଗୋଚର', 'ନଦୀବନ୍ଧ', 'ରାସ୍ତା', abadaJogya,
   'କେନାଲ', 'ରକ୍ଷିତ', 'ସର୍ବସାଧାରଣ', 'ମନ୍ଦିର ସ୍ଥଳ', 'ଅନ୍ୟାନ୍ୟ'];
 const landHoldingFields = [
   { field: 'ownLand', label: 'Own land excluding homestead (acres)' },
@@ -53,11 +54,34 @@ const landHoldingFields = [
 const acreageOrNA = /^(?:n\/?a|\d+(?:\.\d*)?|\.\d+)$/i;
 
 /** Answers that usually stay the same from one form to the next in a village; copied from the day's last form. */
-const carriedFields = ['category', 'landClass', 'areaType', 'municipalHouse', 'municipalUse', 'municipalReserved', 'landless',
+const carriedFields = ['category', 'areaType', 'municipalHouse', 'municipalUse', 'municipalReserved', 'landless',
   'ownLand', 'familyLand', 'homestead', 'income', 'occupation', 'previousCase', 'comparable', 'remarks'] as const;
 type Carried = { from: GEntry; values: Partial<GForm> };
 
 /** The rate on the latest form for this village and kisam, if it had a numeric Taram. */
+/** A saved land class as the form shows it: a listed class, or "Other" with the text. Older forms typed Abada Jogya Anabadi under Other. */
+function landClassChoice(saved: string) {
+  const value = /ବାଦ\s*ଯୋଗ୍ୟ\s*ଅନାବାଦ/.test(saved) ? abadaJogya : saved.trim();
+  return landClasses.includes(value) ? { landClass: value, other: '' } : { landClass: 'ଅନ୍ୟାନ୍ୟ', other: value };
+}
+const plainName = (name = '') => name.replace(/[।|.\s]/g, '');
+
+/**
+ * The land class to suggest for a plot. Fixed rules first: a jungle kisam is ଜଙ୍ଗଲ (it wins on a ରକ୍ଷିତ khata),
+ * and a khata recorded as ରକ୍ଷିତ is ରକ୍ଷିତ. Otherwise the RI's latest form with the same khata name and kisam,
+ * then with the same kisam. Nothing is suggested for a kisam not seen before.
+ */
+function suggestedLandClass(rows: GEntry[], khataName: string, kisam: string) {
+  if (/ଜଙ୍ଗଲ/.test(kisam)) return { landClass: 'ଜଙ୍ଗଲ', other: '', why: 'jungle kisam' };
+  if (plainName(khataName) === 'ରକ୍ଷିତ') return { landClass: 'ରକ୍ଷିତ', other: '', why: 'ରକ୍ଷିତ khata' };
+  const latest = [...rows].reverse();
+  const sameKhata = khataName ? latest.find(row => row.kisam === kisam && plainName(row.khataName) === plainName(khataName) && row.landClass) : undefined;
+  if (sameKhata) return { ...landClassChoice(sameKhata.landClass), why: `as on ${gSerial(sameKhata)}, same khata name and kisam` };
+  const sameKisam = latest.find(row => row.kisam === kisam && row.landClass);
+  if (sameKisam) return { ...landClassChoice(sameKisam.landClass), why: `as on ${gSerial(sameKisam)}, same kisam` };
+  return undefined;
+}
+
 function rememberedTaram(rows: GEntry[], village: string, kisam: string) {
   if (!village || !kisam) return undefined;
   return [...rows].reverse().find(row => row.village === village && row.kisam === kisam && /^\d+(\.\d+)?$/.test(row.taram.trim()));
@@ -120,6 +144,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [autoAddress, setAutoAddress] = useState('');
   const [autoTaram, setAutoTaram] = useState('');
   const [taramWarned, setTaramWarned] = useState('');
+  const [autoLandClass, setAutoLandClass] = useState<{ landClass: string; other: string; why: string }>();
   // Back history: the report preview and the issue confirmation are screens; Back closes them.
   useNavKey('gform.draft', showDraft, setShowDraft);
   useNavKey('gform.confirm', confirming, setConfirming);
@@ -137,15 +162,12 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     if (JSON.stringify(form) !== JSON.stringify(blank)) return;
     const values: Partial<GForm> = {};
     for (const key of carriedFields) values[key] = lastToday[key] ?? blank[key];
-    let other = '';
-    if (values.landClass && !landClasses.includes(values.landClass)) { other = values.landClass; values.landClass = 'ଅନ୍ୟାନ୍ୟ'; }
     const next = { ...blank, ...values, village: lastToday.village, address: lastToday.village };
     setForm(next);
-    setOtherLandClass(other);
     setCarried({ from: lastToday, values });
     setAutoAddress(lastToday.village);
     // Copied answers are not unsaved work: leaving still asks only after something is typed.
-    unsaved.markSaved([next, other]);
+    unsaved.markSaved([next, '']);
   }, [lastToday, carried, form, otherLandClass, profile, unsaved]);
 
   useEffect(() => {
@@ -202,6 +224,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     };
     const mark = field === 'address' && autoAddress && form.address === autoAddress ? 'from village'
       : field === 'taram' && autoTaram && form.taram === autoTaram ? 'from your last form here'
+      : field === 'landClass' && autoLandClass && form.landClass === autoLandClass.landClass && otherLandClass === autoLandClass.other ? autoLandClass.why
       : carried && field in carried.values && form[field] === carried.values[field] ? 'from last form' : '';
     return <label key={field}>{label}
       {mark && <span className="ml-1 text-xs font-normal text-indigo-700">({mark})</span>}
@@ -250,6 +273,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       setAutoAddress('');
       setAutoTaram('');
       setTaramWarned('');
+      setAutoLandClass(undefined);
       setId(crypto.randomUUID());
       setJustIssued(entry.id);
       try {
@@ -291,13 +315,20 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
             if (carried && land.village !== carried.from.village && Object.keys(carried.values).length) {
               const blank = emptyForm(profile);
               for (const key of carriedFields) if (previous[key] === carried.values[key]) next[key] = blank[key];
-              if (previous.landClass === 'ଅନ୍ୟାନ୍ୟ' && carried.values.landClass === 'ଅନ୍ୟାନ୍ୟ') setOtherLandClass('');
               setCarried({ ...carried, values: {} });
             }
             // Taram: the rate from the last form for this village and kisam.
             const remembered = rememberedTaram(rows, land.village, land.kisam);
             if (remembered && (!previous.taram.trim() || previous.taram === autoTaram)) next.taram = remembered.taram.trim();
             setAutoTaram(remembered ? remembered.taram.trim() : '');
+            // Land class from the khata name and kisam, unless the RI chose one by hand.
+            const handChosen = previous.landClass && !(autoLandClass && previous.landClass === autoLandClass.landClass && otherLandClass === autoLandClass.other);
+            if (!handChosen) {
+              const suggestion = suggestedLandClass(rows, land.khataName, land.kisam);
+              next.landClass = suggestion?.landClass ?? '';
+              setOtherLandClass(suggestion?.other ?? '');
+              setAutoLandClass(suggestion);
+            }
             setForm(next);
           }} /></div>}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{group.fields.map(field)}</div>

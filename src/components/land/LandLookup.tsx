@@ -22,7 +22,9 @@ export type LandTab = 'khata' | 'plot' | 'village' | 'owner' | 'map';
 type Plot = { plot: string; kisam: string; area: string };
 export type KhataSelection = { village: string; khata: string; recordedTenantsText: string; area: string };
 export type CorrectionKhata = KhataSelection & { plots: Plot[]; source: string; thana: string; tenants: RecordedTenant[] };
-export type VerifiedPlot = { district: string; tahasil: string; circle: string; village: string; plot: string; khata: string; fullArea: string; kisam: string };
+export type VerifiedPlot = { district: string; tahasil: string; circle: string; village: string; plot: string; khata: string; fullArea: string; kisam: string;
+  /** The khata's recorded name in the RoR (for government land e.g. ରକ୍ଷିତ, ସର୍ବ ସାଧାରଣ). */
+  khataName: string };
 export type LandPurpose = 'reference' | 'khata' | 'correction' | 'plot' | 'verifiedPlot';
 
 const useT = (language: Lang) => (en: string, or: string) => language === 'or' ? or : en;
@@ -265,7 +267,7 @@ function ResultCard(props: LandLookupProps & {
     setMessage('');
     if (purpose === 'plot') props.onPlot?.({ ...selection, ...row });
     if (purpose === 'verifiedPlot') {
-      props.onMatch?.({ district: profile.district ?? '', tahasil: profile.tahasil ?? '', circle: profile.riCircle, village: villageName, plot: row.plot, khata: record.khata, fullArea: row.area, kisam: row.kisam });
+      props.onMatch?.({ district: profile.district ?? '', tahasil: profile.tahasil ?? '', circle: profile.riCircle, village: villageName, plot: row.plot, khata: record.khata, fullArea: row.area, kisam: row.kisam, khataName: (record.recordedTenantsText ?? '').trim() });
       setMessage(t(`Plot ${row.plot} filled from the Bhulekh RoR. Enter the field-measured occupied area.`, `ପ୍ଲଟ ${row.plot} ଭୂଲେଖରୁ ଭରାଗଲା। ମାପ ଅନୁସାରେ ଦଖଲ ରକବା ଲେଖନ୍ତୁ।`));
     }
   };

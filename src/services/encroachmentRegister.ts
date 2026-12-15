@@ -48,6 +48,8 @@ export interface GForm {
   fullArea: string;
   occupiedArea: string;
   kisam: string;
+  /** The khata's recorded name from Bhulekh, kept so the land class can be suggested next time (older forms have none). */
+  khataName?: string;
   landClass: string;
   areaType: string;
   municipalHouse: string;
