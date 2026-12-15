@@ -12,6 +12,8 @@ type ReportBlock = {
   table?: { headerRows: number; body: ReportBlock[][] };
   canvas?: unknown;
   pageBreak?: string;
+  /** Blank space above, in points (the signature space). */
+  spaceAbove?: number;
 };
 
 function ReportBlocks({ blocks }: { blocks: ReportBlock[] }) {
@@ -34,7 +36,7 @@ function ReportBlocks({ blocks }: { blocks: ReportBlock[] }) {
     if (block.canvas) return <hr key={index} />;
     const align = block.alignment === 'center' ? 'text-center' : block.alignment === 'right' ? 'text-right' : '';
     return <p key={index} className={`whitespace-pre-line ${align} ${block.bold ? 'font-bold' : ''} ${block.pageBreak ? 'break-before-page pt-4' : ''}`}
-      style={{ fontSize: block.fontSize ? `${block.fontSize}pt` : undefined }}>
+      style={{ fontSize: block.fontSize ? `${block.fontSize}pt` : undefined, marginTop: block.spaceAbove ? `${block.spaceAbove}pt` : undefined }}>
       {Array.isArray(block.text) ? block.text.map((run, i) => run.bold ? <strong key={i}>{run.text}</strong> : <span key={i}>{run.text}</span>) : block.text}
     </p>;
   })}</>;

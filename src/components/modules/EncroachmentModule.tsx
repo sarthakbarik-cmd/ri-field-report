@@ -25,7 +25,7 @@ function emptyForm(profile: RIProfile): GForm {
     format: 'odia',
     circle: profile.riCircle || 'Chimila', tahasil: profile.tahasil || 'Champua',
     subdivision: 'Champua', district: profile.district || 'Kendujhar',
-    village: '', name: '', father: '', address: '', category: '',
+    village: '', name: '', father: '', address: '', mobile: '', category: '',
     khata: '', plot: '', fullArea: '', occupiedArea: '', kisam: '', landClass: '',
     areaType: 'Rural', municipalHouse: '', municipalUse: '', municipalReserved: '',
     landless: '', ownLand: 'N/A', familyLand: 'N/A', homestead: 'N/A', income: '', occupation: '',
@@ -39,7 +39,7 @@ interface FieldProps {
   label: string;
   options?: readonly string[];
   optional?: boolean;
-  kind?: 'number' | 'date' | 'textarea';
+  kind?: 'number' | 'date' | 'textarea' | 'tel';
 }
 
 const yesNo = ['Yes', 'No', 'Not verified'];
@@ -102,7 +102,8 @@ const groups: { name: string; fields: FieldProps[] }[] = [
   ] },
   { name: 'Person in occupation', fields: [
     { field: 'name', label: 'Name' }, { field: 'father', label: 'Father’s name' },
-    { field: 'address', label: 'Address' }, { field: 'category', label: 'ST / SC category', options: ['ST', 'SC', 'Neither', 'Not verified'] },
+    { field: 'address', label: 'Address' },
+    { field: 'mobile', label: 'Mobile number (optional, not printed)', kind: 'tel', optional: true }, { field: 'category', label: 'ST / SC category', options: ['ST', 'SC', 'Neither', 'Not verified'] },
   ] },
   { name: 'Enquiry and assessment', fields: [
     { field: 'landless', label: 'Whether landless', options: yesNo },
@@ -133,6 +134,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [showDraft, setShowDraft] = useState(false);
   const [showRegister, setShowRegister] = useState(false);
   const [followUp, setFollowUp] = useState<FollowUp>(initialEntry?.followUp ?? {});
+  const [activeMobile, setActiveMobile] = useState(initialEntry?.mobile ?? '');
   const [drafts, setDrafts] = useState<GDraft[]>([]);
   const [deletingDraft, setDeletingDraft] = useState('');
   // The form saved last in this visit (issued or draft): the next form starts from it.
@@ -234,8 +236,9 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const taramDiffers = Boolean(taramRef && form.taram.trim() && Number(form.taram) !== Number(taramRef.taram));
   function field({ field, label, options, kind, optional }: FieldProps) {
     const props = {
-      className: input, value: field === 'occupiedAssessment' ? assessment : form[field], required: !optional,
-      onChange: (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: kind === 'number' ? normalizeNumber(event.target.value) : event.target.value })),
+      className: input, value: field === 'occupiedAssessment' ? assessment : form[field] ?? '', required: !optional,
+      onChange: (event: { target: { value: string } }) => setForm(previous => ({ ...previous, [field]: kind === 'number' ? normalizeNumber(event.target.value)
+        : kind === 'tel' ? event.target.value.replace(/\D/g, '').slice(0, 10) : event.target.value })),
     };
     const mark = field === 'address' && autoAddress && form.address === autoAddress ? 'from village'
       : field === 'taram' && autoTaram && form.taram === autoTaram ? 'from your last form here'
@@ -246,7 +249,8 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       {options ? <select {...props}><option value="">Select</option>{options.map(option => <option key={option}>{field === 'occupation' ? occupationOdia[option] : option}</option>)}</select>
         : kind === 'textarea' ? <textarea {...props} rows={2} />
         : <input {...props} readOnly={field === 'occupiedAssessment'} type={kind === 'number' ? 'text' : kind ?? 'text'} inputMode={kind === 'number' ? 'decimal' : undefined}
-          pattern={kind === 'number' ? '([0-9]+([.][0-9]*)?|[.][0-9]+)' : undefined} max={kind === 'date' ? today : undefined} />}
+          pattern={kind === 'number' ? '([0-9]+([.][0-9]*)?|[.][0-9]+)' : kind === 'tel' ? '[6-9][0-9]{9}' : undefined}
+          title={kind === 'tel' ? '10-digit mobile number starting with 6, 7, 8 or 9' : undefined} max={kind === 'date' ? today : undefined} />}
     </label>;
   }
 
@@ -326,6 +330,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       setYear(entry.year);
       setActive(entry);
       setFollowUp(entry.followUp);
+      setActiveMobile(entry.mobile ?? '');
       startNextForm(finalizedForm);
       setJustIssued(entry.id);
       try {
@@ -450,12 +455,13 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
     {active && uid && <form className="space-y-4 rounded-xl bg-white p-4 shadow-sm" onSubmit={event => {
       event.preventDefault();
       void perform(async () => {
-        await saveGFollowUp(uid, active, followUp);
+        await saveGFollowUp(uid, active, followUp, activeMobile);
+        setActive({ ...active, followUp, mobile: activeMobile });
         setNotice(`Follow-up saved for ${gSerial(active)}.`);
       });
     }}>
       <h2 className="text-xl font-semibold">{formName} {gSerial(active)}</h2>
-      <p>{active.name} · {active.village} · Plot {active.plot}</p>
+      <p>{active.name} · {active.village} · Plot {active.plot}{active.mobile ? ` · Mobile ${active.mobile}` : ''}</p>
       <div className="flex flex-wrap gap-2">
         {active.pageParts ? <button type="button" className={button} disabled={busy} onClick={() => void perform(async () => {
           await printSnapshot(await readGFormPage(uid, active), justIssued === active.id ? '' : `Reprint · ${formName} ${gSerial(active)}`);
@@ -480,6 +486,9 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {followUpFields.map(([key, label]) => <label key={key}>{label}<input className={input} value={followUp[key] ?? ''}
           onChange={event => setFollowUp(previous => ({ ...previous, [key]: event.target.value }))} /></label>)}
+        <label>Mobile number (optional, not printed)<input className={input} type="tel" inputMode="numeric" pattern="[6-9][0-9]{9}"
+          title="10-digit mobile number starting with 6, 7, 8 or 9" value={activeMobile}
+          onChange={event => setActiveMobile(event.target.value.replace(/\D/g, '').slice(0, 10))} /></label>
       </div>
       <button className={button} disabled={busy}>Save register follow-up</button>
     </form>}
@@ -505,7 +514,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
           </select></label>
           <button type="button" className={outline} disabled={busy || !rows.length} onClick={() => void perform(async () => {
             const { registerWorkbook } = await import('../../utils/registerWorkbook');
-            const register = registerColumns(rows);
+            const register = registerColumns(rows, { mobile: true });
             const bytes = registerWorkbook(register.headers, register.rows);
             downloadFile(new Blob([new Uint8Array(bytes)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Register-IV-${year}.xlsx`);
           })}>Export Excel</button>
@@ -523,9 +532,9 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
               <th key={label} className="whitespace-nowrap p-2" scope="col">{label}</th>)}</tr></thead>
             <tbody>{rows.map(entry => <tr className="border-t border-slate-200" key={entry.id}>
               <td className="p-2"><button type="button" className="text-indigo-800 underline" onClick={() => {
-                setActive(entry); setFollowUp(entry.followUp ?? {});
+                setActive(entry); setFollowUp(entry.followUp ?? {}); setActiveMobile(entry.mobile ?? '');
               }}>{gSerial(entry)}</button>{!entry.pdfParts && !entry.pageParts && <div>Page not saved</div>}</td>
-              {[entry.reportDate, entry.village, entry.khata, entry.plot, entry.occupiedArea, [entry.name, entry.father, entry.address].filter(Boolean).join(' / '), entry.followUp?.caseNo,
+              {[entry.reportDate, entry.village, entry.khata, entry.plot, entry.occupiedArea, [entry.name, entry.father, entry.address, entry.mobile].filter(Boolean).join(' / '), entry.followUp?.caseNo,
                 entry.followUp?.backRent, entry.followUp?.penalty, entry.followUp?.jForm].map((value, index) =>
                 <td className="p-2" key={index}>{value}</td>)}
             </tr>)}</tbody>

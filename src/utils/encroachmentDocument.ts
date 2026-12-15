@@ -80,6 +80,8 @@ const odiaValues: Record<string, string> = {
 };
 const localValue = (value: string) => odiaValues[value] ?? value;
 
+const signatureSpace = 85; // points: 3 cm
+
 export function gFormDocument(entry: GEntry, signature?: string) {
   if (entry.format !== 'odia') return legacyGFormDocument(entry, signature);
   const reportMonth = odiaNumbers(new Intl.DateTimeFormat('or-IN', {
@@ -134,7 +136,9 @@ export function gFormDocument(entry: GEntry, signature?: string) {
       item(17, 'ବେଆଇନ ଦଖଲ ଜମିର ନିର୍ଦ୍ଧାରିତ କରର ପରିମାଣ', entry.occupiedAssessment),
       { unbreakable: true, margin: [0, 2, 0, 0], stack: [
         item(18, 'ରାଜସ୍ୱ ନିରୀକ୍ଷକଙ୍କ ମନ୍ତବ୍ୟ', localValue(entry.remarks)),
-        ...(signature ? [{ image: signature, fit: [125, 53], alignment: 'right', margin: [0, 4, 0, 2] }] : [{ text: '____________________', alignment: 'right', margin: [0, 8, 0, 2] }]),
+        // About 3 cm of blank paper above the line for signing in ink.
+        ...(signature ? [{ image: signature, fit: [125, 53], alignment: 'right', margin: [0, 4, 0, 2] }]
+          : [{ text: '____________________', alignment: 'right', margin: [0, signatureSpace, 0, 2], spaceAbove: signatureSpace }]),
         { text: runs(entry.officer), alignment: 'right' },
         { text: `ରିପୋର୍ଟ ଦାଖଲକାରୀ ଅଧିକାରୀଙ୍କ ସ୍ୱାକ୍ଷର ଓ ତାରିଖ: ${dateLabel(entry.reportDate)}`, bold: true, alignment: 'right' },
       ] },

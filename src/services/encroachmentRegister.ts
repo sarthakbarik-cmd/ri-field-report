@@ -34,6 +34,8 @@ export function occupiedLandAssessment(rate: string, acres: string) {
 
 export interface GForm {
   format?: 'odia';
+  /** Optional, for the RI's reference: kept in the app and the Excel export, never printed. */
+  mobile?: string;
   circle: string;
   tahasil: string;
   subdivision: string;
@@ -166,8 +168,8 @@ export function issueGForm(uid: string, id: string, form: GForm) {
   });
 }
 
-export function saveGFollowUp(uid: string, entry: GEntry, followUp: FollowUp) {
-  return updateDoc(entryRef(uid, entry), { followUp });
+export function saveGFollowUp(uid: string, entry: GEntry, followUp: FollowUp, mobile = entry.mobile ?? '') {
+  return updateDoc(entryRef(uid, entry), { followUp, mobile });
 }
 
 /** Saves the issued G-form page once; a saved page is never replaced. Returns the number of parts. */
@@ -208,11 +210,12 @@ export const registerIvLabels = [
   'ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟ ଓ ତାରିଖ', 'ରେଜିଷ୍ଟର IX କ୍ରମିକ ନଂ', 'J ଫରମ ଗାର୍ଡ ଫାଇଲ କ୍ରମିକ ନଂ', 'ମନ୍ତବ୍ୟ',
 ];
 
-export function registerColumns(rows: GEntry[]) {
+/** Register IV columns. The mobile number is added only for the Excel export (the printed register has no such column). */
+export function registerColumns(rows: GEntry[], { mobile = false } = {}) {
   return {
-    headers: registerIvLabels,
+    headers: mobile ? [...registerIvLabels, 'ମୋବାଇଲ ନଂ'] : registerIvLabels,
     rows: rows.map(entry => [gSerial(entry), entry.reportDate, entry.village, entry.khata, entry.plot, entry.fullArea, entry.occupiedArea,
       [entry.name, entry.father, entry.address].filter(Boolean).join(' / '), occupationOdia[entry.occupation] ?? entry.occupation,
-      ...followUpFields.map(([key]) => entry.followUp?.[key] ?? '')]),
+      ...followUpFields.map(([key]) => entry.followUp?.[key] ?? ''), ...(mobile ? [entry.mobile ?? ''] : [])]),
   };
 }
