@@ -106,10 +106,12 @@ export function buildCampCorrection(record: Column2CampRecord, base: CaseData): 
     applicantAddress: applicant?.address || record.mouza,
     offlineCorrections: groups.map((g, idx) => {
       const vaultFamilyId = g.vaultFamilyId || previous(g.id)?.vaultFamilyId;
+      const vaultFamilyRevision = g.vaultFamilyRevision ?? previous(g.id)?.vaultFamilyRevision;
       return {
         sourceCampFamily: { caseId: record.id, tenantId: g.id },
         ...(g.deceasedSex ? { deceasedSex: g.deceasedSex } : {}),
         ...(vaultFamilyId ? { vaultFamilyId } : {}),
+        ...(vaultFamilyId && vaultFamilyRevision ? { vaultFamilyRevision } : {}),
         recordedTenantId: deceased[idx].id, recordedTenantName: deceased[idx].name, recordedTenantFatherName: deceased[idx].fatherOrHusbandName,
         legalHeirs: g.heirs.map((h, i) => toLegalHeir(h, i, record.mouza, record.enquiryDate)),
       };
@@ -162,6 +164,7 @@ export function caseIntoRecord(saved: CaseData, record: Column2CampRecord): Colu
       deceasedRtName: name, deceasedRtFatherName: correction.recordedTenantFatherName || existing?.deceasedRtFatherName || '',
       heirs: (correction.legalHeirs ?? []).map((h, i) => toCampHeir(h, i, name, saved.verification?.date || record.enquiryDate)),
       ...(correction.vaultFamilyId ? { vaultFamilyId: correction.vaultFamilyId } : {}),
+      ...(correction.vaultFamilyRevision ? { vaultFamilyRevision: correction.vaultFamilyRevision } : {}),
     };
   });
   return applyRtEntriesToRecord({

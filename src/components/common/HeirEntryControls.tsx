@@ -1,8 +1,12 @@
 import { RevenueLineGenealogyTree } from './RevenueLineGenealogyTree';
-import type { ReactNode } from 'react';
-import { GitBranch, Plus, Skull, Trash2 } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { GitBranch, Plus, SlidersHorizontal, Skull, Trash2 } from 'lucide-react';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { canonicalHeirRelationship, inferredBranch } from '../../utils/heirLineage';
+import { AadhaarInput } from './AadhaarInput';
+import { storedAadhaar } from '../../utils/aadhaar';
+import { useHeirFields } from '../../lib/heirFields';
+import { heirFieldDefaults, heirFieldLabels as heirDetailLabels, heirScreenNames, type HeirField, type HeirScreen } from '../../utils/heirFields';
 import { ageOn, fromTypedAge, fromTypedBirthYear, withBirthYear, yearDigits } from '../../utils/person';
 
 export function DirectHeirActions({ onAdd }: { onAdd: (deceased: boolean) => void }) {
@@ -154,7 +158,7 @@ export function HeirRelationshipSelect<T extends string>({ value, options, onVal
   );
 }
 
-type HeirDetails = { age?: string | number; birthYear?: string; birthYearApprox?: boolean; deathYear?: string; isDeceased?: boolean; maritalStatus?: string; phone?: string; address?: string };
+type HeirDetails = { age?: string | number; birthYear?: string; birthYearApprox?: boolean; deathYear?: string; isDeceased?: boolean; aadhaarNo?: string; aadhaarLast4?: string; maritalStatus?: string; phone?: string; address?: string };
 type CardMember = Member & HeirDetails & { isApplicant?: boolean; isPrimaryContact?: boolean };
 
 const maritalOptions = [
@@ -165,14 +169,16 @@ const maritalOptions = [
  * Age and birth year: type either, the other fills in. A birth year worked out from an age is marked
  * approx. Old cases with only an age show the worked-out birth year straight away (saved with the case).
  */
-function AgeFields({ member, asOf, deceased, onDetails, field }: {
+function AgeFields({ member, asOf, deceased, onDetails, field, showAge, showDeath }: {
   member: CardMember; asOf?: string; deceased: boolean; onDetails: (value: HeirDetails) => void; field: string;
+  showAge: boolean; showDeath: boolean;
 }) {
   const aged = withBirthYear(member, asOf);
   // For a deceased member with a year of death, the age is the age at death.
   const atDeath = deceased && member.deathYear?.length === 4;
   const ageDate = atDeath ? member.deathYear : asOf;
   return <>
+    {showAge && <>
     <label>{atDeath ? 'Age at death (ମୃତ୍ୟୁ ବେଳେ ବୟସ)' : deceased ? 'Age (ବୟସ)' : 'Age on enquiry date (ବୟସ)'}
       <HeirInput field="age" value={ageOn({ ...aged, isDeceased: deceased }, asOf) || String(member.age ?? '')}
         onValueChange={age => onDetails(fromTypedAge(age, ageDate))} placeholder="" className={field} />
@@ -182,7 +188,8 @@ function AgeFields({ member, asOf, deceased, onDetails, field }: {
       <input aria-label="Birth year (ଜନ୍ମ ବର୍ଷ)" inputMode="numeric" maxLength={4} value={aged.birthYear ?? ''}
         onChange={event => onDetails(fromTypedBirthYear(yearDigits(event.target.value), asOf, { ...aged, isDeceased: deceased }))} className={field} />
     </label>
-    {deceased && <label>Year of death (ମୃତ୍ୟୁ ବର୍ଷ)
+    </>}
+    {deceased && showDeath && <label>Year of death (ମୃତ୍ୟୁ ବର୍ଷ)
       <input aria-label="Year of death (ମୃତ୍ୟୁ ବର୍ଷ)" inputMode="numeric" maxLength={4} value={member.deathYear ?? ''}
         onChange={event => {
           const deathYear = yearDigits(event.target.value);
@@ -199,8 +206,11 @@ function AgeFields({ member, asOf, deceased, onDetails, field }: {
 
 export function HeirMemberCard<R extends string>({
   member, members, index, rootName, options, onName, onRelative, onRelationship,
-  onDetails, onStatus, onBlur, onParent, onRemove, onApplicant, onContact, branch, extra, children, asOf,
+  onDetails, onStatus, onBlur, onParent, onRemove, onApplicant, onContact, branch, extra, children, asOf, screen, language,
 }: {
+  /** The heir screen, for the details the RI chose to show there (Details shown here). */
+  screen: HeirScreen;
+  language?: 'en' | 'or';
   member: CardMember; members: CardMember[]; index: number; rootName: string;
   /** The case's enquiry date: a typed age is the age on this date. */
   asOf?: string;
@@ -215,6 +225,7 @@ export function HeirMemberCard<R extends string>({
 }) {
   const deceased = member.isDeceased || member.livingStatus === 'Deceased';
   const parent = members.find(candidate => candidate.id === member.parentHeirId);
+  const { on: show } = useHeirFields(screen);
   const field = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm';
   const action = 'rounded border border-slate-200 bg-white px-2 py-1';
   return <article className={`min-w-0 space-y-3 rounded-xl border p-4 ${deceased
@@ -258,21 +269,24 @@ export function HeirMemberCard<R extends string>({
     <details className="text-xs">
       <summary className="cursor-pointer font-semibold">Additional details (ଅତିରିକ୍ତ ବିବରଣୀ)</summary>
       <div className="mt-2 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <AgeFields member={member} asOf={asOf} deceased={!!deceased} onDetails={onDetails} field={field} />
-        <label>Marital status (ବୈବାହିକ ସ୍ଥିତି)
+        <AgeFields member={member} asOf={asOf} deceased={!!deceased} onDetails={onDetails} field={field}
+          showAge={show('age')} showDeath={show('deathYear')} />
+        {show('marital') && <label>Marital status (ବୈବାହିକ ସ୍ଥିତି)
           <select value={member.maritalStatus ?? ''} onChange={event => onDetails({ maritalStatus: event.target.value })} className={field}>
             <option value="">—</option>
             {member.maritalStatus && !maritalOptions.some(([value]) => value === member.maritalStatus) &&
               <option value={member.maritalStatus}>{member.maritalStatus}</option>}
             {maritalOptions.map(([value, label]) => <option key={value} value={value}>{value} ({label})</option>)}
           </select>
-        </label>
-        <label>Mobile (ମୋବାଇଲ)
+        </label>}
+        {show('mobile') && <label>Mobile (ମୋବାଇଲ)
           <HeirInput field="mobile" value={member.phone ?? ''} onValueChange={phone => onDetails({ phone })} placeholder="" className={field} />
-        </label>
-        <label>Address (ଠିକଣା)
+        </label>}
+        {show('address') && <label>Address (ଠିକଣା)
           <input value={member.address ?? ''} onChange={event => onDetails({ address: event.target.value })} className={field} />
-        </label>
+        </label>}
+        {show('aadhaar') && <AadhaarInput language={language} label="Aadhaar (ଆଧାର)" value={storedAadhaar(member)}
+          onChange={digits => onDetails({ aadhaarNo: digits, ...(member.aadhaarLast4 ? { aadhaarLast4: '' } : {}) })} />}
         {extra}
       </div>
     </details>
@@ -320,6 +334,32 @@ export function quickHeirPreset(kind: QuickHeirKind, deceased: { sex?: DeceasedS
   }
 }
 
+/**
+ * "Details shown here": the heir details this screen shows and its print extras. Saved on the RI's profile,
+ * so it applies to every case of this screen. Hidden details are still kept and shared through the Vault.
+ */
+export function HeirFieldsButton({ screen }: { screen: HeirScreen }) {
+  const { on, set, canSave } = useHeirFields(screen);
+  const [error, setError] = useState('');
+  const fields = Object.keys(heirFieldDefaults[screen]) as HeirField[];
+  return <details data-heir-fields className="relative text-xs">
+    <summary className="cursor-pointer list-none rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-50">
+      <SlidersHorizontal className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />Details shown here (ଦେଖାଯିବା ବିବରଣୀ)
+    </summary>
+    <div className="absolute right-0 z-20 mt-1 w-72 max-w-[85vw] space-y-1.5 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+      <p className="font-semibold text-slate-800">{heirScreenNames[screen]}: heir details</p>
+      {fields.map(field => <label key={field} className="flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5" checked={on(field)} disabled={!canSave}
+          onChange={event => { setError(''); set(field, event.target.checked).catch(() => setError('Could not save. Check your connection.')); }} />
+        <span>{heirDetailLabels[field]}</span>
+      </label>)}
+      <p className="text-[11px] text-slate-600">Hidden details are still kept and shared through the RT Vault. Applies to all your {heirScreenNames[screen]} cases.</p>
+      {!canSave && <p className="text-[11px] text-amber-800">Sign in to change these.</p>}
+      {error && <p role="alert" className="text-[11px] text-rose-700">{error}</p>}
+    </div>
+  </details>;
+}
+
 const sexChoices = [['Male', 'ପୁରୁଷ (Male)'], ['Female', 'ମହିଳା (Female)']] as const;
 
 /**
@@ -327,7 +367,9 @@ const sexChoices = [['Male', 'ପୁରୁଷ (Male)'], ['Female', 'ମହିଳ
  * living heir or a deceased branch. Wife or husband follows the deceased's sex; where the screen lets the RI
  * set it (onDeceasedSex), a small Male / Female choice is shown, and the spouse button waits for it.
  */
-export function HeirEntryHeader({ onAdd, onQuickAdd, deceasedSex, onDeceasedSex, disabled = false }: {
+export function HeirEntryHeader({ onAdd, onQuickAdd, deceasedSex, onDeceasedSex, disabled = false, screen }: {
+  /** Shows the Details shown here button for this screen. */
+  screen?: HeirScreen;
   onAdd: (deceased: boolean) => void;
   onQuickAdd?: (kind: QuickHeirKind) => void;
   deceasedSex?: DeceasedSex;
@@ -341,6 +383,7 @@ export function HeirEntryHeader({ onAdd, onQuickAdd, deceasedSex, onDeceasedSex,
   return <div className="space-y-2 border-b border-slate-200 pb-3">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h3 className="font-bold text-slate-900">Family Tree Members &amp; Legal Heirs (ବଂଶାବଳୀ ଓ ଉତ୍ତରାଧିକାରୀ)</h3>
+      {screen && <HeirFieldsButton screen={screen} />}
       {onDeceasedSex && <div role="radiogroup" aria-label="Deceased person's sex" data-deceased-sex
         className="flex flex-wrap items-center gap-1.5 text-xs">
         <span className="font-semibold text-slate-700">Deceased is (ମୃତ ବ୍ୟକ୍ତି):</span>

@@ -1,4 +1,7 @@
-import { caseAgeDate, sharedPersonFields } from '../../utils/person';
+import { useHeirFields } from '../../lib/heirFields';
+import { ageOn, caseAgeDate, personToFarmerNode, sharedPersonFields } from '../../utils/person';
+import { mergeVaultPeople } from '../../utils/vaultUpdate';
+import { VaultUpdatePrompt } from '../common/VaultUpdatePrompt';
 import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
@@ -68,6 +71,7 @@ import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
   saveRtGenealogyFromPpas,
+  caseFamilyId,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
 
@@ -96,6 +100,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   language,
 }) => {
   const { user } = useAuth();
+  const heirFields = useHeirFields('ppas');
   const riProfile = getRIProfile();
 
   const [viewMode, setViewMode] = useState<'list' | 'editor'>('list');
@@ -186,6 +191,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
         applicantName: prev.applicantName || (applicantNode ? applicantNode.name : prev.applicantName),
         heirs: converted,
         vaultFamilyId: saved.id,
+        vaultFamilyRevision: saved.revision ?? 1,
       };
     });
     setFoundSavedGenealogy(null);
@@ -199,7 +205,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
   // Manual save RT genealogy to vault
   const handleSaveToVault = async () => {
     if (!caseData.recordedTenantName || caseData.heirs.length === 0) return;
-    await saveRtGenealogyFromPpas(
+    const saved = await saveRtGenealogyFromPpas(
       caseData.recordedTenantName,
       caseData.recordedTenantFather || '',
       caseData.heirs,
@@ -218,6 +224,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
       type: 'success',
       message: `Saved family tree for ${caseData.recordedTenantName} to Master RT Vault!`,
     });
+    if (saved) setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }));
     setTimeout(() => setActionNotice(null), 3500);
   };
 
@@ -893,7 +900,7 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
     level: number
   ) => {
     const share = computedHeirs.find(heir => heir.id === node.id);
-    return <div key={node.id}><HeirMemberCard member={node} members={caseData.heirs} asOf={caseAgeDate(caseData)}
+    return <div key={node.id}><HeirMemberCard screen="ppas" member={node} members={caseData.heirs} asOf={caseAgeDate(caseData)}
       index={caseData.heirs.findIndex(heir => heir.id === node.id) + 1}
       rootName={caseData.recordedTenantName} options={PPAS_HEIR_RELATIONSHIPS[Math.min(level, 4) - 1]}
       onName={name => handleUpdateHeir(node.id, { name })}
@@ -2059,7 +2066,17 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
             )}
 
             <HeirTreePreview rootName={caseData.recordedTenantName} members={caseData.heirs} />
-            <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(deceased)} onQuickAdd={handleQuickAdd} deceasedSex={deceasedSex}
+            <VaultUpdatePrompt caseId={caseData.id} familyId={caseData.vaultFamilyId}
+              fallbackFamilyId={caseFamilyId('PPAS', caseData.id, caseData.selectedRtId)}
+              revision={caseData.vaultFamilyRevision} caseUpdatedAt={caseData.updatedAt}
+              heirs={caseData.heirs} asOf={caseAgeDate(caseData)}
+              onUpdate={saved => setCaseData(previous => ({
+                ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1,
+                heirs: mergeVaultPeople(previous.heirs, saved, caseAgeDate(previous), (person, index) =>
+                  personToFarmerNode(person, { index, rtName: previous.recordedTenantName, asOf: caseAgeDate(previous) })),
+              }))}
+              onKeep={saved => setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+            <HeirEntryHeader screen="ppas" onAdd={deceased => handleAddDirectHeir(deceased)} onQuickAdd={handleQuickAdd} deceasedSex={deceasedSex}
               onDeceasedSex={sex => setCaseData(previous => ({ ...previous, recordedTenantSex: { rtId: previous.selectedRtId ?? '', sex } }))} />
 
             {/* Tree Nodes Recursive Renderer */}
@@ -2290,6 +2307,8 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                     <th className="py-0.5 px-1.5 border border-slate-700">ୱାରିଶ୍‌ଙ୍କ ନାମ (Legal Heir)</th>
                     <th className="py-0.5 px-1.5 border border-slate-700">ପିଢ଼ି / ସମ୍ପର୍କ (Relationship to RT)</th>
                     <th className="py-0.5 px-1.5 border border-slate-700 text-center w-20">ସ୍ଥିତି</th>
+                    {heirFields.on('printAge') && <th className="py-0.5 px-1.5 border border-slate-700 text-center w-12">ବୟସ (Age)</th>}
+                    {heirFields.on('printMobile') && <th className="py-0.5 px-1.5 border border-slate-700 text-center w-24">ମୋବାଇଲ (Mobile)</th>}
                     <th className="py-0.5 px-1.5 border border-slate-700 text-center w-24">ପ୍ରାପ୍ୟ ଅଂଶ (Share)</th>
                     <th className="py-0.5 px-1.5 border border-slate-700 text-right w-28">ଜମି ଭାଗ (Acres / Dec)</th>
                   </tr>
@@ -2325,6 +2344,12 @@ export const FarmerVerificationModule: React.FC<FarmerVerificationModuleProps> =
                             <span className="text-emerald-800 font-semibold">ଜୀବିତ ୱାରିଶ୍</span>
                           )}
                         </td>
+                        {heirFields.on('printAge') && <td className="py-0.5 px-1.5 border border-slate-700 text-center">
+                          {(() => { const node = caseData.heirs.find(item => item.id === heir.id); return node ? ageOn(node, caseAgeDate(caseData)) : ''; })()}
+                        </td>}
+                        {heirFields.on('printMobile') && <td className="py-0.5 px-1.5 border border-slate-700 text-center">
+                          {heir.isDeceased ? '' : caseData.heirs.find(item => item.id === heir.id)?.phone ?? ''}
+                        </td>}
                         <td className="py-0.5 px-1.5 border border-slate-700 text-center font-bold">
                           {heir.calculatedFraction}
                         </td>

@@ -1,11 +1,13 @@
-import { caseAgeDate } from '../../utils/person';
+import { caseAgeDate, personToCampHeir } from '../../utils/person';
+import { mergeVaultPeople } from '../../utils/vaultUpdate';
+import { VaultUpdatePrompt } from '../common/VaultUpdatePrompt';
 import { PrintReportButton } from '../common/PrintReport';
 import { dispatchDate } from '../../services/dispatchRegister';
 import { ReportPreviewAction, useIssuedReport } from '../common/ReportPreviewAction';
 import { TenantVitalStatus } from '../common/TenantVitalStatus';
 import { buildCampTenantBranches, partialUpdateLabel, updateTenantsReviewed } from '../../utils/bhulekhCorrection';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { AadhaarInput, AadhaarText } from '../common/AadhaarInput';
+import { AadhaarText } from '../common/AadhaarInput';
 import { isValidAadhaar } from '../../utils/aadhaar';
 import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, heirMobileDigits, inferDeceasedSex, quickHeirPreset, type DeceasedSex, type QuickHeirKind } from '../common/HeirEntryControls';
 import { saveFamiliesFromCompletedCase } from '../../services/saveCaseFamilies';
@@ -67,6 +69,7 @@ import {
 import {
   findMatchingGenealogy,
   saveRtGenealogyFromColumn2Camp,
+  caseFamilyId,
   convertSavedToColumn2CampHeirs,
 } from '../../services/rtGenealogyRegistryService';
 import { useAuth } from '../../lib/AuthContext';
@@ -720,6 +723,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
           deceasedRtFatherName: g.deceasedRtFatherName || saved.rtFatherOrHusbandName,
           heirs: imported,
           vaultFamilyId: saved.id,
+          vaultFamilyRevision: saved.revision ?? 1,
         };
       });
       return applyRtEntriesToRecord(prev, nextGroups);
@@ -741,7 +745,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
       showNotice('error', 'Enter Deceased RT name and at least one heir before saving to Vault.');
       return;
     }
-    await saveRtGenealogyFromColumn2Camp(
+    const saved = await saveRtGenealogyFromColumn2Camp(
       rtGroup.deceasedRtName,
       rtGroup.deceasedRtFatherName,
       valid,
@@ -756,8 +760,13 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         district: record.district,
       }
     );
+    if (saved) patchGroup(rtGroup.id, group => ({ ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }));
     showNotice('success', `Saved family tree for ${rtGroup.deceasedRtName} to Master RT Vault.`);
   };
+
+  /** Change one deceased tenant's section. */
+  const patchGroup = (groupId: string, change: (group: Column2CampDeceasedRtGroup) => Column2CampDeceasedRtGroup) =>
+    setRecord(prev => applyRtEntriesToRecord(prev, getNormalizedRtGroups(prev).map(group => group.id === groupId ? change(group) : group)));
 
   // ==================== SIGNATURE HELPERS ====================
 
@@ -818,11 +827,11 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
     level: number
   ): React.ReactNode => {
     const update = (patch: Partial<Column2CampHeir>, confirmBranch = false) => handleUpdateHeir(rtGroupId, heir.id, patch, confirmBranch);
-    return <div key={heir.id}><HeirMemberCard member={{ ...heir, phone: heir.mobileNumber }} members={allRtHeirs} index={heir.slNo} asOf={caseAgeDate(record)}
+    return <div key={heir.id}><HeirMemberCard screen="column2" member={{ ...heir, phone: heir.mobileNumber, aadhaarNo: heir.aadhaarNumber }} members={allRtHeirs} index={heir.slNo} asOf={caseAgeDate(record)}
       rootName={rtGroups.find(group => group.id === rtGroupId)?.deceasedRtName ?? ''} options={HEIR_RELATIONSHIPS}
       onName={name => update({ name })} onRelative={fatherOrHusbandName => update({ fatherOrHusbandName })}
       onRelationship={relationship => update({ relationship })}
-      onDetails={({ phone, ...details }) => update(phone === undefined ? details : { ...details, mobileNumber: phone })}
+      onDetails={({ phone, aadhaarNo, ...details }) => update({ ...details, ...(phone === undefined ? {} : { mobileNumber: phone }), ...(aadhaarNo === undefined ? {} : { aadhaarNumber: aadhaarNo }) })}
       onStatus={isDeceased => update(isDeceased ? { isDeceased, isApplicant: false, isPrimaryContact: false } : { isDeceased })}
       onApplicant={() => update({ isApplicant: !heir.isApplicant })}
       onContact={() => update({ isPrimaryContact: !heir.isPrimaryContact })}
@@ -832,9 +841,7 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
         spouse: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Daughter-in-law' : level === 2 ? 'Granddaughter-in-law' : 'Wife'),
         son: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Grandson' : 'Great-Grandson'),
         daughter: () => handleAddSubHeir(rtGroupId, heir, level === 1 ? 'Granddaughter' : 'Great-Granddaughter'),
-      }}
-      extra={<AadhaarInput label="Aadhaar No. (ଆଧାର)" value={heir.aadhaarNumber}
-        onChange={digits => update({ aadhaarNumber: digits })} />} /></div>;
+      }} /></div>;
   };
 
   const pendingComma = records.filter(row => row.correctionRoute === 'comma');
@@ -1735,7 +1742,17 @@ export const Column2CampModule: React.FC<Column2CampModuleProps> = ({
 
                       {/* Interactive Heir Nodes for this RT */}
                       <div className="space-y-3">
-                        <HeirEntryHeader onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)}
+                        <VaultUpdatePrompt caseId={record.id} familyId={rtGroup.vaultFamilyId}
+                          fallbackFamilyId={caseFamilyId('COLUMN_2_CAMP', record.id, rtGroup.id)}
+                          revision={rtGroup.vaultFamilyRevision} caseUpdatedAt={record.updatedAt}
+                          heirs={rtGroup.heirs} asOf={caseAgeDate(record)}
+                          onUpdate={saved => patchGroup(rtGroup.id, group => ({
+                            ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1,
+                            heirs: mergeVaultPeople(group.heirs, saved, caseAgeDate(record), (person, index) =>
+                              personToCampHeir(person, { index, rtName: group.deceasedRtName, asOf: caseAgeDate(record) })),
+                          }))}
+                          onKeep={saved => patchGroup(rtGroup.id, group => ({ ...group, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+                        <HeirEntryHeader screen="column2" onAdd={deceased => handleAddDirectHeir(rtGroup.id, deceased)}
                           onQuickAdd={kind => handleQuickAdd(rtGroup, kind)} deceasedSex={groupSex(rtGroup)}
                           onDeceasedSex={sex => handleDeceasedSex(rtGroup.id, sex)} />
                         {orderHeirCards<Column2CampHeir>(rtGroup.heirs).map(({ member, level }) =>

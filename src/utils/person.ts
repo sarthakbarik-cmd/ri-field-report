@@ -251,3 +251,22 @@ export function withCaseBirthYears<T extends {
     ...(item.deceasedRtEntries ? { deceasedRtEntries: item.deceasedRtEntries.map(g => ({ ...g, heirs: aged(g.heirs, asOf) })) } : {}),
   };
 }
+
+/** Legal Heir enquiry member (relationships may be in Odia; livingStatus mirrors isDeceased). */
+export function personToMember(person: PersonRecord, { asOf }: { asOf?: string } = {}): LegalHeirMember {
+  return {
+    ...common(person, asOf),
+    id: person.id,
+    name: person.name,
+    relationship: person.relationship,
+    fatherOrHusbandName: person.fatherOrHusbandName || '',
+    parentHeirId: person.parentHeirId ?? null,
+    isDeceased: Boolean(person.isDeceased),
+    livingStatus: person.isDeceased ? 'Deceased' : 'Living',
+    isApplicant: person.isApplicant,
+    isPrimaryContact: person.isPrimaryContact,
+    maritalStatus: person.maritalStatus ?? '',
+    phone: person.phone || '',
+    address: person.address || '',
+  };
+}

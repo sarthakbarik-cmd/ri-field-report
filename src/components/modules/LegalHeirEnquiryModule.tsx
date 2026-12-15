@@ -1,4 +1,7 @@
-import { ageOn, caseAgeDate, sharedPersonFields, toPerson } from '../../utils/person';
+import { useHeirFields } from '../../lib/heirFields';
+import { ageOn, caseAgeDate, personToMember, sharedPersonFields, toPerson } from '../../utils/person';
+import { mergeVaultPeople } from '../../utils/vaultUpdate';
+import { VaultUpdatePrompt } from '../common/VaultUpdatePrompt';
 import { guardedLeave, useLeaveGuard, useNavKey, useUnsaved } from '../../lib/navigation';
 import { BackButton, Breadcrumbs, StepFooter, StepTabs } from '../common/Navigation';
 import { formatRecordedTenant, parseRecordedTenants } from '../../utils/recordedTenants';
@@ -73,6 +76,7 @@ import { useAuth } from '../../lib/AuthContext';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import {
   findMatchingGenealogy,
+  caseFamilyId,
   convertSavedToFarmerHeirNodes,
 } from '../../services/rtGenealogyRegistryService';
 
@@ -93,6 +97,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
   language,
 }) => {
   const { user } = useAuth();
+  const heirFields = useHeirFields('legalHeir');
   const riProfile = getRIProfile();
 
   const [viewMode, setViewMode] = useState<'list' | 'editor'>('list');
@@ -457,6 +462,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       legalHeirs: extractedHeirs,
       statutoryRemark: remark,
       vaultFamilyId: saved.id,
+      vaultFamilyRevision: saved.revision ?? 1,
     }));
 
     setFoundSavedGenealogy(null);
@@ -1439,7 +1445,10 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                   onSave={() => {
                     const [family] = collectSavedFamilies({ kind: 'LEGAL_HEIR_ENQUIRY', data: caseData });
                     if (!family) return;
-                    void saveRtGenealogy(family).then(() => setActionNotice({ type: 'success', message: 'Saved family to the RT Vault.' }))
+                    void saveRtGenealogy(family).then(record => {
+                      setCaseData(previous => ({ ...previous, vaultFamilyId: record.id, vaultFamilyRevision: record.revision ?? 1 }));
+                      setActionNotice({ type: 'success', message: 'Saved family to the RT Vault.' });
+                    })
                       .catch((error: unknown) => setActionNotice({ type: 'error', message: error instanceof Error ? error.message : 'Could not save family to the RT Vault.' }));
                   }} />}
                 <HeirTreePreview rootName={caseData.deceasedName} members={caseData.legalHeirs} />
@@ -1477,14 +1486,25 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           : 'Section 15(2): with no son or daughter, property she inherited from her father or mother goes to her father’s heirs, and property from her husband or father-in-law goes to her husband’s heirs.'}
                       </p>}
                   </div>
-                  <HeirEntryHeader onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={quickAddHeir}
+                  <VaultUpdatePrompt caseId={caseData.id} familyId={caseData.vaultFamilyId}
+                    fallbackFamilyId={caseFamilyId('LEGAL_HEIR_ENQUIRY', caseData.id)}
+                    revision={caseData.vaultFamilyRevision} caseUpdatedAt={caseData.updatedAt}
+                    heirs={caseData.legalHeirs} asOf={caseAgeDate(caseData)}
+                    onUpdate={saved => setCaseData(previous => {
+                      const legalHeirs = mergeVaultPeople(previous.legalHeirs, saved, caseAgeDate(previous),
+                        person => personToMember(person, { asOf: caseAgeDate(previous) }));
+                      return { ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1, legalHeirs,
+                        genealogyTree: autoSyncTableToTreeNodes(legalHeirs, previous.deceasedName, previous.deceasedFatherHusband) };
+                    })}
+                    onKeep={saved => setCaseData(previous => ({ ...previous, vaultFamilyId: saved.id, vaultFamilyRevision: saved.revision ?? 1 }))} />
+                  <HeirEntryHeader screen="legalHeir" onAdd={deceased => handleAddDirectMember(deceased)} onQuickAdd={quickAddHeir}
                     deceasedSex={caseData.deceasedGender} disabled={!caseData.deceasedGender || !caseData.deceasedReligion} />
                   {(!caseData.deceasedGender || !caseData.deceasedReligion) &&
                     <p className="text-xs text-slate-600">{language === 'or' ? 'ଉପରେ ଲିଙ୍ଗ ଓ ଧର୍ମ ବାଛିଲେ ଯୋଡ଼ିବା ବଟନ ଖୋଲିବ।' : 'Choose the gender and religion above to add heirs.'}</p>}
                   {classAdvice && <p role="note" data-class-advice className="rounded-lg border border-sky-200 bg-sky-50 p-2 text-xs text-sky-950">{classAdvice}</p>}
                   <div className="space-y-3">
                     {orderHeirCards<LegalHeirMember>(caseData.legalHeirs).map(({ member: heir }, index) => (
-                      <div key={heir.id}><HeirMemberCard member={heir} members={caseData.legalHeirs} index={index + 1}
+                      <div key={heir.id}><HeirMemberCard screen="legalHeir" language={language} member={heir} members={caseData.legalHeirs} index={index + 1}
                         rootName={caseData.deceasedName} asOf={caseAgeDate(caseData)} options={ENQUIRY_HEIR_RELATIONSHIPS}
                         onName={name => handleUpdateLegalHeirRow(heir.id, { name })}
                         onRelative={fatherOrHusbandName => handleUpdateLegalHeirRow(heir.id, { fatherOrHusbandName })}
@@ -1510,8 +1530,6 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                               <option value="Female">ମହିଳା (Female)</option>
                             </select>
                           </label>
-                          <AadhaarInput language={language} label="Aadhaar (ଆଧାର)" value={storedAadhaar(heir)}
-                            onChange={digits => handleUpdateLegalHeirRow(heir.id, { aadhaarNo: digits, aadhaarLast4: '' })} />
                         </>}>
                           {heirClassBadge(heir)}
                         </HeirMemberCard></div>
@@ -1897,7 +1915,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 font-semibold">
                                 {heir.name}
-                                {storedAadhaar(heir) && <span className="block font-mono text-[0.85em] font-normal">Aadhaar {maskedAadhaar(storedAadhaar(heir))}</span>}
+                                {heirFields.on('printAadhaar') && storedAadhaar(heir) && <span className="block font-mono text-[0.85em] font-normal">Aadhaar {maskedAadhaar(storedAadhaar(heir))}</span>}
                               </td>
                               <td className="border-r border-slate-900 px-3 py-1.5 text-center">
                                 {toOdiaNumber(ageOn(heir, caseAgeDate(caseData)))}

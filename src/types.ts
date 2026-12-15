@@ -46,6 +46,8 @@ export interface UserProfile {
   phone?: string;
   /** Workspace ids in the order this RI chose for Home and the header menu; empty or missing means the default. */
   workspaceOrder?: string[];
+  /** Heir details shown on each heir screen and its prints, where the RI changed the default (see utils/heirFields.ts). */
+  heirFields?: Record<string, Record<string, boolean>>;
   updatedAt: string;
 }
 
@@ -214,6 +216,8 @@ export interface OfflineCorrection {
   sourceCampFamily?: CampFamilySource;
   /** The Vault family this correction's heirs were imported from, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The Vault family's version this case last matched (imported or saved), for the "Vault has newer details" prompt. */
+  vaultFamilyRevision?: number;
   recordedTenantId: string;
   recordedTenantName: string;
   recordedTenantFatherName: string;
@@ -400,6 +404,8 @@ export interface RecordedTenantBranch extends RecordedTenantDetails {
 export interface FarmerVerificationCase {
   /** The Vault family imported into this case, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The Vault family's version this case last matched (imported or saved), for the "Vault has newer details" prompt. */
+  vaultFamilyRevision?: number;
   bhulekhSource?: string;
   bhulekhTenantsText?: string;
   id: string;
@@ -511,6 +517,8 @@ export interface DeathCertificateCheck {
 export interface LegalHeirEnquiryCase {
   /** The Vault family imported into this case, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The Vault family's version this case last matched (imported or saved), for the "Vault has newer details" prompt. */
+  vaultFamilyRevision?: number;
   onlineApplicationReference?: string;
   id: string;
   userId?: string;
@@ -704,6 +712,8 @@ export interface Column2CampDeceasedRtGroup {
   heirs: Column2CampHeir[];
   /** The Vault family imported into this RT group, so saving updates it instead of duplicating it. */
   vaultFamilyId?: string;
+  /** The Vault family's version this case last matched (imported or saved), for the "Vault has newer details" prompt. */
+  vaultFamilyRevision?: number;
   /** The deceased tenant's sex, for the wife / husband quick-add button. */
   deceasedSex?: 'Male' | 'Female';
   /** The enquiry found no legal heir of this deceased tenant; the note records how this was found. */

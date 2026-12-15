@@ -2,6 +2,7 @@ import { personToCampHeir, personToFarmerNode, personToLegalHeir, toPerson } fro
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   runTransaction,
   deleteField,
@@ -368,6 +369,29 @@ async function readVault(uid: string): Promise<SavedRtGenealogy[]> {
   return snapshot.docs.map(document => document.data() as SavedRtGenealogy)
     .filter(record => record.id && record.rtName)
     .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+}
+
+/**
+ * The Vault family a case section saves to when it has no link: the same ID the save itself uses.
+ * `tenantId` is the deceased tenant's section (Column 2 group, offline correction, PPAS RT branch).
+ */
+export function caseFamilyId(module: SavedRtGenealogy['sourceModule'], caseId: string, tenantId?: string, sourceCampFamily?: CampFamilySource) {
+  return sourceCampFamily
+    ? sourceFamilyId('COLUMN_2_CAMP', sourceCampFamily.caseId, sourceCampFamily.tenantId)
+    : sourceFamilyId(module, caseId, tenantId);
+}
+
+/** One Vault family, following merges to the family that was kept (one read per hop). Null when missing or offline. */
+export async function getVaultFamily(id: string): Promise<SavedRtGenealogy | null> {
+  const uid = currentUid();
+  if (!uid || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null;
+  let snap = await getDoc(doc(vaultCollection(uid), id));
+  for (let hops = 0; snap.exists() && (snap.data() as SavedRtGenealogy).mergedInto && hops < 5; hops++) {
+    snap = await getDoc(doc(vaultCollection(uid), (snap.data() as SavedRtGenealogy).mergedInto!));
+  }
+  if (!snap.exists() || currentUid() !== uid) return null;
+  const record = snap.data() as SavedRtGenealogy;
+  return record.mergedInto ? null : record;
 }
 
 /** The Vault as officers see it: families merged into another are hidden. */

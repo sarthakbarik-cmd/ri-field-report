@@ -54,11 +54,11 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
         nodes={family.members.filter(member => member.name.trim()).map(member => ({
           ...member, statusVerified: Boolean(member.statusVerified), age: Number(member.age) || undefined,
         }))} compact /> : <HeirTreePreview rootName={family.root} members={family.members} />}
-      <HeirEntryHeader onAdd={deceased => add(deceased)} deceasedSex={family.rootSex}
+      <HeirEntryHeader screen="lrms" onAdd={deceased => add(deceased)} deceasedSex={family.rootSex}
         onDeceasedSex={rootSex => onChange({ ...family, rootSex })}
         onQuickAdd={kind => add(false, '', undefined, quickHeirPreset(kind, { sex: family.rootSex, name: family.root }))} />
       {orderHeirCards(family.members).map(({ member }, index) => <div key={member.id}>
-        <HeirMemberCard member={member} members={family.members} index={index + 1} rootName={family.root} asOf={asOf} options={evidence ? [...relationships, 'Unverified'] : relationships}
+        <HeirMemberCard screen="lrms" member={member} members={family.members} index={index + 1} rootName={family.root} asOf={asOf} options={evidence ? [...relationships, 'Unverified'] : relationships}
           onName={name => update(member.id, { name })} onRelative={fatherOrHusbandName => update(member.id, { fatherOrHusbandName })}
           onRelationship={relationship => update(member.id, { relationship })} onDetails={details => update(member.id, details)}
           onStatus={isDeceased => update(member.id, { isDeceased })} onBlur={() => update(member.id, {}, true)}

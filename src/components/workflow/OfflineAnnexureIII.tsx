@@ -1,3 +1,4 @@
+import { useHeirFields } from '../../lib/heirFields';
 import { ageOn, caseAgeDate } from '../../utils/person';
 import type { CaseData, LegalHeir, RecordedTenant } from '../../types';
 
@@ -45,6 +46,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
   getLivingHeirs: (id: string) => LegalHeir[];
 }) {
   const { rorDocument: land, verification, recordedTenants, selectedRTIds = [] } = caseData;
+  const printMobile = useHeirFields('khana2').on('printMobile');
   const rows = recordedTenants.flatMap<Row>(tenant => {
     const selected = selectedRTIds.includes(tenant.id);
     const heirs = selected ? getLivingHeirs(tenant.id) : [];
@@ -111,7 +113,7 @@ export function OfflineAnnexureIII({ caseData, circle, getLivingHeirs }: {
             <tr key={rowIndex}>
               {[tenant.serialNo, tenant.name, status, heir?.name,
                 heir?.fatherOrHusbandName || heir?.parentHeirName, relativeRole, heir && ageOn(heir, caseAgeDate(caseData)),
-                [heir?.address, heir?.phone && `ମୋବାଇଲ ${heir.phone}`].filter(Boolean).join(' · '),
+                [heir?.address, printMobile && heir?.phone && `ମୋବାଇଲ ${heir.phone}`].filter(Boolean).join(' · '),
                 heir?.relationship === 'Other' ? heir.relationshipOther || heir.relationship : heir?.relationship,
                 treeNumber].map((value, column) => <td key={column} className={cell}>{value ?? ''}</td>)}
             </tr>
