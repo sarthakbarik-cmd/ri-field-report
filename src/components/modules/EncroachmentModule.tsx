@@ -145,9 +145,17 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
   const [autoTaram, setAutoTaram] = useState('');
   const [taramWarned, setTaramWarned] = useState('');
   const [autoLandClass, setAutoLandClass] = useState<{ landClass: string; other: string; why: string }>();
+  // After issuing, the cursor goes to the next form's plot box once the form is free again (it is locked while saving).
+  const [focusPlot, setFocusPlot] = useState(false);
+  useEffect(() => {
+    if (!focusPlot || busy) return;
+    const box = document.querySelector<HTMLInputElement>('#g-form-plot-lookup input[placeholder="125"]');
+    if (box) { box.focus(); setFocusPlot(false); }
+  }, [focusPlot, busy, form]);
   // Back history: the report preview and the issue confirmation are screens; Back closes them.
   useNavKey('gform.draft', showDraft, setShowDraft);
-  useNavKey('gform.confirm', confirming, setConfirming);
+  // The issue confirmation opens below the form: Continue and Save keep the page where it is.
+  useNavKey('gform.confirm', confirming, setConfirming, true, true);
   useNavKey('gform.register', showRegister, setShowRegister);
   // A form being filled in is lost by leaving: ask first.
   const unsaved = useUnsaved([form, otherLandClass], id, !busy);
@@ -260,6 +268,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
 
   async function signAndIssue() {
     if (!uid || !confirming) return;
+    let toPrint: GEntry | undefined;
     await perform(async () => {
       const entry = await issueGForm(uid, id, finalizedForm);
       setShowDraft(false);
@@ -278,12 +287,23 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       setJustIssued(entry.id);
       try {
         const pageParts = entry.pageParts || await saveIssuedPage(entry);
-        setActive({ ...entry, pageParts });
+        const saved = { ...entry, pageParts };
+        setActive(saved);
         setNotice(`${formName} ${gSerial(entry)} issued and saved. Print it and sign in ink.`);
+        toPrint = saved;
+        setFocusPlot(true);
       } catch (error) {
         setNotice(`${formName} ${gSerial(entry)} was issued. Save its page from the entry. ${error instanceof Error ? error.message : ''}`);
       }
     });
+    // The print window opens by itself once the form is free again (the next form's plot box has the cursor);
+    // "Print Form G" stays for another copy.
+    if (!toPrint) return;
+    try {
+      await printSnapshot(await readGFormPage(uid, toPrint), '');
+    } catch (error) {
+      setNotice(`${formName} ${gSerial(toPrint)} issued and saved. Press "Print ${formName}" to print it. ${error instanceof Error ? error.message : ''}`);
+    }
   }
 
 
@@ -298,7 +318,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
       <fieldset disabled={busy || confirming} className="space-y-4">
         {groups.map(group => <section key={group.name} className="rounded-lg border border-slate-200 p-3">
           <h3 className="mb-2 font-semibold">{group.name}</h3>
-          {group.name === 'Plot details' && uid && <div key={`${uid}:${id}:${villageCode ?? ''}`}><GFormPlotLookup uid={uid} profile={profile}
+          {group.name === 'Plot details' && uid && <div id="g-form-plot-lookup" key={`${uid}:${id}:${villageCode ?? ''}`}><GFormPlotLookup uid={uid} profile={profile}
             initialVillage={villageCode} onPending={setLookingUpPlot} onMatch={land => {
             const previous = form;
             const next: GForm = {

@@ -55,6 +55,7 @@ function snapshot(): Snapshot {
   return values;
 }
 
+let keepScrollNext = false;
 function schedulePush() {
   if (pushTimer) return;
   pushTimer = setTimeout(() => {
@@ -66,8 +67,9 @@ function schedulePush() {
     if (current) write({ ...current, scroll: window.scrollY }, false);
     currentDepth = (current?.depth ?? 0) + 1;
     write({ nav: next, depth: currentDepth }, true);
-    // A new screen opens at its top.
-    window.scrollTo(0, 0);
+    // A new screen opens at its top; a box opened on the same page (keepScroll) stays where the RI is.
+    if (!keepScrollNext) window.scrollTo(0, 0);
+    keepScrollNext = false;
   }, 0);
 }
 
@@ -147,7 +149,8 @@ export function savedNavValue<T>(key: string): T | undefined {
  * Registers a piece of screen state. `apply` sets it when the RI goes Back or Forward to an entry that holds a
  * different value; it may receive a value saved before a reload.
  */
-export function useNavKey<T>(key: string, value: T, applyValue: (value: T) => void, active = true) {
+/** keepScroll: the value opens a box on the same page (not a new screen), so the page does not jump to its top. */
+export function useNavKey<T>(key: string, value: T, applyValue: (value: T) => void, active = true, keepScroll = false) {
   install();
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -180,6 +183,7 @@ export function useNavKey<T>(key: string, value: T, applyValue: (value: T) => vo
       if (restoring()) return;
       expected.delete(key);
     }
+    if (keepScroll) keepScrollNext = true;
     schedulePush();
   }, [key, value, active]);
 }

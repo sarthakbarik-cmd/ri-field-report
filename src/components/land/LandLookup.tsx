@@ -277,6 +277,17 @@ function ResultCard(props: LandLookupProps & {
   const [focus, setFocus] = useState(purpose === 'verifiedPlot' ? highlightPlot : undefined);
   const [showAll, setShowAll] = useState(false);
   useEffect(() => { setFocus(purpose === 'verifiedPlot' ? highlightPlot : undefined); setShowAll(false); setMessage(''); }, [record, highlightPlot, purpose]);
+  // G-form: a plot found by its number fills the form at once (one RoR row with a kisam); the card stays on screen to check.
+  const autoUsed = useRef<{ record: RoRRecord; plot: string }>(undefined);
+  useEffect(() => {
+    if (purpose !== 'verifiedPlot' || !highlightPlot) return;
+    if (autoUsed.current?.record === record && autoUsed.current.plot === highlightPlot) return;
+    const rows = record.rows.filter(r => r.plot === highlightPlot);
+    if (rows.length !== 1 || !rows[0].kisam) return;
+    autoUsed.current = { record, plot: highlightPlot };
+    usePlot(rows[0]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [record, highlightPlot, purpose]);
   if (purpose === 'verifiedPlot' && focus && !showAll) {
     const rows = record.rows.filter(r => r.plot === focus);
     const row = rows[0];
