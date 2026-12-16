@@ -60,3 +60,38 @@ export function dispatchTable(block: Extract<LetterBlock, { kind: 'table' }>) {
     rows: [[...block.rows.map(row => row[1]), ...block.rows.map(row => row[2])]],
   };
 }
+
+const tableRule = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/u;
+
+/**
+ * A pasted full letter, split into its text (kept line by line, as typed) and its tables
+ * (| cell | rows with a --- line under the first), which print as bordered tables.
+ */
+export function fullLetterParts(text: string) {
+  const parts: ({ kind: 'text'; text: string } | Extract<LetterBlock, { kind: 'table' }>)[] = [];
+  const lines = text.split(/\r?\n/u);
+  let plain: string[] = [];
+  const flushText = () => {
+    if (plain.length) parts.push({ kind: 'text', text: plain.join('\n') });
+    plain = [];
+  };
+  for (let index = 0; index < lines.length; index++) {
+    if (lines[index].includes('|') && tableRule.test(lines[index + 1] ?? '') && lines[index + 1].includes('-')) {
+      let end = index + 2;
+      while (end < lines.length && lines[end].includes('|') && lines[end].trim()) end++;
+      const block = dispatchBlocks(lines.slice(index, end).join('\n'))[0];
+      if (block?.kind === 'table') {
+        // The empty lines around a table are its spacing on paper, not extra blank lines.
+        while (plain.length && !plain.at(-1)!.trim()) plain.pop();
+        flushText();
+        parts.push(block);
+        index = end - 1;
+        while (index + 1 < lines.length && !lines[index + 1].trim()) index++;
+        continue;
+      }
+    }
+    plain.push(lines[index]);
+  }
+  flushText();
+  return parts;
+}

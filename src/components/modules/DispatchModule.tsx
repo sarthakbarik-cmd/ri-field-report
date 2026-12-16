@@ -21,7 +21,9 @@ const snapshotKinds = {
   'lrms-enquiry': { en: 'LRMS enquiry report', or: 'LRMS ତଦନ୍ତ' },
 } as const;
 
-import { dispatchBlocks, dispatchTable } from '../../utils/dispatchBlocks';
+import { dispatchBlocks, dispatchTable, fullLetterParts } from '../../utils/dispatchBlocks';
+import type { LetterBlock } from '../../utils/dispatchBlocks';
+import { pasteKeepingTables } from '../../utils/pasteToMarkdown';
 import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, numberedFullLetter, parsePastedLetter, repeatedLetterHeadings } from '../../utils/dispatchLetter';
 
 const odiaLetterTypes: Record<LetterDraft['type'], string> = {
@@ -325,6 +327,23 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     }
   }
 
+  function letterTable(block: Extract<LetterBlock, { kind: 'table' }>, key: number) {
+    const table = dispatchTable(block);
+    return <div className="overflow-x-auto" key={key}>
+      <table className="w-full border-collapse text-sm">
+        <thead className="bg-slate-100">
+          {table.groups && <tr>{table.groups.map((group, column) => <th key={column} colSpan={4} className="border p-2 text-center">{group}</th>)}</tr>}
+          <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className="border p-2">{heading}</th>)}</tr>
+        </thead>
+        <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) =>
+          <td key={column} className={block.witness ? 'h-12 border p-2' : 'border p-2'}>{cell}</td>)}</tr>)}</tbody>
+      </table>
+    </div>;
+  }
+  /** **bold** in letter text prints bold. */
+  const withBold = (text: string) => text.split(/(\*\*[^*\n]+\*\*)/u).map((part, partIndex) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? <strong key={partIndex}>{part.slice(2, -2)}</strong> : part);
+
   function letterPreview(letter: LetterDraft, targetId: string, stationery: ReturnType<typeof issuedLetterLayout>, name: string, number: string, date: string) {
     const stationeryLanguage = stationery.stationeryLanguage ?? letter.language;
     const letterhead = (
@@ -336,25 +355,14 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     return <article id={targetId} className="dispatch-letter-paper my-3 space-y-4 rounded border bg-white p-5" lang={letter.language}>
           {letterhead}
           {letter.fullText ? <>
-            <div className="whitespace-pre-wrap break-words">{numberedFullLetter(letter.fullText, letter.language, number, date)}</div>
+            {fullLetterParts(numberedFullLetter(letter.fullText, letter.language, number, date)).map((part, index) => part.kind === 'table'
+              ? letterTable(part, index) : <div key={index} className="whitespace-pre-wrap break-words">{withBold(part.text)}</div>)}
             <div data-ri-signoff className="ml-auto w-44"><div data-ri-signature-slot className="border-b border-slate-500" /></div>
           </> : <>
           <p lang={stationeryLanguage} className="whitespace-pre-wrap text-center">{letterNumberLine(stationeryLanguage, number, date)}</p>
           {letterParagraphs({ ...letter, enclosure: '' }, stationery.stationeryLanguage === 'or').map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
           {dispatchBlocks(letter.body).map((block, index) => {
-            if (block.kind === 'table') {
-              const table = dispatchTable(block);
-              return <div className="overflow-x-auto" key={index}>
-                <table className="w-full border-collapse text-sm">
-                  <thead className="bg-slate-100">
-                    {table.groups && <tr>{table.groups.map((group, column) => <th key={column} colSpan={4} className="border p-2 text-center">{group}</th>)}</tr>}
-                    <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className="border p-2">{heading}</th>)}</tr>
-                  </thead>
-                  <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) =>
-                    <td key={column} className={block.witness ? 'h-12 border p-2' : 'border p-2'}>{cell}</td>)}</tr>)}</tbody>
-                </table>
-              </div>;
-            }
+            if (block.kind === 'table') return letterTable(block, index);
             if (block.kind === 'list') {
               const List = block.ordered ? 'ol' : 'ul';
               return <List key={index} className={block.ordered ? 'ml-5 list-decimal' : 'ml-5 list-disc'}>
@@ -363,8 +371,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             }
             if (block.kind === 'heading') return <h3 className="font-semibold" key={index}>{block.text}</h3>;
             if (block.kind === 'field') return <p key={index}>{block.text} <span className="inline-block w-40 border-b border-slate-500" /></p>;
-            return <p className="whitespace-pre-wrap break-words" key={index}>{block.text.split(/(\*\*[^*]+\*\*)/u).map((part, partIndex) =>
-              part.startsWith('**') && part.endsWith('**') ? <strong key={partIndex}>{part.slice(2, -2)}</strong> : part)}</p>;
+            return <p className="whitespace-pre-wrap break-words" key={index}>{withBold(block.text)}</p>;
           })}
           {letter.enclosure && <p>{letter.language === 'or' ? 'ସଂଲଗ୍ନ' : 'Enclosures'}: {letter.enclosure}</p>}
           <div lang={stationeryLanguage} className="flex flex-col items-end" data-ri-signoff>
@@ -499,7 +506,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       {mode === 'paste' && <>
       <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
         <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
-        <textarea lang={draft.language} className={fieldClass} rows={4} value={pasted} disabled={busy} onChange={event => applyFullLetter(event.target.value)} />
+        <textarea lang={draft.language} className={fieldClass} rows={4} value={pasted} disabled={busy} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} />
       </label>
       {duplicateHeadings.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
         {t('Repeated headings detected. Check which values belong in the fields below.', 'ଦୋହରା ଶୀର୍ଷକ ମିଳିଛି। ତଳର ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।')}
@@ -552,8 +559,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
           {/* The same letter with number/date placeholders: this is what is saved when it is issued. */}
           <div hidden>{letterPreview({ ...draft, ...(fullText ? { fullText } : {}) }, 'dispatch-token-letter', editing?.layout ?? layout,
             officer, LETTER_NUMBER_TOKEN, LETTER_DATE_TOKEN)}</div>
-          {fullText ? <label> Edit full letter<textarea className={fieldClass} rows={10} value={pasted} onChange={event => applyFullLetter(event.target.value)} /></label> :
-            <label>Edit letter body<textarea className={fieldClass} rows={7} value={draft.body} onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>}
+          {fullText ? <label> Edit full letter<textarea className={fieldClass} rows={10} value={pasted} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} /></label> :
+            <label>Edit letter body<textarea className={fieldClass} rows={7} value={draft.body} onPaste={pasteKeepingTables} onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>}
           <div className="grid gap-2 sm:grid-cols-2">
             {(['recipient', 'reference', 'subject', 'enclosure'] as const).filter(key => !fullText || key !== 'enclosure').map(key => <label key={key} className="capitalize">{fullText ? 'Register ' : ''}{key}
               <input className={fieldClass} value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
