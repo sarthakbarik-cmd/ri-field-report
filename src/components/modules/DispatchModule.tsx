@@ -8,8 +8,11 @@ import { EnquiryTemplate } from './EnquiryTemplate';
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
 import type { RIProfile } from '../../types';
-import { cancelDispatch, dispatchDate, dispatchDeadline, issueDispatch, letterTypes, parseDispatchStart, readDispatchPdf, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
-import type { DispatchEntry, LetterCopy, LetterDraft } from '../../services/dispatchRegister';
+import { cancelDispatch, cleanLetterDates, deleteDispatchDraft, dispatchDate, dispatchDeadline, issueDispatch, letterTypes, parseDispatchStart, readDispatchPdf, saveDispatchDraft,
+  watchDispatch, watchDispatchCounter, watchDispatchDrafts, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
+import type { DispatchDraft, DispatchEntry, LetterCopy, LetterDate, LetterDraft } from '../../services/dispatchRegister';
+import { suggestLetterDates } from '../../utils/letterDates';
+import { useLeaveGuard, useUnsaved } from '../../lib/navigation';
 import { attachLetterCopy, latestRevision, markLegacyIssued, nextRevision, readLetterCopy, readSnapshot, saveSnapshotRevision } from '../../services/issuedReports';
 import { captureReportPage, displayDate, fillLetterTokens, LETTER_DATE_TOKEN, LETTER_NUMBER_TOKEN, printSnapshot } from '../../utils/reportSnapshot';
 
@@ -116,6 +119,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const fullText = mode === 'paste' && pasted.trim() ? pasted : undefined;
   const composeDate = editing?.date ?? dispatchDate();
   const composeNumber = editing?.number ?? 0;
+  const [drafts, setDrafts] = useState<DispatchDraft[]>([]);
+  const [deletingDraft, setDeletingDraft] = useState('');
+  // The current year's register counter: the next number is shown on the Issue button.
+  const [counter, setCounter] = useState<number | undefined | 'loading'>('loading');
 
   function applyFullLetter(text: string) {
     setPasted(text);
@@ -131,6 +138,15 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     }));
   }
   const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    const stopDrafts = watchDispatchDrafts(uid, setDrafts, error => setNotice(error.message));
+    const stopCounter = watchDispatchCounter(uid, currentYear, setCounter, error => setNotice(error.message));
+    return () => { stopDrafts(); stopCounter(); };
+  }, [uid, currentYear]);
+  // A letter being written is lost by leaving: ask first, and offer to keep it as a draft.
+  const unsaved = useUnsaved({ pasted, body: draft.body, subject: draft.subject, deadline: draft.deadline, dates: draft.dates ?? [] }, id, !busy);
+  useLeaveGuard(tab === 'compose' && mode !== 'manual' && unsaved.dirty, editing ? undefined : () => saveDraft(), embedded ? 'office.tab' : 'app.module');
   useEffect(() => {
     setUnnumberedCases([]);
     if (!uid || tab !== 'register' || embedded) return;
@@ -192,6 +208,56 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const incomingLink = match ? { id: match.id, reference: match.reference,
     ...(match.file && !match.inward ? { url: match.file.url } : {}), ...(match.inward ? { inward: inwardLabel(match) } : {}) } : undefined;
 
+  /** A fresh, empty letter. */
+  function resetCompose() {
+    setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) });
+    setId(crypto.randomUUID());
+    setSource('');
+    setPasted('');
+    setIncomingChoice(undefined);
+  }
+
+  /** Keeps the letter as it is, without a number. Returns false if it was not saved. */
+  async function saveDraft() {
+    if (!uid || busy) return false;
+    if (!pasted.trim() && !draft.body.trim() && !draft.subject.trim()) { setNotice(t('Write or paste the letter first.', 'ପ୍ରଥମେ ପତ୍ର ଲେଖନ୍ତୁ ବା ଲଗାନ୍ତୁ।')); return false; }
+    setBusy(true);
+    try {
+      await saveDispatchDraft(uid, { id, mode: mode === 'template' ? 'template' : 'paste', draft, pasted,
+        ...(incomingChoice ? { incoming: incomingChoice } : {}), savedAt: new Date().toISOString() });
+      resetCompose();
+      setNotice(t('Draft saved without a number. Open it from Drafts to finish and issue it.', 'ସଂଖ୍ୟା ବିନା ଖସଡ଼ା ସଂରକ୍ଷିତ। ଖସଡ଼ାରୁ ଖୋଲି ଜାରି କରନ୍ତୁ।'));
+      return true;
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openDraft(item: DispatchDraft) {
+    if (unsaved.dirty) return setNotice(t('Save the letter you are writing as a draft first, or issue it.', 'ଲେଖୁଥିବା ପତ୍ରକୁ ପ୍ରଥମେ ଖସଡ଼ା ଭାବେ ରଖନ୍ତୁ ବା ଜାରି କରନ୍ତୁ।'));
+    setMode(item.mode);
+    setDraft({ ...blank, ...item.draft });
+    setPasted(item.pasted);
+    setIncomingChoice(item.incoming);
+    setSource('');
+    setId(item.id);
+    setNotice(t('Draft opened.', 'ଖସଡ଼ା ଖୋଲାଗଲା।'));
+  }
+
+  async function removeDraft(draftId: string) {
+    if (!uid) return;
+    try {
+      await deleteDispatchDraft(uid, draftId);
+      setDeletingDraft('');
+      setNotice(t('Draft deleted.', 'ଖସଡ଼ା ବିଲୋପ ହେଲା।'));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   function issueBlocker() {
     if (!profile.tahasil?.trim()) return 'Select your Tahasil in RI Profile.';
     if (!office) return 'Set the RI office or circle in your profile.';
@@ -221,11 +287,11 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         : await issueDispatch(uid, id, letter, office, officer, parseDispatchStart(paper), layout,
           { incoming: incomingLink, snapshot: (number, date) => (saved = fillLetterTokens(page, { number, date, language: lineLanguage })) });
       showSavedLetter(row);
-      setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) });
-      setId(crypto.randomUUID());
-      setSource('');
-      setPasted('');
-      setIncomingChoice(undefined);
+      if (!editing && incomingLink && !incomingLink.url) setNotice(previous => `${previous} ${t('The inward letter it answers is marked done.', 'ଏହାର ପ୍ରାପ୍ତ ପତ୍ରର କାମ ସମ୍ପୂର୍ଣ୍ଣ ଚିହ୍ନିତ।')}`);
+      if (cleanLetterDates(row.dates).length) setNotice(previous => `${previous} ${t(`${cleanLetterDates(row.dates).length} date(s) added to the calendar.`, `${cleanLetterDates(row.dates).length}ଟି ତାରିଖ କ୍ୟାଲେଣ୍ଡରରେ ଯୋଡ଼ାଗଲା।`)}`);
+      // A draft issued now leaves the Drafts list (same id).
+      if (!editing && drafts.some(item => item.id === id)) void deleteDispatchDraft(uid, id).catch(() => undefined);
+      resetCompose();
       await printSnapshot(saved || await readSnapshot(uid, row), '');
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Unable to issue the letter.');
@@ -311,7 +377,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     setBusy(true);
     try {
       setDraft({ ...blank, type: row.type, language: row.language, recipient: row.recipient,
-        subject: row.subject, reference: row.reference, deadline: row.deadline, body: row.body, enclosure: row.enclosure });
+        subject: row.subject, reference: row.reference, deadline: dispatchDeadline(row.deadline) || row.deadline, body: row.body, enclosure: row.enclosure,
+        dates: row.dates ?? [] });
       setPasted(row.fullText ?? '');
       setSource('');
       setIncomingChoice({ reference: row.reference, id: row.incoming?.id ?? '' });
@@ -386,7 +453,50 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         </article>;
   }
 
-  const paperField = (!entries.length || year !== currentYear) && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
+  const paperStart = parseDispatchStart(paper);
+  const nextNumber = typeof counter === 'number' ? counter + 1 : counter === undefined && paperStart !== null ? paperStart + 1 : undefined;
+  const today = dispatchDate();
+  const letterDates = draft.dates ?? [];
+  const setLetterDates = (dates: LetterDate[]) => setDraft(previous => ({ ...previous, dates }));
+  const replyDue = dispatchDeadline(draft.deadline);
+  const suggestions = suggestLetterDates(fullText ?? draft.body, today, { subject: draft.subject, odia: draft.language === 'or',
+    villages: profile.jurisdiction?.villages.map(village => village.name) ?? [] })
+    .filter(item => item.date !== replyDue && !letterDates.some(date => date.date === item.date));
+  const addDate = (item: Partial<LetterDate> = {}) => setLetterDates([...letterDates,
+    { id: crypto.randomUUID(), kind: 'event', date: '', time: '', title: '', place: '', ...item }]);
+  const dateField = 'mt-1 w-full rounded-lg border border-emerald-900/20 bg-white px-2 py-1.5 text-sm';
+  const datesPanel = <section aria-labelledby="dispatch-dates" className="grid gap-3 rounded-xl border border-emerald-900/15 bg-white p-3">
+    <h3 id="dispatch-dates" className="font-semibold">{t('Dates in this letter', 'ଏହି ପତ୍ରର ତାରିଖ')}
+      <span className="block text-sm font-normal text-slate-600">{t('Saved in the Office Desk calendar (and your calendar app) when the letter is issued.', 'ପତ୍ର ଜାରି ହେଲେ କାର୍ଯ୍ୟାଳୟ କ୍ୟାଲେଣ୍ଡରରେ (ଓ ଆପଣଙ୍କ କ୍ୟାଲେଣ୍ଡର ଆପରେ) ରହିବ।')}</span></h3>
+    {suggestions.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={t('Dates found in the letter', 'ପତ୍ରରେ ମିଳିଥିବା ତାରିଖ')}>
+      <span className="text-slate-600">{t('Found in the letter:', 'ପତ୍ରରେ ମିଳିଲା:')}</span>
+      {suggestions.map(item => <button key={item.date} type="button" title={item.text} className="rounded-full border border-emerald-700 bg-emerald-50 px-3 py-1 text-emerald-900"
+        onClick={() => addDate({ kind: item.kind, date: item.date, time: item.time, title: item.title, place: item.place })}>
+        + {displayDate(item.date)}{item.time ? ` ${item.time}` : ''} · {item.title || t('event', 'କାର୍ଯ୍ୟକ୍ରମ')}{item.place ? ` · ${item.place}` : ''}
+      </button>)}
+    </div>}
+    <label className="text-sm">{t('Reply due from the recipient (optional)', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ (ଇଚ୍ଛାଧୀନ)')}
+      <input className={dateField + ' sm:w-48'} type="date" value={replyDue} onChange={event => setDraft({ ...draft, deadline: event.target.value })} />
+    </label>
+    {letterDates.map((item, index) => {
+      const change = (patch: Partial<LetterDate>) => setLetterDates(letterDates.map(other => other.id === item.id ? { ...other, ...patch } : other));
+      const incomplete = !item.date || !item.title.trim();
+      return <fieldset key={item.id} className={`grid gap-2 rounded-lg border p-2 sm:grid-cols-[8rem_10rem_6rem_minmax(0,1fr)] ${incomplete ? 'border-amber-300' : 'border-emerald-900/15'}`}>
+        <legend className="sr-only">{t(`Date ${index + 1}`, `ତାରିଖ ${index + 1}`)}</legend>
+        <label className="text-xs">{t('Kind', 'ପ୍ରକାର')}<select className={dateField} value={item.kind} onChange={event => change({ kind: event.target.value as LetterDate['kind'] })}>
+          <option value="event">{t('Event', 'କାର୍ଯ୍ୟକ୍ରମ')}</option><option value="reminder">{t('Reminder', 'ସ୍ମାରକ')}</option>
+        </select></label>
+        <label className="text-xs">{t('Date', 'ତାରିଖ')}<input className={dateField} type="date" value={item.date} onChange={event => change({ date: event.target.value })} /></label>
+        <label className="text-xs">{t('Time', 'ସମୟ')}<input className={dateField} type="time" value={item.time} onChange={event => change({ time: event.target.value })} /></label>
+        <label className="text-xs">{t('What', 'କ’ଣ')}<input className={dateField} value={item.title} maxLength={80} placeholder={t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ')} onChange={event => change({ title: event.target.value })} /></label>
+        <label className="text-xs sm:col-span-3">{t('Place (optional)', 'ସ୍ଥାନ (ଇଚ୍ଛାଧୀନ)')}<input className={dateField} value={item.place} maxLength={80} onChange={event => change({ place: event.target.value })} /></label>
+        <button type="button" className="self-end text-sm text-rose-800 underline" onClick={() => setLetterDates(letterDates.filter(other => other.id !== item.id))}>{t('Remove', 'ହଟାନ୍ତୁ')}</button>
+        {incomplete && <p className="text-xs text-amber-900 sm:col-span-4">{t('Needs a date and what it is, or it is not saved.', 'ତାରିଖ ଓ ବିବରଣୀ ଦରକାର, ନହେଲେ ସଂରକ୍ଷଣ ହେବ ନାହିଁ।')}</p>}
+      </fieldset>;
+    })}
+    <button type="button" className="justify-self-start text-sm font-semibold text-emerald-900 underline" onClick={() => addDate()}>{t('+ Add a date (event or reminder)', '+ ତାରିଖ ଯୋଡ଼ନ୍ତୁ (କାର୍ଯ୍ୟକ୍ରମ ବା ସ୍ମାରକ)')}</button>
+  </section>;
+  const paperField = counter === undefined && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
 
   const incomingPicker = Boolean(quotedReference.trim()) && <div className="rounded-xl bg-emerald-50 p-3 text-sm">
     {matches.length ? <label>{t('Link original incoming letter', 'ମୂଳ ପ୍ରାପ୍ତ ପତ୍ର ଯୋଡ଼ନ୍ତୁ')}
@@ -497,93 +607,106 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       {t('Sign in to reserve a number', 'ସଂଖ୍ୟା ସଂରକ୍ଷଣ ପାଇଁ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ')}
     </button>)}
     {tab === 'compose' && mode !== 'manual' && <form className={panel + ' grid gap-4'} onSubmit={event => event.preventDefault()}>
+      {uid && !editing && drafts.length > 0 && <section aria-labelledby="dispatch-drafts" className="rounded-xl border border-emerald-900/15 bg-white p-3">
+        <h2 id="dispatch-drafts" className="font-semibold">{t(`Drafts (${drafts.length}) · not numbered`, `ଖସଡ଼ା (${drafts.length}) · ସଂଖ୍ୟା ନାହିଁ`)}</h2>
+        <ul>{drafts.map(item => <li key={item.id} className="flex flex-wrap items-center gap-2 border-t py-2 text-sm">
+          <span className="min-w-0 break-words font-medium">{item.draft.subject || parsePastedLetter(item.pasted).subject || t('No subject', 'ବିଷୟ ନାହିଁ')}</span>
+          <span className="text-slate-600">{t('saved', 'ସଂରକ୍ଷିତ')} {new Date(item.savedAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Asia/Kolkata' })}</span>
+          {item.id === id ? <span className="text-emerald-800">{t('(open below)', '(ତଳେ ଖୋଲା)')}</span>
+            : deletingDraft === item.id ? <>
+              <span>{t('Delete this draft?', 'ଏହି ଖସଡ଼ା ବିଲୋପ କରିବେ?')}</span>
+              <button type="button" className={optionClass} disabled={busy} onClick={() => void removeDraft(item.id)}>{t('Yes, delete', 'ହଁ, ବିଲୋପ')}</button>
+              <button type="button" className={optionClass} onClick={() => setDeletingDraft('')}>{t('No', 'ନା')}</button>
+            </> : <>
+              <button type="button" className={optionClass} disabled={busy} onClick={() => openDraft(item)}>{t('Open', 'ଖୋଲନ୍ତୁ')}</button>
+              <button type="button" className={optionClass} disabled={busy} onClick={() => setDeletingDraft(item.id)}>{t('Delete', 'ବିଲୋପ')}</button>
+            </>}
+        </li>)}</ul>
+      </section>}
       <div className="flex gap-2 lg:hidden">
         <button type="button" aria-pressed={!mobilePreview} className={!mobilePreview ? selectedClass : optionClass} onClick={() => setMobilePreview(false)}>{t('Edit', 'ସମ୍ପାଦନ')}</button>
         <button type="button" aria-pressed={mobilePreview} className={mobilePreview ? selectedClass : optionClass} onClick={() => setMobilePreview(true)}>{t('Preview', 'ପୂର୍ବଦୃଶ୍ୟ')}</button>
       </div>
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] print:block">
         <div className={`${mobilePreview ? 'hidden lg:grid' : 'grid'} min-w-0 content-start gap-4`}>
-      {mode === 'paste' && <>
-      <label>{interfaceLanguage === 'or' ? 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ' : 'Paste your finished letter'}
-        <span className="block text-sm text-slate-600">{draft.language === 'or' ? 'ଓଡ଼ିଆ ଖସଡ଼ା ଲଗାନ୍ତୁ।' : 'Paste the English draft.'}</span>
-        <textarea lang={draft.language} className={fieldClass} rows={4} value={pasted} disabled={busy} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} />
-      </label>
-      {duplicateHeadings.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
-        {t('Repeated headings detected. Check which values belong in the fields below.', 'ଦୋହରା ଶୀର୍ଷକ ମିଳିଛି। ତଳର ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।')}
-        <ul className="ml-4 mt-1 list-disc">{duplicateHeadings.map((heading, index) => <li key={index}>{heading}</li>)}</ul>
-      </div>}
-      <label>{t("Reply to a received PDF", "ପ୍ରାପ୍ତ PDF ପତ୍ରର ଉତ୍ତର")}<input className={fieldClass} type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (file) void readMemo(file);
-      }} /></label>
-      {source && <details><summary>{t("Read extracted memo text", "ପ୍ରାପ୍ତ ପତ୍ରର ପାଠ୍ୟ")}</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
-      </>}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label>{t("Type", "ପତ୍ରର ପ୍ରକାର")}<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
-          {letterTypes.filter(type => mode === 'template' ? type === 'Birth enquiry' || type === 'Death enquiry' : type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
-        </select></label>
-        <label>{interfaceLanguage === 'or' ? 'ଖସଡ଼ାର ଭାଷା' : 'Draft language'}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'],
-            recipient: !draft.recipient || draft.recipient === defaultRecipient(draft.language)
-              ? defaultRecipient(event.target.value as LetterDraft['language']) : draft.recipient })}>
-          <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
-        </select></label>
-        {!fullText && <label>{t("Recipient", "ପ୍ରାପ୍ତକର୍ତ୍ତା")}<textarea className={fieldClass} rows={2} value={draft.recipient} required onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>}
-        {([['subject', t('Subject', 'ବିଷୟ')], ['reference', t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')], ['deadline', t('Response deadline', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ')], ['enclosure', t('Enclosures', 'ସଂଲଗ୍ନକ')]] as const).filter(([key]) => !fullText || key === 'deadline').map(([key, label]) =>
-          <label key={key}>{label}<input className={fieldClass} value={draft[key]} required={key === 'subject'} onChange={event => setDraft({ ...draft, [key]: event.target.value })} /></label>)}
-      </div>
-      {draft.deadline.trim() && !dispatchDeadline(draft.deadline) && <p className="text-sm">
-        {t('Use YYYY-MM-DD or DD/MM/YYYY to add this deadline to Work Desk.', 'କାର୍ଯ୍ୟ ପଞ୍ଜିରେ ଶେଷ ତାରିଖ ଯୋଡ଼ିବା ପାଇଁ YYYY-MM-DD ବା DD/MM/YYYY ବ୍ୟବହାର କରନ୍ତୁ।')}
-      </p>}
-      {fullText && (!draft.recipient.trim() || !draft.reference.trim()) && <p role="status" className="text-amber-900">Check the recipient and reference in the preview. Add any missing register details that apply.</p>}
-      {incomingPicker}
-      {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
-        type={draft.type}
-        language={draft.language}
-        disabled={busy}
-        onGenerate={generated => {
-          setDraft(previous => ({
-            ...previous,
-            ...generated,
-            recipient: previous.recipient || defaultRecipient(previous.language),
-          }));
-          setNotice('Template filled. Review the letter and add any verified findings before issuing.');
-        }}
-      /></div>}
-
+          {mode === 'paste' && <>
+            <label className="font-semibold">{t('Letter', 'ପତ୍ର')}
+              <span className="block text-sm font-normal text-slate-600">{t('Paste your finished letter (tables and bold are kept), or type the body below.', 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ (ସାରଣୀ ଓ ମୋଟା ଅକ୍ଷର ରହିବ), କିମ୍ବା ତଳେ ମୂଳ ପାଠ ଲେଖନ୍ତୁ।')}</span>
+              <textarea lang={draft.language} className={fieldClass + ' font-normal'} rows={fullText ? 16 : 5} value={pasted} disabled={busy} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} />
+            </label>
+            {duplicateHeadings.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
+              {t('Repeated headings detected. Check which values belong in the fields below.', 'ଦୋହରା ଶୀର୍ଷକ ମିଳିଛି। ତଳର ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।')}
+              <ul className="ml-4 mt-1 list-disc">{duplicateHeadings.map((heading, index) => <li key={index}>{heading}</li>)}</ul>
+            </div>}
+          </>}
+          {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
+            type={draft.type}
+            language={draft.language}
+            disabled={busy}
+            onGenerate={generated => {
+              setDraft(previous => ({
+                ...previous,
+                ...generated,
+                recipient: previous.recipient || defaultRecipient(previous.language),
+              }));
+              setNotice('Template filled. Review the letter and add any verified findings before issuing.');
+            }}
+          /></div>}
+          {!fullText && <label className="font-semibold">{t('Letter body', 'ପତ୍ରର ମୂଳ ପାଠ')}
+            <textarea lang={draft.language} className={fieldClass + ' font-normal'} rows={8} value={draft.body} disabled={busy} onPaste={pasteKeepingTables}
+              onChange={event => setDraft({ ...draft, body: event.target.value })} />
+          </label>}
+          <section aria-labelledby="dispatch-register-details" className="grid gap-3 rounded-xl border border-emerald-900/15 bg-white p-3 sm:grid-cols-2">
+            <h3 id="dispatch-register-details" className="font-semibold sm:col-span-2">{t('Register details', 'ପଞ୍ଜି ବିବରଣୀ')}
+              {fullText && <span className="block text-sm font-normal text-slate-600">{t('Read from the letter; correct them here if needed.', 'ପତ୍ରରୁ ନିଆଯାଇଛି; ଆବଶ୍ୟକ ହେଲେ ଏଠାରେ ସଂଶୋଧନ କରନ୍ତୁ।')}</span>}</h3>
+            <label>{t('Type', 'ପତ୍ରର ପ୍ରକାର')}<select className={fieldClass} value={draft.type} onChange={event => setDraft({ ...draft, type: event.target.value as LetterDraft['type'] })}>
+              {letterTypes.filter(type => mode === 'template' ? type === 'Birth enquiry' || type === 'Death enquiry' : type !== 'Annexure III' && type !== 'Legal Heir Enquiry').map(type => <option key={type} value={type}>{typeLabel(type)}</option>)}
+            </select></label>
+            <label>{t('Draft language', 'ଖସଡ଼ାର ଭାଷା')}<select className={fieldClass} disabled={busy} value={draft.language} onChange={event => setDraft({ ...draft, language: event.target.value as LetterDraft['language'],
+                recipient: !draft.recipient || draft.recipient === defaultRecipient(draft.language)
+                  ? defaultRecipient(event.target.value as LetterDraft['language']) : draft.recipient })}>
+              <option value="or">ଓଡ଼ିଆ</option><option value="en">English</option>
+            </select></label>
+            <label className="sm:col-span-2">{t('Recipient', 'ପ୍ରାପ୍ତକର୍ତ୍ତା')}<textarea className={fieldClass} rows={2} value={draft.recipient} required={!fullText} onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
+            <label className="sm:col-span-2">{t('Subject', 'ବିଷୟ')}<input className={fieldClass} value={draft.subject} required onChange={event => setDraft({ ...draft, subject: event.target.value })} /></label>
+            <label>{t('Incoming memo number and date', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂଖ୍ୟା ଓ ତାରିଖ')}<input className={fieldClass} value={draft.reference} onChange={event => setDraft({ ...draft, reference: event.target.value })} /></label>
+            {!fullText && <label>{t('Enclosures', 'ସଂଲଗ୍ନକ')}<input className={fieldClass} value={draft.enclosure} onChange={event => setDraft({ ...draft, enclosure: event.target.value })} /></label>}
+            <label className="sm:col-span-2 text-sm">{t('Reply to a received PDF (fills subject and reference)', 'ପ୍ରାପ୍ତ PDF ପତ୍ରର ଉତ୍ତର (ବିଷୟ ଓ ସୂତ୍ର ପୂରଣ ହେବ)')}<input className={fieldClass} type="file" accept=".pdf,application/pdf" disabled={busy} onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void readMemo(file);
+            }} /></label>
+            {source && <details className="sm:col-span-2"><summary>{t('Read extracted memo text', 'ପ୍ରାପ୍ତ ପତ୍ରର ପାଠ୍ୟ')}</summary><pre className="max-h-60 overflow-auto whitespace-pre-wrap">{source}</pre></details>}
+            {fullText && (!draft.recipient.trim() || !draft.reference.trim()) && <p role="status" className="text-sm text-amber-900 sm:col-span-2">{t('Check the recipient and reference. Add any missing register details that apply.', 'ପ୍ରାପ୍ତକର୍ତ୍ତା ଓ ସୂତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ।')}</p>}
+            {incomingPicker && <div className="sm:col-span-2">{incomingPicker}</div>}
+          </section>
+          {datesPanel}
         </div>
-        <div data-dispatch-preview className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 print:block print:p-0 print:bg-transparent`}>
+        <div data-dispatch-preview className={`${mobilePreview ? 'block' : 'hidden lg:block'} min-w-0 self-start rounded-2xl bg-[#f6f3e9] p-3 sm:p-4 lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto print:static print:block print:max-h-none print:overflow-visible print:p-0 print:bg-transparent`}>
           <h2 className="font-semibold text-emerald-950">{t('Live letter preview', 'ପତ୍ରର ପୂର୍ବଦୃଶ୍ୟ')}</h2>
           {letterPreview({ ...draft, ...(fullText ? { fullText } : {}) }, 'dispatch-draft-letter', editing?.layout ?? layout,
             officer, composeNumber ? String(composeNumber) : '—', composeDate)}
           {/* The same letter with number/date placeholders: this is what is saved when it is issued. */}
           <div hidden>{letterPreview({ ...draft, ...(fullText ? { fullText } : {}) }, 'dispatch-token-letter', editing?.layout ?? layout,
             officer, LETTER_NUMBER_TOKEN, LETTER_DATE_TOKEN)}</div>
-          {fullText ? <label> Edit full letter<textarea className={fieldClass} rows={10} value={pasted} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} /></label> :
-            <label>Edit letter body<textarea className={fieldClass} rows={7} value={draft.body} onPaste={pasteKeepingTables} onChange={event => setDraft({ ...draft, body: event.target.value })} /></label>}
-          <div className="grid gap-2 sm:grid-cols-2">
-            {(['recipient', 'reference', 'subject', 'enclosure'] as const).filter(key => !fullText || key !== 'enclosure').map(key => <label key={key} className="capitalize">{fullText ? 'Register ' : ''}{key}
-              <input className={fieldClass} value={draft[key]} onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
-            </label>)}
-          </div>
         </div>
       </div>
-      <div className="flex flex-wrap items-end gap-3 border-t border-emerald-900/15 pt-4">
-        <button type="button" className={buttonClass}
+      {/* Save draft keeps the letter without a number; Issue gives the number shown on the button and opens the print window. */}
+      <div className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-wrap items-end gap-3 rounded-b-2xl border-t border-emerald-900/15 bg-[#fffdf7]/95 px-5 py-3 backdrop-blur print:hidden">
+        <button type="button" className={optionClass + ' border border-emerald-900/20'}
           disabled={busy || !(fullText || draft.body.trim())}
           onClick={() => void printReport('dispatch-draft-letter').catch(error => setNotice(error.message))}>
-          {t('Print / Save as PDF', 'ପ୍ରିଣ୍ଟ / PDF ଭାବେ ସଂରକ୍ଷଣ')}
+          {t('Print draft', 'ଖସଡ଼ା ପ୍ରିଣ୍ଟ')}
         </button>
-      {uid ? <>
-        {!editing && paperField}
-        <p>{t("Save this draft to reserve its number and date before printing.", "ଜାରି ପୂର୍ବରୁ ପତ୍ର ଯାଞ୍ଚ କରନ୍ତୁ। ପ୍ରେରଣ ପଞ୍ଜିରୁ ସଂଖ୍ୟା ଓ ତାରିଖ ମିଳିବ।")}</p>
-        {!office && <p>Set the RI office or circle in your profile to issue letters.</p>}
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={buttonClass} disabled={busy} onClick={() => void issue()}>{editing
+        {uid ? <>
+          {!editing && <button type="button" className={optionClass + ' border border-emerald-900/20'} disabled={busy} onClick={() => void saveDraft()}>{t('Save draft', 'ଖସଡ଼ା ସଂରକ୍ଷଣ')}</button>}
+          {!editing && paperField}
+          {!office && <p className="text-sm">{t('Set the RI office or circle in your profile to issue letters.', 'ପତ୍ର ଜାରି ପାଇଁ ପ୍ରୋଫାଇଲରେ କାର୍ଯ୍ୟାଳୟ ଦିଅନ୍ତୁ।')}</p>}
+          <button type="button" className={buttonClass} disabled={busy || (!editing && counter === 'loading')} onClick={() => void issue()}>{editing
             ? t(`Save Rev. ${nextRevision(editing)} and print`, `Rev. ${nextRevision(editing)} ସଂରକ୍ଷଣ କରି ପ୍ରିଣ୍ଟ`)
+            : nextNumber ? t(`Issue No. ${nextNumber}/${currentYear} & Print`, `ପ୍ରେରଣ ସଂଖ୍ୟା ${nextNumber}/${currentYear} ସହ ଜାରି ଓ ପ୍ରିଣ୍ଟ`)
             : t('Issue with Dispatch number and print', 'ପ୍ରେରଣ ସଂଖ୍ୟା ସହ ଜାରି କରି ପ୍ରିଣ୍ଟ')}</button>
-        </div>
-      </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
+        </> : <button type="button" className={buttonClass + ' justify-self-start'} onClick={() => void login().catch(error => setNotice(error.message))}>{t("Sign in with Google to issue", "ପତ୍ର ଜାରି ପାଇଁ Googleରେ ଲଗ୍‌ଇନ୍ କରନ୍ତୁ")}</button>}
       </div>
     </form>}
     <p role="status" className="text-sm text-slate-700">{notice}</p>

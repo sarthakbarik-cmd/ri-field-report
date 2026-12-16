@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavKey } from '../../lib/navigation';
+import { guardedLeave, useNavKey } from '../../lib/navigation';
 import { BackButton, Breadcrumbs } from '../common/Navigation';
 import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import type { RIProfile } from '../../types';
@@ -156,7 +156,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-white/80 p-1 sm:flex-wrap [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         {tabs.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
           className={tab === id ? strong : 'rounded-lg px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-100'}
-          onClick={() => setTab(id)}>{label}</button>)}
+          onClick={() => id !== tab && guardedLeave(() => setTab(id))}>{label}</button>)}
       </nav>
     </header>
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}

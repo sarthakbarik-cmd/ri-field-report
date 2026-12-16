@@ -4,7 +4,7 @@ import {
   caseDispatchRef, dispatchDate, register,
   type DispatchEntry, type IssuedSnapshot, type LetterCopy, type LetterDraft, type CaseDispatchKind,
 } from './dispatchRegister';
-import { readArchivedPdf, writePdfParts } from './dispatchRegister';
+import { cleanLetterDates, readArchivedPdf, updateLetterDates, writePdfParts } from './dispatchRegister';
 import { writeSnapshotParts } from './snapshotParts';
 export { maxSnapshotLength } from './snapshotParts';
 
@@ -134,10 +134,12 @@ export function saveSnapshotRevision(uid: string, entry: DispatchEntry, html: st
     const page = typeof html === 'function' ? html(rev, date) : html;
     const snapshot: IssuedSnapshot = { rev, date, savedAt: new Date().toISOString(), parts: writeSnapshot(transaction, ref, rev, page) };
     const snapshots = [...(current.snapshots ?? []), snapshot];
-    const changes = Object.fromEntries(Object.entries({ ...fields, snapshots, revisionOpen: false })
+    const changes = Object.fromEntries(Object.entries({ ...fields, ...(fields.dates ? { dates: cleanLetterDates(fields.dates) } : {}), snapshots, revisionOpen: false })
       .filter(([, value]) => value !== undefined));
     transaction.update(ref, changes);
-    return { ...current, ...changes } as DispatchEntry;
+    const revised = { ...current, ...changes } as DispatchEntry;
+    if (fields.dates) updateLetterDates(transaction, uid, revised, current.dates);
+    return revised;
   });
 }
 

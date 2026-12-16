@@ -1,7 +1,7 @@
 import type { WorkSource } from './workDeskHistory';
 import type { CaseData, LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
-import { Bytes, collection, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { Bytes, collection, deleteDoc, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { writeSnapshotParts } from './snapshotParts';
 import { auth, db } from '../lib/firebase';
 
@@ -16,10 +16,14 @@ export interface LetterDraft {
   body: string;
   enclosure: string;
   fullText?: string;
+  /** Dates the letter fixes (a demarcation day, a reminder): reserved in the Office Desk calendar when issued. */
+  dates?: LetterDate[];
   scanPlacement?: ScanPlacement;
   scanCaption?: string;
 }
 export type ScanPlacement = 'left' | 'center' | 'right';
+/** An event (field visit, hearing, meeting) or a reminder that a letter fixes; time and place are optional. */
+export type LetterDate = { id: string; kind: 'event' | 'reminder'; date: string; time: string; title: string; place: string };
 /** A received letter a Dispatch letter replies to: `url` for letters filed in Drive, otherwise its text copy by id. */
 export type IncomingDispatchLink = { id: string; reference: string; url?: string; inward?: string };
 export type DriveDispatchArchive = { id: string; account: string; url?: string };
@@ -136,6 +140,48 @@ function dispatchTask(uid: string, entry: DispatchEntry) {
   return doc(db, 'users', uid, 'workDesk', `dispatch-${entry.date.slice(0, 4)}-${entry.id}`);
 }
 
+function letterDateTask(uid: string, entry: Pick<DispatchEntry, 'date' | 'id'>, dateId: string) {
+  return doc(db, 'users', uid, 'workDesk', `dispatch-${entry.date.slice(0, 4)}-${entry.id}-date-${dateId}`);
+}
+
+const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** Only complete dates are kept: a date and a title. */
+export function cleanLetterDates(dates: LetterDate[] | undefined) {
+  return (dates ?? []).map(item => ({ ...item, title: item.title.trim(), place: item.place.trim(), time: /^\d{2}:\d{2}$/.test(item.time) ? item.time : '' }))
+    .filter(item => validDate(item.date) && item.title);
+}
+
+/** How a letter date reads in a calendar: "10:00 Demarcation · Satahalia". */
+export function letterDateLabel(item: LetterDate) {
+  return [item.time, item.title].filter(Boolean).join(' ') + (item.place ? ` · ${item.place}` : '');
+}
+
+/**
+ * Puts a letter's dates in the Office Desk calendar (and so in the linked calendar app): one Work Desk row each.
+ * Rows of dates removed in a revision are deleted; a row marked done stays done.
+ */
+function writeLetterDates(transaction: Transaction, uid: string, entry: DispatchEntry, previous: LetterDate[] = []) {
+  const dates = cleanLetterDates(entry.dates);
+  for (const item of previous) {
+    if (!dates.some(next => next.id === item.id)) transaction.delete(letterDateTask(uid, entry, item.id));
+  }
+  for (const item of dates) {
+    transaction.set(letterDateTask(uid, entry, item.id), {
+      kind: 'task', title: item.title, calendarTitle: letterDateLabel(item).slice(0, 100),
+      citizen: '', village: item.place, outcome: item.kind === 'reminder' ? 'Reminder' : 'Event', visit: '',
+      scheduled: item.date, due: '', time: item.time, place: item.place, dateKind: item.kind,
+      dispatchNumber: entry.number, dispatchYear: entry.date.slice(0, 4), dispatchCancelled: false,
+      updatedAt: new Date().toISOString(),
+    }, { merge: true });
+  }
+}
+
+/** A revision changes the letter's dates: the calendar follows. */
+export function updateLetterDates(transaction: Transaction, uid: string, entry: DispatchEntry, previous: LetterDate[] = []) {
+  writeLetterDates(transaction, uid, entry, previous);
+}
+
 export function issueDispatch(uid: string, id: string, draft: LetterDraft, office: string, officer: string, lastPaperNumber: number | null, layout: NonNullable<DispatchEntry['layout']>,
   archive?: { incoming?: IncomingDispatchLink;
     /** The issued letter page, given its number and date: saved as Rev. 0. */
@@ -150,11 +196,14 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     const existing = await transaction.get(entry);
     if (existing.exists()) return existing.data() as DispatchEntry;
     const counter = await transaction.get(year);
+    // A reply closes the follow-up of the inward letter it answers.
+    const inwardTask = archive?.incoming && !archive.incoming.url ? doc(db, 'users', uid, 'workDesk', `incoming-${archive.incoming.id}`) : undefined;
+    const inwardOpen = inwardTask ? await transaction.get(inwardTask) : undefined;
     const lastNumber = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
     if (!Number.isSafeInteger(lastNumber) || lastNumber < 0 || lastNumber >= Number.MAX_SAFE_INTEGER) {
       throw new Error('Enter the last number in the paper register, or 0 for a new series.');
     }
-    const issued: DispatchEntry = { ...draft, id, number: lastNumber + 1, date, office, officer, layout, pdfParts: 0 };
+    const issued: DispatchEntry = { ...draft, dates: cleanLetterDates(draft.dates), id, number: lastNumber + 1, date, office, officer, layout, pdfParts: 0 };
     if (archive?.incoming) issued.incoming = archive.incoming;
     if (archive?.manual) issued.manual = true;
     if (archive?.snapshot) {
@@ -170,6 +219,10 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       dispatchNumber: issued.number, dispatchYear: date.slice(0, 4),
       ...(issued.incoming ? issued.incoming.url ? { incomingFileUrl: issued.incoming.url } : { incomingLetterId: issued.incoming.id } : {}),
     });
+    writeLetterDates(transaction, uid, issued);
+    if (inwardTask && inwardOpen?.exists() && !inwardOpen.get('completed')) {
+      transaction.update(inwardTask, { completed: date, completedBy: `dispatch-${date.slice(0, 4)}-${issued.number}`, updatedAt: new Date().toISOString() });
+    }
     return issued;
   });
 }
@@ -191,8 +244,12 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     if ((snapshot.get('filingStatus') === 'signed-pending' || snapshot.get('revision.status') === 'signed')) throw new Error('Finish filing the signed copy before cancelling.');
     const taskRef = dispatchTask(uid, entry);
     const task = await transaction.get(taskRef);
+    const dates = cleanLetterDates(snapshot.get('dates') as LetterDate[] | undefined);
+    const dateTasks = await Promise.all(dates.map(item => transaction.get(letterDateTask(uid, entry, item.id))));
     transaction.update(ref, { cancelledReason: reason });
     if (task.exists()) transaction.update(taskRef, { dispatchCancelled: true });
+    // A cancelled letter's dates leave the calendar.
+    dateTasks.forEach(item => { if (item.exists()) transaction.update(item.ref, { dispatchCancelled: true }); });
   });
 }
 
@@ -257,4 +314,39 @@ export function downloadFile(blob: Blob, filename: string) {
   link.download = filename;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+/** A letter being written, saved without a number to finish later (on any device). */
+export interface DispatchDraft {
+  id: string;
+  mode: 'paste' | 'template';
+  draft: LetterDraft;
+  pasted: string;
+  incoming?: { reference: string; id: string };
+  savedAt: string;
+}
+
+const draftsOf = (uid: string) => collection(db, 'users', uid, 'dispatchDrafts');
+
+export function watchDispatchDrafts(uid: string, receive: (drafts: DispatchDraft[]) => void, fail: (error: Error) => void) {
+  return onSnapshot(draftsOf(uid), snapshot =>
+    receive(snapshot.docs.map(item => item.data() as DispatchDraft).sort((a, b) => b.savedAt.localeCompare(a.savedAt))), fail);
+}
+
+export function saveDispatchDraft(uid: string, draft: DispatchDraft) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline. The draft was not saved. Reconnect and try again.');
+  return setDoc(doc(draftsOf(uid), draft.id), draft);
+}
+
+/** Removes a draft; issuing a letter removes its draft (same id). */
+export function deleteDispatchDraft(uid: string, id: string) {
+  return deleteDoc(doc(draftsOf(uid), id));
+}
+
+/** The next Dispatch number of a year, as the register counter holds it (undefined before the first letter). */
+export function watchDispatchCounter(uid: string, year: string, receive: (lastNumber: number | undefined) => void, fail: (error: Error) => void) {
+  return onSnapshot(register(uid, year), snapshot => {
+    const value = snapshot.exists() ? snapshot.get('lastNumber') : undefined;
+    receive(Number.isSafeInteger(value) ? value : undefined);
+  }, fail);
 }
