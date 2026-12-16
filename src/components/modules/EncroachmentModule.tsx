@@ -118,7 +118,7 @@ const groups: { name: string; fields: FieldProps[] }[] = [
 ];
 
 export function EncroachmentModule({ language, profile, initialEntry }: { language: 'en' | 'or'; profile: RIProfile; initialEntry?: GEntry }) {
-  const formName = language === 'or' ? 'ଖ ଫର୍ମ' : 'Form G';
+  const formName = language === 'or' ? 'G ଫର୍ମ' : 'G Form';
   const { user, login } = useAuth();
   const uid = user?.uid;
   const today = dispatchDate();
@@ -355,7 +355,7 @@ export function EncroachmentModule({ language, profile, initialEntry }: { langua
 
 
   return <section className="mx-auto max-w-6xl space-y-5 p-4">
-    <h1 className="text-2xl font-bold">{language === 'or' ? 'ଖ ଫର୍ମ ଓ ରେଜିଷ୍ଟର IV' : 'G Form & Register IV'}</h1>
+    <h1 className="text-2xl font-bold">{language === 'or' ? 'G ଫର୍ମ ଓ ରେଜିଷ୍ଟର IV' : 'G Form & Register IV'}</h1>
     <p className="text-slate-700">One plot per {formName}. Create a separate report and serial for each additional plot.</p>
     {uid && <p className="text-sm">Next {formName} serial: <strong>{next === undefined ? 'Loading…' : `${next}/${currentYear}`}</strong>
       <a href="#g-form-numbering" onClick={event => { event.preventDefault(); document.getElementById('g-form-numbering')?.scrollIntoView(); }}
