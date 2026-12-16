@@ -12,6 +12,10 @@ import { cancelDispatch, cleanLetterDates, deleteDispatchDraft, dispatchDate, di
   watchDispatch, watchDispatchCounter, watchDispatchDrafts, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
 import type { DispatchDraft, DispatchEntry, LetterCopy, LetterDate, LetterDraft } from '../../services/dispatchRegister';
 import { suggestLetterDates } from '../../utils/letterDates';
+import { deleteLetterFormat, saveLetterFormat, watchLetterFormats } from '../../services/letterFormats';
+import type { LetterFormat } from '../../services/letterFormats';
+import { fillTemplate, templateLabels } from '../../utils/formatBlanks';
+import { FormatFill, FormatMaker } from './LetterFormats';
 import { useLeaveGuard, useUnsaved } from '../../lib/navigation';
 import { attachLetterCopy, latestRevision, markLegacyIssued, nextRevision, readLetterCopy, readSnapshot, saveSnapshotRevision } from '../../services/issuedReports';
 import { captureReportPage, displayDate, fillLetterTokens, LETTER_DATE_TOKEN, LETTER_NUMBER_TOKEN, printSnapshot } from '../../utils/reportSnapshot';
@@ -91,7 +95,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const [issued, setIssued] = useState<DispatchEntry>();
   const [manualId, setManualId] = useState(() => crypto.randomUUID());
   const [tab, setTab] = useState<'compose' | 'register'>(initialEntry ? 'register' : 'compose');
-  const [mode, setMode] = useState<'paste' | 'template' | 'manual'>('paste');
+  const [mode, setMode] = useState<'paste' | 'template' | 'manual' | 'format'>('paste');
   const [mobilePreview, setMobilePreview] = useState(false);
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -116,7 +120,13 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const [source, setSource] = useState('');
   const [cancelReason, setCancelReason] = useState('');
   const [pasted, setPasted] = useState('');
-  const fullText = mode === 'paste' && pasted.trim() ? pasted : undefined;
+  const fullText = (mode === 'paste' || mode === 'format') && pasted.trim() ? pasted : undefined;
+  // Formats the RI made from their own letters.
+  const [formats, setFormats] = useState<LetterFormat[]>([]);
+  const [makerText, setMakerText] = useState('');
+  const [activeFormat, setActiveFormat] = useState<LetterFormat>();
+  const [formatValues, setFormatValues] = useState<Record<string, string>>({});
+  const [deletingFormat, setDeletingFormat] = useState('');
   const composeDate = editing?.date ?? dispatchDate();
   const composeNumber = editing?.number ?? 0;
   const [drafts, setDrafts] = useState<DispatchDraft[]>([]);
@@ -142,7 +152,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     if (!uid) return;
     const stopDrafts = watchDispatchDrafts(uid, setDrafts, error => setNotice(error.message));
     const stopCounter = watchDispatchCounter(uid, currentYear, setCounter, error => setNotice(error.message));
-    return () => { stopDrafts(); stopCounter(); };
+    const stopFormats = watchLetterFormats(uid, setFormats, error => setNotice(error.message));
+    return () => { stopDrafts(); stopCounter(); stopFormats(); };
   }, [uid, currentYear]);
   // A letter being written is lost by leaving: ask first, and offer to keep it as a draft.
   const unsaved = useUnsaved({ pasted, body: draft.body, subject: draft.subject, deadline: draft.deadline, dates: draft.dates ?? [] }, id, !busy);
@@ -210,6 +221,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
 
   /** A fresh, empty letter. */
   function resetCompose() {
+    setActiveFormat(undefined);
+    setFormatValues({});
+    setMode(current => current === 'format' ? 'paste' : current);
     setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) });
     setId(crypto.randomUUID());
     setSource('');
@@ -258,9 +272,62 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     }
   }
 
+  const villageNames = profile.jurisdiction?.villages.map(village => village.name) ?? [];
+
+  /** The letter from a format and the values typed so far; its calendar blanks become the letter's dates. */
+  function fillFormat(format: LetterFormat, values: Record<string, string>) {
+    setFormatValues(values);
+    applyFullLetter(fillTemplate(format.text, format.fields, values, format.language === 'or'));
+    const time = format.fields.find(item => item.kind === 'time' && values[item.label])?.label;
+    const village = templateLabels(format.text).find(label => /village|mouza|ଗ୍ରାମ|ମୌଜା/iu.test(label) && values[label]?.trim());
+    const fromFormat: LetterDate[] = format.fields.flatMap((item, index) => item.kind === 'date' && item.calendar && values[item.label]
+      ? [{ id: `format-${index}`, kind: item.calendar, date: values[item.label], time: time ? values[time] : '',
+        title: item.label.replace(/\s*(?:date|ତାରିଖ)$/iu, '').trim() || format.name, place: village ? values[village].trim() : '' }] : []);
+    setDraft(previous => ({ ...previous, language: format.language, formatName: format.name,
+      dates: [...(previous.dates ?? []).filter(item => !item.id.startsWith('format-')), ...fromFormat] }));
+  }
+
+  function applyFormat(format: LetterFormat) {
+    if (unsaved.dirty) return setNotice(t('Save the letter you are writing as a draft first, or issue it.', 'ଲେଖୁଥିବା ପତ୍ରକୁ ପ୍ରଥମେ ଖସଡ଼ା ଭାବେ ରଖନ୍ତୁ ବା ଜାରି କରନ୍ତୁ।'));
+    setActiveFormat(format);
+    setMode('format');
+    setDraft(previous => ({ ...previous, type: 'Other', dates: [] }));
+    fillFormat(format, {});
+  }
+
+  async function saveFormat(format: Omit<LetterFormat, 'id' | 'savedAt'>, replaces?: LetterFormat) {
+    if (!uid || busy) return;
+    setBusy(true);
+    try {
+      await saveLetterFormat(uid, { ...format, id: replaces?.id ?? crypto.randomUUID(), savedAt: new Date().toISOString() });
+      setMakerText('');
+      if (tab === 'compose' && fullText) setDraft(previous => ({ ...previous, formatName: format.name }));
+      setNotice(t(`Format "${format.name}" saved. Use it from Predefined formats.`, `"${format.name}" ନମୁନା ସଂରକ୍ଷିତ। ନମୁନା ବ୍ୟବହାରରୁ ବାଛନ୍ତୁ।`));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeFormat(formatId: string) {
+    if (!uid) return;
+    try {
+      await deleteLetterFormat(uid, formatId);
+      setDeletingFormat('');
+      setNotice(t('Format deleted.', 'ନମୁନା ବିଲୋପ ହେଲା।'));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : String(error));
+    }
+  }
+
   function issueBlocker() {
     if (!profile.tahasil?.trim()) return 'Select your Tahasil in RI Profile.';
     if (!office) return 'Set the RI office or circle in your profile.';
+    if (mode === 'format' && activeFormat) {
+      const empty = templateLabels(activeFormat.text).filter(label => !formatValues[label]?.trim());
+      if (empty.length) return t(`Fill the blanks: ${empty.join(', ')}. Or edit the letter text directly.`, `ଖାଲି ପୂରଣ କରନ୍ତୁ: ${empty.join(', ')}।`);
+    }
     if (fullText) return '';
     const missing = [!draft.recipient.trim() && 'recipient', !draft.subject.trim() && 'subject', !draft.body.trim() && 'letter body'].filter(Boolean);
     if (missing.length) return `Complete the ${missing.join(', ')} before issuing.`;
@@ -567,13 +634,15 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       <button type="button" className="underline" disabled={busy} onClick={() => { setEditing(undefined); setTab('register'); setDraft({ ...blank, language: interfaceLanguage, recipient: defaultRecipient(interfaceLanguage) }); setPasted(''); setId(crypto.randomUUID()); }}>{t('Cancel revision', 'ସଂଶୋଧନ ବାତିଲ')}</button></p>}
     {tab === 'compose' && <nav aria-label={t('Letter source', 'ପତ୍ରର ଉତ୍ସ')} className="flex flex-wrap gap-2">
       {([['paste', t('Paste full letter', 'ଖସଡ଼ା ଲଗାନ୍ତୁ')], ['template', t('Predefined formats', 'ନମୁନା ବ୍ୟବହାର କରନ୍ତୁ')], ...(editing ? [] : [['manual', t('Manual letter (number only)', 'ହାତ ଲେଖା ପତ୍ର (କେବଳ ସଂଖ୍ୟା)')]] as const)] as const).map(([value, label]) =>
-        <button key={value} type="button" aria-pressed={mode === value} className={mode === value ? selectedClass : optionClass}
+        <button key={value} type="button" aria-pressed={mode === value || (value === 'template' && mode === 'format')} className={mode === value || (value === 'template' && mode === 'format') ? selectedClass : optionClass}
           disabled={busy} onClick={() => {
             setMode(value);
             setMobilePreview(false);
             if (value === 'template' && draft.type !== 'Birth enquiry' && draft.type !== 'Death enquiry') setDraft(previous => ({ ...previous, type: 'Birth enquiry' }));
           }}>{label}</button>)}
     </nav>}
+    {makerText && <FormatMaker text={makerText} language={draft.language} villages={villageNames} existing={formats} t={t} busy={busy}
+      onSave={(format, replaces) => void saveFormat(format, replaces)} onClose={() => setMakerText('')} />}
     {tab === 'compose' && mode === 'manual' && (uid ? <section className={panel}>
       <h2 className="text-xl font-semibold">{t('Manual letter', 'ହାତ ଲେଖା ପତ୍ର')}</h2>
       <form className="mt-3 grid gap-3" onSubmit={event => { event.preventDefault(); void reserveManual(); }}>
@@ -634,10 +703,36 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
               <span className="block text-sm font-normal text-slate-600">{t('Paste your finished letter (tables and bold are kept), or type the body below.', 'ପ୍ରସ୍ତୁତ ପତ୍ର ଏଠାରେ ଲଗାନ୍ତୁ (ସାରଣୀ ଓ ମୋଟା ଅକ୍ଷର ରହିବ), କିମ୍ବା ତଳେ ମୂଳ ପାଠ ଲେଖନ୍ତୁ।')}</span>
               <textarea lang={draft.language} className={fieldClass + ' font-normal'} rows={fullText ? 16 : 5} value={pasted} disabled={busy} onPaste={pasteKeepingTables} onChange={event => applyFullLetter(event.target.value)} />
             </label>
+            {fullText && uid && !makerText && <button type="button" className="justify-self-start text-sm font-semibold text-emerald-900 underline"
+              onClick={() => setMakerText(pasted)}>{t('Save this letter as a format…', 'ଏହି ପତ୍ରକୁ ନମୁନା ଭାବେ ରଖନ୍ତୁ…')}</button>}
             {duplicateHeadings.length > 0 && <div className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950" role="status">
               {t('Repeated headings detected. Check which values belong in the fields below.', 'ଦୋହରା ଶୀର୍ଷକ ମିଳିଛି। ତଳର ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।')}
               <ul className="ml-4 mt-1 list-disc">{duplicateHeadings.map((heading, index) => <li key={index}>{heading}</li>)}</ul>
             </div>}
+          </>}
+          {mode === 'template' && <section aria-labelledby="your-formats" className="rounded-xl border border-emerald-900/15 bg-white p-3">
+            <h3 id="your-formats" className="font-semibold">{t(`Your formats (${formats.length})`, `ଆପଣଙ୍କ ନମୁନା (${formats.length})`)}</h3>
+            {!formats.length && <p className="text-sm text-slate-600">{t('Paste a finished letter, then press "Save this letter as a format" to make your own.', 'ପ୍ରସ୍ତୁତ ପତ୍ର ଲଗାଇ "ଏହି ପତ୍ରକୁ ନମୁନା ଭାବେ ରଖନ୍ତୁ" ଦବାନ୍ତୁ।')}</p>}
+            <ul>{formats.map(format => <li key={format.id} className="flex flex-wrap items-center gap-2 border-t py-2 text-sm">
+              <span className="font-medium">{format.name}</span>
+              <span className="text-slate-600">{format.language === 'or' ? 'ଓଡ଼ିଆ' : 'English'} · {t(`${templateLabels(format.text).length} blanks`, `${templateLabels(format.text).length}ଟି ଖାଲି`)}</span>
+              {deletingFormat === format.id ? <>
+                <span>{t('Delete this format?', 'ଏହି ନମୁନା ବିଲୋପ କରିବେ?')}</span>
+                <button type="button" className={optionClass} onClick={() => void removeFormat(format.id)}>{t('Yes, delete', 'ହଁ, ବିଲୋପ')}</button>
+                <button type="button" className={optionClass} onClick={() => setDeletingFormat('')}>{t('No', 'ନା')}</button>
+              </> : <>
+                <button type="button" className={selectedClass} disabled={busy} onClick={() => applyFormat(format)}>{t('Use', 'ବ୍ୟବହାର')}</button>
+                <button type="button" className={optionClass} disabled={busy} onClick={() => setDeletingFormat(format.id)}>{t('Delete', 'ବିଲୋପ')}</button>
+              </>}
+            </li>)}</ul>
+            <h3 className="mt-3 font-semibold">{t('Built-in: birth and death enquiry', 'ଜନ୍ମ ଓ ମୃତ୍ୟୁ ତଦନ୍ତ ନମୁନା')}</h3>
+          </section>}
+          {mode === 'format' && activeFormat && <>
+            <FormatFill format={activeFormat} values={formatValues} villages={villageNames} t={t} onChange={values => fillFormat(activeFormat, values)} />
+            <div className="flex flex-wrap gap-3 text-sm">
+              <button type="button" className="font-semibold text-emerald-900 underline" onClick={() => setMode('paste')}>{t('Edit the letter text directly', 'ପତ୍ରର ପାଠ ସିଧା ସମ୍ପାଦନ କରନ୍ତୁ')}</button>
+              <button type="button" className="text-emerald-900 underline" onClick={() => { if (unsaved.dirty) return setNotice(t('Save the letter as a draft first, or issue it.', 'ପ୍ରଥମେ ଖସଡ଼ା ଭାବେ ରଖନ୍ତୁ ବା ଜାରି କରନ୍ତୁ।')); resetCompose(); setMode('template'); }}>{t('Choose another format', 'ଅନ୍ୟ ନମୁନା ବାଛନ୍ତୁ')}</button>
+            </div>
           </>}
           {mode === 'template' && (draft.type === 'Birth enquiry' || draft.type === 'Death enquiry') && <div key={draft.type}><EnquiryTemplate
             type={draft.type}
@@ -757,6 +852,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
           {t('Open incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ଖୋଲନ୍ତୁ')} · {issued.incoming.inward ? `${t('Inward', 'ଆଗମ')} ${issued.incoming.inward} · ` : ''}{issued.incoming.reference}
         </IncomingLetterLink>}
       </div>}
+      {issued.fullText && uid && !makerText && <button type="button" className="text-sm font-semibold text-emerald-900 underline"
+        onClick={() => { setMakerText(issued.fullText!); window.scrollTo({ top: 0 }); }}>{t('Save this letter as a format…', 'ଏହି ପତ୍ରକୁ ନମୁନା ଭାବେ ରଖନ୍ତୁ…')}</button>}
       {(issued.fullText || issued.body) && issued.layout && <details>
         <summary>{t('View letter', 'ପତ୍ର ଦେଖନ୍ତୁ')}</summary>
         {letterPreview(issued, 'dispatch-issued-letter', issuedLetterLayout(issued), issued.officer, String(issued.number), issued.date)}
@@ -803,7 +900,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
             <td>{displayDate(entry.date)}</td><td>{entry.sourceCase && snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds]
-              ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ')
+              ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : entry.formatName || typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ')
                 : !entry.snapshots?.length && (entry.filingStatus === 'draft' || entry.filingStatus === 'signed-pending' || entry.revision) ? t('Not marked as issued', 'ଜାରି ଚିହ୍ନିତ ନୁହେଁ')
                 : entry.manual ? t('Manual', 'ହାତ ଲେଖା')
                 : entry.revisionOpen ? t('Revision open', 'ସଂଶୋଧନ ଖୋଲା')

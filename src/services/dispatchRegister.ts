@@ -16,6 +16,8 @@ export interface LetterDraft {
   body: string;
   enclosure: string;
   fullText?: string;
+  /** The RI's own format the letter was made from, or saved as (e.g. "Police protection request"). */
+  formatName?: string;
   /** Dates the letter fixes (a demarcation day, a reminder): reserved in the Office Desk calendar when issued. */
   dates?: LetterDate[];
   scanPlacement?: ScanPlacement;
