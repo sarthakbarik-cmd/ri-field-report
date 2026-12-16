@@ -191,7 +191,15 @@ export async function readGFormPage(uid: string, entry: GEntry) {
   const ref = entryRef(uid, entry);
   const parts = await Promise.all(Array.from({ length: entry.pageParts }, (_, index) => getDoc(doc(ref, 'files', `snapshot-0-${index}`))));
   if (parts.some(part => typeof part.get('text') !== 'string')) throw new Error('Part of the saved G Form page is missing.');
-  return parts.map(part => part.get('text') as string).join('');
+  return currentGFormName(parts.map(part => part.get('text') as string).join(''));
+}
+
+/**
+ * Forms issued before the name was corrected say "ଖ ଫର୍ମ": a reprint says "G ଫର୍ମ" (the letter G is not translated).
+ * The saved page itself is not changed.
+ */
+export function currentGFormName(html: string) {
+  return html.normalize('NFC').replace(/ଖ(\s|&nbsp;|\u00a0)ଫର୍ମ/gu, 'G$1ଫର୍ମ');
 }
 
 export function readGFormPdf(uid: string, entry: GEntry) {
