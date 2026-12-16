@@ -16,6 +16,8 @@ import { deleteLetterFormat, saveLetterFormat, watchLetterFormats } from '../../
 import type { LetterFormat } from '../../services/letterFormats';
 import { fillTemplate, templateLabels } from '../../utils/formatBlanks';
 import { FormatFill, FormatMaker } from './LetterFormats';
+import { demarcationFormatValues, demarcationLetter } from '../../utils/demarcationLetters';
+import type { DemarcationValues } from '../../utils/demarcationLetters';
 import { dateFieldClass, LetterDatesEditor } from '../common/LetterDatesEditor';
 import { useLeaveGuard, useUnsaved } from '../../lib/navigation';
 import { attachLetterCopy, latestRevision, markLegacyIssued, nextRevision, readLetterCopy, readSnapshot, saveSnapshotRevision } from '../../services/issuedReports';
@@ -60,8 +62,10 @@ function classify(subject: string): LetterDraft['type'] {
 
 /** A reply to an incoming letter: Compose opens with its reference and subject, linked to it. */
 export type DispatchReply = { id: string; reference: string; subject: string };
+/** A demarcation step opened from Office Desk: the police letter or notice, filled from the case. */
+export type DispatchDemarcation = { id: string; step: 'police' | 'notice'; values: DemarcationValues; incomingId?: string };
 
-export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource, embedded, initialReply }: {
+export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource, embedded, initialReply, initialDemarcation }: {
   profile: RIProfile;
   interfaceLanguage: LetterDraft['language'];
   initialEntry?: { year: string; number: number };
@@ -69,6 +73,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   /** Inside Office Desk: no page header of its own, and cases awaiting a number are shown on its Today tab. */
   embedded?: boolean;
   initialReply?: DispatchReply;
+  initialDemarcation?: DispatchDemarcation;
 }) {
   const t = (en: string, or: string) => interfaceLanguage === 'or' ? or : en;
   const typeLabel = (value: LetterDraft['type']) => interfaceLanguage === 'or' ? odiaLetterTypes[value] ?? value : value;
@@ -124,6 +129,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const fullText = (mode === 'paste' || mode === 'format') && pasted.trim() ? pasted : undefined;
   // Formats the RI made from their own letters.
   const [formats, setFormats] = useState<LetterFormat[]>([]);
+  const [formatsLoaded, setFormatsLoaded] = useState(false);
+  const demarcationApplied = useRef(false);
   const [makerText, setMakerText] = useState('');
   const [activeFormat, setActiveFormat] = useState<LetterFormat>();
   const [formatValues, setFormatValues] = useState<Record<string, string>>({});
@@ -153,7 +160,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     if (!uid) return;
     const stopDrafts = watchDispatchDrafts(uid, setDrafts, error => setNotice(error.message));
     const stopCounter = watchDispatchCounter(uid, currentYear, setCounter, error => setNotice(error.message));
-    const stopFormats = watchLetterFormats(uid, setFormats, error => setNotice(error.message));
+    const stopFormats = watchLetterFormats(uid, rows => { setFormats(rows); setFormatsLoaded(true); }, error => { setNotice(error.message); setFormatsLoaded(true); });
     return () => { stopDrafts(); stopCounter(); stopFormats(); };
   }, [uid, currentYear]);
   // A letter being written is lost by leaving: ask first, and offer to keep it as a draft.
@@ -284,9 +291,33 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     const fromFormat: LetterDate[] = format.fields.flatMap((item, index) => item.kind === 'date' && item.calendar && values[item.label]
       ? [{ id: `format-${index}`, kind: item.calendar, date: values[item.label], time: time ? values[time] : '',
         title: item.label.replace(/\s*(?:date|ତାରିଖ)$/iu, '').trim() || format.name, place: village ? values[village].trim() : '' }] : []);
+    // A demarcation's letters do not add its date again: the case already holds it in the calendar.
     setDraft(previous => ({ ...previous, language: format.language, formatName: format.name,
-      dates: [...(previous.dates ?? []).filter(item => !item.id.startsWith('format-')), ...fromFormat] }));
+      dates: previous.demarcation ? previous.dates : [...(previous.dates ?? []).filter(item => !item.id.startsWith('format-')), ...fromFormat] }));
   }
+
+  // Opened from a demarcation case: the police letter or notice from the RI's format, or a plain letter to complete.
+  useEffect(() => {
+    if (!initialDemarcation || demarcationApplied.current || !formatsLoaded) return;
+    demarcationApplied.current = true;
+    const { step, values } = initialDemarcation;
+    const kind = step === 'police' ? /police|ପୋଲିସ|thana|ଥାନା/iu : /notice|ନୋଟିସ/iu;
+    const format = formats.find(item => kind.test(item.name) && item.language === interfaceLanguage) ?? formats.find(item => kind.test(item.name));
+    setDraft(previous => ({ ...previous, type: 'Other', dates: [], demarcation: { id: initialDemarcation.id, step } }));
+    if (format) {
+      setActiveFormat(format);
+      setMode('format');
+      fillFormat(format, demarcationFormatValues(format.text, format.fields, values));
+    } else {
+      setMode('paste');
+      applyFullLetter(demarcationLetter(step, values, interfaceLanguage === 'or'));
+    }
+    if (initialDemarcation.incomingId) setIncomingChoice({ reference: values.reference, id: initialDemarcation.incomingId });
+    setNotice(format ? t(`Filled from your format "${format.name}". Check the blanks, then issue.`, `ଆପଣଙ୍କ "${format.name}" ନମୁନାରୁ ପୂରଣ ହେଲା। ଯାଞ୍ଚ କରି ଜାରି କରନ୍ତୁ।`)
+      : t(`No ${step === 'police' ? 'police letter' : 'notice'} format saved yet: a plain letter is filled in. Complete the ____ parts. Tip: after issuing, save it as a format for next time.`,
+        `${step === 'police' ? 'ପୋଲିସ ପତ୍ର' : 'ନୋଟିସ'} ନମୁନା ନାହିଁ: ସାଧାରଣ ପତ୍ର ପୂରଣ ହେଲା। ____ ଅଂଶ ପୂରଣ କରନ୍ତୁ।`));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDemarcation, formatsLoaded, formats]);
 
   function applyFormat(format: LetterFormat) {
     if (unsaved.dirty) return setNotice(t('Save the letter you are writing as a draft first, or issue it.', 'ଲେଖୁଥିବା ପତ୍ରକୁ ପ୍ରଥମେ ଖସଡ଼ା ଭାବେ ରଖନ୍ତୁ ବା ଜାରି କରନ୍ତୁ।'));
@@ -355,7 +386,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         : await issueDispatch(uid, id, letter, office, officer, parseDispatchStart(paper), layout,
           { incoming: incomingLink, snapshot: (number, date) => (saved = fillLetterTokens(page, { number, date, language: lineLanguage })) });
       showSavedLetter(row);
-      if (!editing && incomingLink && !incomingLink.url) setNotice(previous => `${previous} ${t('The inward letter it answers is marked done.', 'ଏହାର ପ୍ରାପ୍ତ ପତ୍ରର କାମ ସମ୍ପୂର୍ଣ୍ଣ ଚିହ୍ନିତ।')}`);
+      if (!editing && draft.demarcation) setNotice(previous => `${previous} ${draft.demarcation!.step === 'police'
+        ? t('Demarcation case: police intimated.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ପୋଲିସକୁ ସୂଚନା ଦିଆଗଲା।') : t('Demarcation case: notice sent.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ନୋଟିସ ପଠାଗଲା।')}`);
+      else if (!editing && incomingLink && !incomingLink.url) setNotice(previous => `${previous} ${t('The inward letter it answers is marked done.', 'ଏହାର ପ୍ରାପ୍ତ ପତ୍ରର କାମ ସମ୍ପୂର୍ଣ୍ଣ ଚିହ୍ନିତ।')}`);
       if (cleanLetterDates(row.dates).length) setNotice(previous => `${previous} ${t(`${cleanLetterDates(row.dates).length} date(s) added to the calendar.`, `${cleanLetterDates(row.dates).length}ଟି ତାରିଖ କ୍ୟାଲେଣ୍ଡରରେ ଯୋଡ଼ାଗଲା।`)}`);
       // A draft issued now leaves the Drafts list (same id).
       if (!editing && drafts.some(item => item.id === id)) void deleteDispatchDraft(uid, id).catch(() => undefined);
@@ -701,7 +734,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             <h3 className="mt-3 font-semibold">{t('Built-in: birth and death enquiry', 'ଜନ୍ମ ଓ ମୃତ୍ୟୁ ତଦନ୍ତ ନମୁନା')}</h3>
           </section>}
           {mode === 'format' && activeFormat && <>
-            <FormatFill format={activeFormat} values={formatValues} villages={villageNames} t={t} onChange={values => fillFormat(activeFormat, values)} />
+            <FormatFill format={activeFormat} values={formatValues} villages={villageNames} t={t} noCalendar={Boolean(draft.demarcation)} onChange={values => fillFormat(activeFormat, values)} />
             <div className="flex flex-wrap gap-3 text-sm">
               <button type="button" className="font-semibold text-emerald-900 underline" onClick={() => setMode('paste')}>{t('Edit the letter text directly', 'ପତ୍ରର ପାଠ ସିଧା ସମ୍ପାଦନ କରନ୍ତୁ')}</button>
               <button type="button" className="text-emerald-900 underline" onClick={() => { if (unsaved.dirty) return setNotice(t('Save the letter as a draft first, or issue it.', 'ପ୍ରଥମେ ଖସଡ଼ା ଭାବେ ରଖନ୍ତୁ ବା ଜାରି କରନ୍ତୁ।')); resetCompose(); setMode('template'); }}>{t('Choose another format', 'ଅନ୍ୟ ନମୁନା ବାଛନ୍ତୁ')}</button>

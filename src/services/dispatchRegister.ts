@@ -20,6 +20,8 @@ export interface LetterDraft {
   formatName?: string;
   /** Dates the letter fixes (a demarcation day, a reminder): reserved in the Office Desk calendar when issued. */
   dates?: LetterDate[];
+  /** A demarcation case this letter is a step of: the police intimation or the notice to the party. */
+  demarcation?: { id: string; step: 'police' | 'notice' };
   scanPlacement?: ScanPlacement;
   scanCaption?: string;
 }
@@ -198,8 +200,8 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     const existing = await transaction.get(entry);
     if (existing.exists()) return existing.data() as DispatchEntry;
     const counter = await transaction.get(year);
-    // A reply closes the follow-up of the inward letter it answers.
-    const inwardTask = archive?.incoming && !archive.incoming.url ? doc(db, 'users', uid, 'workDesk', `incoming-${archive.incoming.id}`) : undefined;
+    // A reply closes the follow-up of the inward letter it answers (a demarcation's letters do not: the case does).
+    const inwardTask = archive?.incoming && !archive.incoming.url && !draft.demarcation ? doc(db, 'users', uid, 'workDesk', `incoming-${archive.incoming.id}`) : undefined;
     const inwardOpen = inwardTask ? await transaction.get(inwardTask) : undefined;
     const lastNumber = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
     if (!Number.isSafeInteger(lastNumber) || lastNumber < 0 || lastNumber >= Number.MAX_SAFE_INTEGER) {
@@ -222,6 +224,9 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       ...(issued.incoming ? issued.incoming.url ? { incomingFileUrl: issued.incoming.url } : { incomingLetterId: issued.incoming.id } : {}),
     });
     writeLetterDates(transaction, uid, issued);
+    if (issued.demarcation) transaction.set(doc(db, 'users', uid, 'demarcations', issued.demarcation.id), {
+      [`${issued.demarcation.step}Letter`]: { year: date.slice(0, 4), number: issued.number, date }, updatedAt: new Date().toISOString(),
+    }, { merge: true });
     if (inwardTask && inwardOpen?.exists() && !inwardOpen.get('completed')) {
       transaction.update(inwardTask, { completed: date, completedBy: `dispatch-${date.slice(0, 4)}-${issued.number}`, updatedAt: new Date().toISOString() });
     }
@@ -248,10 +253,18 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     const task = await transaction.get(taskRef);
     const dates = cleanLetterDates(snapshot.get('dates') as LetterDate[] | undefined);
     const dateTasks = await Promise.all(dates.map(item => transaction.get(letterDateTask(uid, entry, item.id))));
+    const step = snapshot.get('demarcation') as LetterDraft['demarcation'];
+    const caseRef = step ? doc(db, 'users', uid, 'demarcations', step.id) : undefined;
+    const stored = caseRef ? await transaction.get(caseRef) : undefined;
     transaction.update(ref, { cancelledReason: reason });
     if (task.exists()) transaction.update(taskRef, { dispatchCancelled: true });
     // A cancelled letter's dates leave the calendar.
     dateTasks.forEach(item => { if (item.exists()) transaction.update(item.ref, { dispatchCancelled: true }); });
+    // A cancelled police letter or notice: that demarcation step is open again (only if it is the case's current letter).
+    const current = stored?.exists() ? stored.get(`${step!.step}Letter`) as { number?: number; year?: string } | null : undefined;
+    if (caseRef && current?.number === entry.number && current.year === entry.date.slice(0, 4)) {
+      transaction.update(caseRef, { [`${step!.step}Letter`]: null, updatedAt: new Date().toISOString() });
+    }
   });
 }
 

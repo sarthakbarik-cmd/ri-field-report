@@ -45,10 +45,13 @@ function MarkedText({ text }: { text: string }) {
   </div>;
 }
 
-export function IncomingLetters({ uid, language, onReply, replies, villages = [] }: {
+export function IncomingLetters({ uid, language, onReply, replies, villages = [], demarcations, onStartDemarcation }: {
   uid: string; language: 'or' | 'en';
   /** The circle's villages, to guess where a meeting or hearing is. */
   villages?: string[];
+  /** Inward letters that already have a demarcation case. */
+  demarcations?: Set<string>;
+  onStartDemarcation?: (row: IncomingLetter) => void;
   /** Opens Compose with this letter's reference and subject. */
   onReply?: (row: IncomingLetter) => void;
   /** Dispatch letters already issued in reply, by incoming letter id. */
@@ -228,6 +231,9 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
             <div className="flex flex-wrap gap-2">
               {onReply && isFiled(row) && row.reference.trim() && <button type="button" className={plain} disabled={busy} onClick={() => onReply(row)}>
                 {t('Reply', 'ଉତ୍ତର ଲେଖନ୍ତୁ')}</button>}
+              {onStartDemarcation && row.inward && !demarcations?.has(row.id) && /demarc|ସୀମା|ମାପ/iu.test(`${row.subject} ${row.summary ?? ''}`) &&
+                <button type="button" className={plain} disabled={busy} onClick={() => onStartDemarcation(row)}>{t('Start demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଆରମ୍ଭ')}</button>}
+              {demarcations?.has(row.id) && <span className="self-center text-xs text-emerald-800">{t('Has a demarcation case', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା ଅଛି')}</span>}
               {row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy}
                 onClick={() => open?.id === row.id ? setOpen(undefined) : void run(async () => setOpen({ id: row.id, text: await readIncomingText(uid, row.id) }))}>
                 {open?.id === row.id ? t('Hide text', 'ପାଠ୍ୟ ଲୁଚାନ୍ତୁ') : t('View text', 'ପାଠ୍ୟ ଦେଖନ୍ତୁ')}

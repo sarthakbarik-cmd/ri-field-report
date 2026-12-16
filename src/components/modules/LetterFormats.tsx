@@ -118,12 +118,14 @@ export function FormatMaker({ text, language, villages, existing, t, busy, onSav
 }
 
 /** The short form for a format: one box per blank. */
-export function FormatFill({ format, values, villages, t, onChange }: {
+export function FormatFill({ format, values, villages, t, onChange, noCalendar }: {
   format: LetterFormat;
   values: Record<string, string>;
   villages: string[];
   t: (en: string, or: string) => string;
   onChange: (values: Record<string, string>) => void;
+  /** A demarcation letter: its date is the case's, already in the calendar. */
+  noCalendar?: boolean;
 }) {
   const labels = templateLabels(format.text);
   const fieldOf = (label: string): FormatField => format.fields.find(item => item.label === label) ?? { label, kind: 'text', calendar: '' };
@@ -136,7 +138,7 @@ export function FormatFill({ format, values, villages, t, onChange }: {
       {labels.map(label => {
         const item = fieldOf(label);
         return <label key={label} className="text-sm">{label}
-          {item.calendar && <span className="ml-1 text-xs text-emerald-800">({item.calendar === 'event' ? t('goes in the calendar', 'କ୍ୟାଲେଣ୍ଡରକୁ ଯିବ') : t('reminder in the calendar', 'କ୍ୟାଲେଣ୍ଡରରେ ସ୍ମାରକ')})</span>}
+          {item.calendar && !noCalendar && <span className="ml-1 text-xs text-emerald-800">({item.calendar === 'event' ? t('goes in the calendar', 'କ୍ୟାଲେଣ୍ଡରକୁ ଯିବ') : t('reminder in the calendar', 'କ୍ୟାଲେଣ୍ଡରରେ ସ୍ମାରକ')})</span>}
           <input className={field} type={item.kind === 'date' ? 'date' : item.kind === 'time' ? 'time' : 'text'} value={values[label] ?? ''}
             list={isVillage(label) ? 'format-villages' : undefined} onChange={event => onChange({ ...values, [label]: event.target.value })} />
         </label>;

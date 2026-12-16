@@ -451,11 +451,12 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
                   </IncomingLetterLink>}
                   {row.outcome && <p className="mt-1 whitespace-pre-wrap text-sm">{row.outcome}</p>}
                 </div>
-                <div className="flex flex-wrap gap-2">
+                {id.startsWith('demarcation-') ? <p className="text-xs text-slate-600">{t('Managed in Demarcations', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ବିଭାଗରେ')}</p>
+                  : <div className="flex flex-wrap gap-2">
                   {!row.completed && <button type="button" className={outline} disabled={busy || Boolean(editor)}
                     onClick={() => void completeTask(id)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}
                 <button type="button" className={outline} disabled={busy} onClick={() => { setEditingId(id); setEditor(row); }}>{t('Edit', 'ସମ୍ପାଦନ')}</button>
-                </div>
+                </div>}
               </div>
             </li>)}
           </ul>
