@@ -451,7 +451,7 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
                   </IncomingLetterLink>}
                   {row.outcome && <p className="mt-1 whitespace-pre-wrap text-sm">{row.outcome}</p>}
                 </div>
-                {id.startsWith('demarcation-') ? <p className="text-xs text-slate-600">{t('Managed in Demarcations', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ବିଭାଗରେ')}</p>
+                {id.startsWith('demarcation-') ? <p className="text-xs text-slate-600">{t('Managed in the Demarcation workspace', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ବିଭାଗରେ ପରିଚାଳିତ')}</p>
                   : <div className="flex flex-wrap gap-2">
                   {!row.completed && <button type="button" className={outline} disabled={busy || Boolean(editor)}
                     onClick={() => void completeTask(id)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}

@@ -17,7 +17,7 @@ import type { LetterFormat } from '../../services/letterFormats';
 import { fillTemplate, templateLabels } from '../../utils/formatBlanks';
 import { FormatFill, FormatMaker } from './LetterFormats';
 import { demarcationFormatValues, demarcationLetter } from '../../utils/demarcationLetters';
-import type { DemarcationValues } from '../../utils/demarcationLetters';
+import type { DemarcationStep, DemarcationValues } from '../../utils/demarcationLetters';
 import { dateFieldClass, LetterDatesEditor } from '../common/LetterDatesEditor';
 import { useLeaveGuard, useUnsaved } from '../../lib/navigation';
 import { attachLetterCopy, latestRevision, markLegacyIssued, nextRevision, readLetterCopy, readSnapshot, saveSnapshotRevision } from '../../services/issuedReports';
@@ -63,7 +63,7 @@ function classify(subject: string): LetterDraft['type'] {
 /** A reply to an incoming letter: Compose opens with its reference and subject, linked to it. */
 export type DispatchReply = { id: string; reference: string; subject: string };
 /** A demarcation step opened from Office Desk: the police letter or notice, filled from the case. */
-export type DispatchDemarcation = { id: string; step: 'police' | 'notice'; values: DemarcationValues; incomingId?: string };
+export type DispatchDemarcation = { id: string; step: DemarcationStep; values: DemarcationValues; incomingId?: string; label?: string };
 
 export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource, embedded, initialReply, initialDemarcation }: {
   profile: RIProfile;
@@ -301,9 +301,12 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     if (!initialDemarcation || demarcationApplied.current || !formatsLoaded) return;
     demarcationApplied.current = true;
     const { step, values } = initialDemarcation;
-    const kind = step === 'police' ? /police|ପୋଲିସ|thana|ଥାନା/iu : /notice|ନୋଟିସ/iu;
-    const format = formats.find(item => kind.test(item.name) && item.language === interfaceLanguage) ?? formats.find(item => kind.test(item.name));
-    setDraft(previous => ({ ...previous, type: 'Other', dates: [], demarcation: { id: initialDemarcation.id, step } }));
+    // Police letter: "police"/"thana" in the format's name; boundary tenants: "boundary"/"tenant"/"chakadar"; party: any other notice.
+    const tenantsName = /boundary|tenant|adjoin|chak|ଚକ|ପାର୍ଶ୍ୱ/iu;
+    const matches = (name: string) => step === 'police' ? /police|ପୋଲିସ|thana|ଥାନା/iu.test(name)
+      : step === 'tenants' ? tenantsName.test(name) : /notice|ନୋଟିସ/iu.test(name) && !tenantsName.test(name);
+    const format = formats.find(item => matches(item.name) && item.language === interfaceLanguage) ?? formats.find(item => matches(item.name));
+    setDraft(previous => ({ ...previous, type: 'Other', dates: [], demarcation: { id: initialDemarcation.id, step, ...(initialDemarcation.label ? { label: initialDemarcation.label } : {}) } }));
     if (format) {
       setActiveFormat(format);
       setMode('format');
@@ -314,8 +317,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     }
     if (initialDemarcation.incomingId) setIncomingChoice({ reference: values.reference, id: initialDemarcation.incomingId });
     setNotice(format ? t(`Filled from your format "${format.name}". Check the blanks, then issue.`, `ଆପଣଙ୍କ "${format.name}" ନମୁନାରୁ ପୂରଣ ହେଲା। ଯାଞ୍ଚ କରି ଜାରି କରନ୍ତୁ।`)
-      : t(`No ${step === 'police' ? 'police letter' : 'notice'} format saved yet: a plain letter is filled in. Complete the ____ parts. Tip: after issuing, save it as a format for next time.`,
-        `${step === 'police' ? 'ପୋଲିସ ପତ୍ର' : 'ନୋଟିସ'} ନମୁନା ନାହିଁ: ସାଧାରଣ ପତ୍ର ପୂରଣ ହେଲା। ____ ଅଂଶ ପୂରଣ କରନ୍ତୁ।`));
+      : t(`No ${step === 'police' ? 'police letter' : step === 'tenants' ? 'boundary tenants notice' : 'notice to party'} format saved yet: a plain letter is filled in. Complete the ____ parts. Tip: after issuing, save it as a format for next time${step === 'tenants' ? ' (put "boundary tenants" in its name)' : ''}.`,
+        `${step === 'police' ? 'ପୋଲିସ ପତ୍ର' : step === 'tenants' ? 'ଚକଦାର ନୋଟିସ' : 'ପକ୍ଷଙ୍କୁ ନୋଟିସ'} ନମୁନା ନାହିଁ: ସାଧାରଣ ପତ୍ର ପୂରଣ ହେଲା। ____ ଅଂଶ ପୂରଣ କରନ୍ତୁ।${step === 'tenants' ? ' (ନମୁନା ନାମରେ "ଚକଦାର" ଲେଖନ୍ତୁ)' : ''}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDemarcation, formatsLoaded, formats]);
 
@@ -387,7 +390,9 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
           { incoming: incomingLink, snapshot: (number, date) => (saved = fillLetterTokens(page, { number, date, language: lineLanguage })) });
       showSavedLetter(row);
       if (!editing && draft.demarcation) setNotice(previous => `${previous} ${draft.demarcation!.step === 'police'
-        ? t('Demarcation case: police intimated.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ପୋଲିସକୁ ସୂଚନା ଦିଆଗଲା।') : t('Demarcation case: notice sent.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ନୋଟିସ ପଠାଗଲା।')}`);
+        ? t('Demarcation case: police intimated.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ପୋଲିସକୁ ସୂଚନା ଦିଆଗଲା।')
+        : draft.demarcation!.step === 'tenants' ? t('Demarcation case: notice to boundary tenants sent.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ଚକଦାରଙ୍କୁ ନୋଟିସ ପଠାଗଲା।')
+        : t('Demarcation case: notice to party sent.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ପକ୍ଷଙ୍କୁ ନୋଟିସ ପଠାଗଲା।')}`);
       else if (!editing && incomingLink && !incomingLink.url) setNotice(previous => `${previous} ${t('The inward letter it answers is marked done.', 'ଏହାର ପ୍ରାପ୍ତ ପତ୍ରର କାମ ସମ୍ପୂର୍ଣ୍ଣ ଚିହ୍ନିତ।')}`);
       if (cleanLetterDates(row.dates).length) setNotice(previous => `${previous} ${t(`${cleanLetterDates(row.dates).length} date(s) added to the calendar.`, `${cleanLetterDates(row.dates).length}ଟି ତାରିଖ କ୍ୟାଲେଣ୍ଡରରେ ଯୋଡ଼ାଗଲା।`)}`);
       // A draft issued now leaves the Drafts list (same id).
@@ -906,7 +911,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
         <tbody>{matchingEntries.map(entry =>
           <tr className="border-t" key={entry.id}><td className="p-2"><button className="underline" onClick={() => { setIssued(entry); setCancelReason(''); }}>{entry.number}</button></td>
             <td>{displayDate(entry.date)}</td><td>{entry.sourceCase && snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds]
-              ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : entry.formatName || typeLabel(entry.type)}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ')
+              ? snapshotKinds[entry.sourceCase.kind as keyof typeof snapshotKinds][interfaceLanguage === 'or' ? 'or' : 'en'] : entry.formatName || typeLabel(entry.type)}
+              {entry.demarcation?.label && <span className="block text-xs text-slate-600">{entry.demarcation.label}</span>}</td><td>{entry.recipient}</td><td>{entry.subject}</td><td>{entry.cancelledReason ? t('Void / Cancelled', 'ବାତିଲ')
                 : !entry.snapshots?.length && (entry.filingStatus === 'draft' || entry.filingStatus === 'signed-pending' || entry.revision) ? t('Not marked as issued', 'ଜାରି ଚିହ୍ନିତ ନୁହେଁ')
                 : entry.manual ? t('Manual', 'ହାତ ଲେଖା')
                 : entry.revisionOpen ? t('Revision open', 'ସଂଶୋଧନ ଖୋଲା')

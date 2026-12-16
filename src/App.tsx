@@ -3,7 +3,8 @@ import { CertificateForwarding } from './components/modules/CertificateForwardin
 import { LrmsWorkspace } from './components/modules/LrmsWorkspace';
 import type { WorkSource } from './services/workDeskHistory';
 import { OfficeDesk } from './components/modules/OfficeDesk';
-import type { OfficeTab } from './components/modules/OfficeDesk';
+import type { DemarcationTarget, OfficeTab } from './components/modules/OfficeDesk';
+import { DemarcationWorkspace } from './components/modules/DemarcationWorkspace';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { OfflineBanner } from './components/common/OfflineBanner';
 import { SignInScreen } from './components/SignInScreen';
@@ -42,7 +43,7 @@ import { LandSearch } from './components/modules/landSearch/LandSearch';
 
 /** Addresses of the workspaces (after #). Old #work-desk and #dispatch links open Office Desk. */
 const moduleHashes: Partial<Record<ModuleType, string>> = {
-  CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', ENCROACHMENT: 'g-form',
+  CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', DEMARCATION: 'demarcation', ENCROACHMENT: 'g-form',
   COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage', LAND_SEARCH: 'land-search',
 };
 function moduleFromHash(hash: string): ModuleType {
@@ -276,6 +277,12 @@ export default function App() {
   });
   // Office Desk's open tab: an old #dispatch link opens the Outward (Dispatch) tab.
   const [officeTab, setOfficeTab] = useState<OfficeTab>(() => window.location.hash === '#dispatch' ? 'outward' : 'today');
+  // A case (or a new case from an inward letter) to open in the Demarcation workspace, sent from the Office Desk.
+  const [demarcationTarget, setDemarcationTarget] = useState<DemarcationTarget>();
+  const openDemarcation = (target: DemarcationTarget) => guardedLeave(() => {
+    handleSelectModule('DEMARCATION');
+    setDemarcationTarget(target);
+  });
 
   // The previous workspace's opening record must not reopen when its workspace is shown again.
   useEffect(() => {
@@ -490,6 +497,10 @@ export default function App() {
           <OfficeDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)}
             onOpenSource={openWorkSource} onOpenCaseReport={openDraftNumberReview}
             initialTab={officeTab} initialEntry={workDispatch} onTab={setOfficeTab}
+            onHome={() => guardedLeave(() => handleSelectModule('HOME'))} onOpenDemarcation={openDemarcation} />
+        </div>}
+        {activeModule === 'DEMARCATION' && <div key={user?.uid ?? 'guest'}>
+          <DemarcationWorkspace language={language} profile={riProfile} target={demarcationTarget} onTargetHandled={() => setDemarcationTarget(undefined)}
             onHome={() => guardedLeave(() => handleSelectModule('HOME'))} />
         </div>}
 

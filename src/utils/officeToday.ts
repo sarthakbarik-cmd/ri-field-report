@@ -23,7 +23,14 @@ export type DeskTask = {
   place?: string;
   dateKind?: 'event' | 'reminder';
   calendarTitle?: string;
+  /** A demarcation case's row: its day, or the task for one step (managed in the Demarcation workspace). */
+  demarcationId?: string;
+  demarcationStep?: 'day' | 'date' | 'police' | 'notices' | 'upload';
 };
+
+/** The case's day in the calendar (its reminders come from the case, with what is still to do). */
+export const isDemarcationDay = (task: Pick<DeskTask, 'id' | 'demarcationStep'>) =>
+  task.id.startsWith('demarcation-') && (!task.demarcationStep || task.demarcationStep === 'day');
 
 /** How a row reads in a list or calendar: "10:00 Demarcation · Testgaon". */
 export function taskLabel(task: Pick<DeskTask, 'title' | 'time' | 'place' | 'village'>) {
@@ -113,8 +120,8 @@ export function todayItems({ tasks, unnumbered, replies, today }: {
 }): TodayItem[] {
   const items: TodayItem[] = [];
   for (const task of tasks) {
-    // Demarcation days come from their cases (demarcationAlerts), with what is still to do.
-    if (task.completed || task.dispatchCancelled || task.id.startsWith('demarcation-')) continue;
+    // Demarcation days come from their cases (demarcationAlerts), with what is still to do; their step tasks are listed here.
+    if (task.completed || task.dispatchCancelled || isDemarcationDay(task)) continue;
     const state: TodayState | undefined = task.due && task.due < today ? 'overdue'
       : task.due === today ? 'due-today'
       : task.scheduled === today || task.visit === today ? 'scheduled' : undefined;
@@ -126,7 +133,8 @@ export function todayItems({ tasks, unnumbered, replies, today }: {
       detail: source === 'grievance' ? [task.citizen, task.village].filter(Boolean).join(' · ')
         : source === 'outward' && task.dispatchNumber ? `Dispatch No. ${task.dispatchNumber}/${task.dispatchYear ?? ''}` : task.outcome ?? '',
       date: state === 'scheduled' ? today : task.due ?? today,
-      reply: task.incomingLetterId ? replies.get(task.incomingLetterId) : undefined,
+      reply: task.incomingLetterId && source !== 'demarcation' ? replies.get(task.incomingLetterId) : undefined,
+      ...(task.demarcationId ? { demarcationId: task.demarcationId } : {}),
     });
   }
   for (const source of unnumbered) {
@@ -152,30 +160,34 @@ export function letterCounts(incoming: { received?: string }[], outgoing: { date
 
 /** The fields of a demarcation case the reminders need. */
 export type DemarcationCase = {
-  id: string; village: string; time: string; date: string; dateFixed: boolean;
-  policeLetter?: unknown; noticeLetter?: unknown; doneOn?: string; uploadedOn?: string;
+  id: string; village: string; time: string; date: string; dateFixed: boolean; sl?: number; slYear?: string;
+  policeLetter?: unknown; noticeLetter?: unknown; tenantsLetter?: unknown; doneOn?: string; uploadedOn?: string;
 };
 
 /**
- * Demarcation reminders for Today: a day passed without "done", today's demarcation, letters not sent
- * within 3 days of the date, and reports done but not uploaded.
+ * Demarcation reminders for Today: today's field day (with any letter still not sent) and a field day passed without its result.
+ * The steps before and after (date, police, notices, upload) are Office Desk tasks with their own due dates.
  */
 export function demarcationAlerts(cases: DemarcationCase[], today: string, t: (en: string, or: string) => string = en => en): TodayItem[] {
   const items: TodayItem[] = [];
-  const soon = addDays(today, 3);
   for (const item of cases) {
-    if (item.uploadedOn) continue;
-    const title = taskLabel({ title: t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ'), time: item.time, place: item.village });
+    if (item.uploadedOn || item.doneOn) continue;
+    const title = taskLabel({ title: `${t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ')}${item.sl ? ` SL ${item.sl}/${item.slYear ?? ''}` : ''}`, time: item.time, place: item.village });
     const base = { key: `demarcation:${item.id}`, source: 'demarcation' as const, title, detail: '', demarcationId: item.id };
-    if (item.doneOn) {
-      items.push({ ...base, state: 'attention', date: item.doneOn, note: t('done · upload the report on the portal', 'ସମ୍ପୂର୍ଣ୍ଣ · ପ୍ରତିବେଦନ ପୋର୍ଟାଲରେ ଅପଲୋଡ କରନ୍ତୁ') });
-      continue;
-    }
     const missing = [!item.dateFixed && t('date not confirmed', 'ତାରିଖ ସ୍ଥିର ହୋଇନାହିଁ'), !item.policeLetter && t('police not intimated', 'ପୋଲିସକୁ ସୂଚନା ଦିଆଯାଇନାହିଁ'),
-      !item.noticeLetter && t('notice not sent', 'ନୋଟିସ ପଠାଯାଇନାହିଁ')].filter(Boolean).join(' · ');
-    if (item.date < today) items.push({ ...base, state: 'overdue', date: item.date, note: t('not marked done', 'ସମ୍ପୂର୍ଣ୍ଣ ଚିହ୍ନିତ ହୋଇନାହିଁ') });
+      !item.noticeLetter && t('notice to party not sent', 'ପକ୍ଷଙ୍କୁ ନୋଟିସ ପଠାଯାଇନାହିଁ'),
+      !item.tenantsLetter && t('boundary tenants notice not sent', 'ଚକଦାରଙ୍କୁ ନୋଟିସ ପଠାଯାଇନାହିଁ')].filter(Boolean).join(' · ');
+    if (item.date < today) items.push({ ...base, state: 'overdue', date: item.date, note: t('field day result not entered', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଫଳାଫଳ ଲେଖାଯାଇନାହିଁ') });
     else if (item.date === today) items.push({ ...base, state: 'scheduled', date: today, note: missing });
-    else if (item.date <= soon && missing) items.push({ ...base, state: 'attention', date: item.date, note: missing });
   }
   return items;
+}
+
+/** A demarcation step task's title in the interface language: "Police intimation · Demarcation SL 14/2026 · Testgaon". */
+export function demarcationTaskTitle(task: DeskTask, t: (en: string, or: string) => string = en => en) {
+  const labels = { date: t('Fix the date', 'ତାରିଖ ସ୍ଥିର କରନ୍ତୁ'), police: t('Police intimation', 'ପୋଲିସକୁ ସୂଚନା'),
+    notices: t('Notices to party and boundary tenants', 'ପକ୍ଷ ଓ ଚକଦାରଙ୍କୁ ନୋଟିସ'), upload: t('Upload report on portal', 'ପୋର୍ଟାଲରେ ପ୍ରତିବେଦନ ଅପଲୋଡ') };
+  if (!task.demarcationStep || task.demarcationStep === 'day') return task.title;
+  const name = task.title.split(' · ').slice(1).join(' · ').replace(/^Demarcation/, t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ'));
+  return [labels[task.demarcationStep], name, task.village].filter(Boolean).join(' · ');
 }

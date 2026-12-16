@@ -4,6 +4,8 @@ import type { DocumentReference, Transaction } from 'firebase/firestore';
 import { Bytes, collection, deleteDoc, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { writeSnapshotParts } from './snapshotParts';
 import { auth, db } from '../lib/firebase';
+import { withLetter, writeCaseRows } from './demarcations';
+import type { Demarcation, LetterStep } from './demarcations';
 
 export const letterTypes = ['Birth enquiry', 'Death enquiry', 'Genealogy', 'Land schedule', 'Grievance', 'Annexure III', 'Legal Heir Enquiry', 'Other'] as const;
 export interface LetterDraft {
@@ -20,8 +22,8 @@ export interface LetterDraft {
   formatName?: string;
   /** Dates the letter fixes (a demarcation day, a reminder): reserved in the Office Desk calendar when issued. */
   dates?: LetterDate[];
-  /** A demarcation case this letter is a step of: the police intimation or the notice to the party. */
-  demarcation?: { id: string; step: 'police' | 'notice' };
+  /** A demarcation case this letter is a step of: the police intimation, the notice to the party or to the boundary tenants. */
+  demarcation?: { id: string; step: LetterStep; /** How the case is known: "Demarcation SL 14/2026 · LI 2381/2026". */ label?: string };
   scanPlacement?: ScanPlacement;
   scanCaption?: string;
 }
@@ -203,6 +205,8 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
     // A reply closes the follow-up of the inward letter it answers (a demarcation's letters do not: the case does).
     const inwardTask = archive?.incoming && !archive.incoming.url && !draft.demarcation ? doc(db, 'users', uid, 'workDesk', `incoming-${archive.incoming.id}`) : undefined;
     const inwardOpen = inwardTask ? await transaction.get(inwardTask) : undefined;
+    const caseRef = draft.demarcation ? doc(db, 'users', uid, 'demarcations', draft.demarcation.id) : undefined;
+    const storedCase = caseRef ? await transaction.get(caseRef) : undefined;
     const lastNumber = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
     if (!Number.isSafeInteger(lastNumber) || lastNumber < 0 || lastNumber >= Number.MAX_SAFE_INTEGER) {
       throw new Error('Enter the last number in the paper register, or 0 for a new series.');
@@ -224,9 +228,13 @@ export function issueDispatch(uid: string, id: string, draft: LetterDraft, offic
       ...(issued.incoming ? issued.incoming.url ? { incomingFileUrl: issued.incoming.url } : { incomingLetterId: issued.incoming.id } : {}),
     });
     writeLetterDates(transaction, uid, issued);
-    if (issued.demarcation) transaction.set(doc(db, 'users', uid, 'demarcations', issued.demarcation.id), {
-      [`${issued.demarcation.step}Letter`]: { year: date.slice(0, 4), number: issued.number, date }, updatedAt: new Date().toISOString(),
-    }, { merge: true });
+    // The case's step is done, and its Office Desk task with it.
+    if (caseRef && issued.demarcation && storedCase?.exists()) {
+      const next = withLetter({ ...storedCase.data(), id: storedCase.id } as Demarcation, issued.demarcation.step,
+        { year: date.slice(0, 4), number: issued.number, date }, 'letter');
+      transaction.set(caseRef, next);
+      writeCaseRows(transaction, uid, next);
+    }
     if (inwardTask && inwardOpen?.exists() && !inwardOpen.get('completed')) {
       transaction.update(inwardTask, { completed: date, completedBy: `dispatch-${date.slice(0, 4)}-${issued.number}`, updatedAt: new Date().toISOString() });
     }
@@ -262,8 +270,10 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     dateTasks.forEach(item => { if (item.exists()) transaction.update(item.ref, { dispatchCancelled: true }); });
     // A cancelled police letter or notice: that demarcation step is open again (only if it is the case's current letter).
     const current = stored?.exists() ? stored.get(`${step!.step}Letter`) as { number?: number; year?: string } | null : undefined;
-    if (caseRef && current?.number === entry.number && current.year === entry.date.slice(0, 4)) {
-      transaction.update(caseRef, { [`${step!.step}Letter`]: null, updatedAt: new Date().toISOString() });
+    if (caseRef && stored?.exists() && current?.number === entry.number && current.year === entry.date.slice(0, 4)) {
+      const next = withLetter({ ...stored.data(), id: stored.id } as Demarcation, step!.step, null, 'letter-cancelled');
+      transaction.set(caseRef, next);
+      writeCaseRows(transaction, uid, next);
     }
   });
 }

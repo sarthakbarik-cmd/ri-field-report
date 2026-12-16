@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { guardedLeave, useNavKey } from '../../lib/navigation';
 import { BackButton, Breadcrumbs } from '../common/Navigation';
 import { collection, doc, onSnapshot, updateDoc } from 'firebase/firestore';
@@ -15,15 +15,15 @@ import { dispatchDate, watchDispatch, watchUnnumberedDispatchCases } from '../..
 import type { DispatchEntry } from '../../services/dispatchRegister';
 import { watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
-import { agendaItems, demarcationAlerts, letterCounts, todayItems } from '../../utils/officeToday';
-import { DemarcationDesk } from './DemarcationDesk';
-import { nextStep, watchDemarcations } from '../../services/demarcations';
+import { agendaItems, demarcationAlerts, demarcationTaskTitle, isDemarcationDay, letterCounts, taskLabel, todayItems } from '../../utils/officeToday';
+import { assignMissingSerials, nextStep, watchDemarcations } from '../../services/demarcations';
 import type { Demarcation } from '../../services/demarcations';
-import type { DispatchDemarcation } from './DispatchModule';
 import type { AgendaItem, DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
 import { displayDate } from '../../utils/reportSnapshot';
 
-export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'demarcation' | 'tasks';
+export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'tasks';
+/** What to open in the Demarcation workspace: a case, or a new case from an inward letter. */
+export type DemarcationTarget = { caseId?: string; startLetterId?: string };
 
 const panel = 'rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
 const outline = 'rounded-lg border border-emerald-900/20 px-3 py-1.5 text-sm disabled:opacity-50';
@@ -33,7 +33,7 @@ const strong = 'rounded-lg bg-emerald-900 px-3 py-1.5 text-sm font-semibold text
  * Office Desk: incoming letters, Dispatch, the calendar and tasks in one place, with a Today list of what
  * needs attention across them.
  */
-export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab, onHome }: {
+export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab, onHome, onOpenDemarcation }: {
   language: 'en' | 'or';
   profile: RIProfile;
   onProfile: () => void;
@@ -47,17 +47,18 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   onTab?: (tab: OfficeTab) => void;
   /** Opens Home (breadcrumb, and Back when Office Desk was opened directly). */
   onHome?: () => void;
+  /** Opens the Demarcation workspace (a case, or a new case from an inward letter). */
+  onOpenDemarcation?: (target: DemarcationTarget) => void;
 }) {
   const { user, login } = useAuth();
   const uid = user?.uid;
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const today = dispatchDate();
-  const [tab, setTabState] = useState<OfficeTab>(initialTab);
+  // The Demarcations tab moved to its own workspace: an old link to it opens Today.
+  const [tab, setTabState] = useState<OfficeTab>((initialTab as string) === 'demarcation' ? 'today' : initialTab);
   const [entry, setEntry] = useState(initialEntry);
   const [reply, setReply] = useState<DispatchReply>();
   const [demarcations, setDemarcations] = useState<Demarcation[]>([]);
-  const [startFrom, setStartFrom] = useState<IncomingLetter>();
-  const [writing, setWriting] = useState<DispatchDemarcation>();
   const [tasks, setTasks] = useState<DeskTask[]>([]);
   const [incoming, setIncoming] = useState<IncomingLetter[]>([]);
   const [outgoing, setOutgoing] = useState<DispatchEntry[]>([]);
@@ -73,7 +74,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     onTab?.(next);
   };
   // Each tab is a screen in the Back history.
-  useNavKey('office.tab', tab, next => { setTabState(next); onTab?.(next); });
+  useNavKey('office.tab', tab, value => { const next = (value as string) === 'demarcation' ? 'today' : value; setTabState(next); onTab?.(next); });
 
   useEffect(() => {
     if (!uid) return;
@@ -106,6 +107,17 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, unnumbered, replies, today, demarcations, language]);
   const openDemarcations = demarcations.filter(item => nextStep(item) < 7).length;
+  const weekEnd = useMemo(() => { const value = new Date(today + 'T00:00:00Z'); value.setUTCDate(value.getUTCDate() + 7); return value.toISOString().slice(0, 10); }, [today]);
+  const fieldDaysSoon = demarcations.filter(item => !item.doneOn && item.date >= today && item.date <= weekEnd).length;
+  const demarcationOverdue = tasks.filter(task => task.demarcationId && task.demarcationStep && task.demarcationStep !== 'day' && !task.completed && task.due && task.due < today).length;
+  // Cases started before SL numbers get theirs (and their step tasks) once.
+  const numbering = useRef(false);
+  useEffect(() => {
+    if (!uid || numbering.current || !demarcations.some(item => !item.sl)) return;
+    numbering.current = true;
+    void assignMissingSerials(uid, demarcations).catch(() => { numbering.current = false; });
+  }, [uid, demarcations]);
+  const openCase = (caseId?: string) => onOpenDemarcation?.(caseId ? { caseId } : {});
   const letters = useMemo(() => letterCounts(incoming, [...lastYear, ...outgoing]), [incoming, outgoing, lastYear]);
   const overdue = items.filter(item => item.state === 'overdue').length;
   const agenda = useMemo(() => agendaItems(tasks, today, 7), [tasks, today]);
@@ -123,27 +135,13 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       reference: `${letter.reference}${letter.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}`,
       subject: letter.subject,
     });
-    setWriting(undefined);
     setEntry(undefined);
     setOutwardKey(key => key + 1);
     setTab('outward');
   };
   const openLetter = (year: string, number: number) => {
     setReply(undefined);
-    setWriting(undefined);
     setEntry({ year, number });
-    setOutwardKey(key => key + 1);
-    setTab('outward');
-  };
-
-  /** The police letter or notice of a demarcation case, opened in Compose with the case's details. */
-  const writeDemarcationLetter = (item: Demarcation, step: 'police' | 'notice') => {
-    const letter = incoming.find(row => row.id === item.incomingLetterId);
-    const reference = item.reference ? `${item.reference}${letter?.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}` : '';
-    setReply(undefined);
-    setEntry(undefined);
-    setWriting({ id: item.id, step, incomingId: item.incomingLetterId,
-      values: { applicant: item.applicant, village: item.village, khata: item.khata, plot: item.plot, date: item.date, time: item.time, reference } });
     setOutwardKey(key => key + 1);
     setTab('outward');
   };
@@ -166,7 +164,6 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     ['calendar', t('Calendar', 'କ୍ୟାଲେଣ୍ଡର')],
     ['inward', t('Inward', 'ପ୍ରାପ୍ତ ପତ୍ର')],
     ['outward', t('Outward · Dispatch', 'ପ୍ରେରଣ')],
-    ['demarcation', `${t('Demarcations', 'ସୀମା ନିର୍ଦ୍ଧାରଣ')}${openDemarcations ? ` · ${openDemarcations}` : ''}`],
     ['tasks', t('Tasks & grievances', 'କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ')],
   ];
   const sourceLabel: Record<TodaySource, string> = {
@@ -208,6 +205,12 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
           <h2 className="text-lg font-bold">{t('Needs attention', 'ଧ୍ୟାନ ଦେବା ଆବଶ୍ୟକ')} · {displayDate(today)}</h2>
           {overdue > 0 && <span className="text-sm font-semibold text-rose-800">{t(`${overdue} overdue`, `${overdue}ଟି ସମୟ ଅତିକ୍ରାନ୍ତ`)}</span>}
         </div>
+        {onOpenDemarcation && (openDemarcations > 0 || demarcations.length > 0) && <div data-demarcation-summary className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50/60 px-3 py-2 text-sm">
+          <span><strong>{t('Demarcations', 'ସୀମା ନିର୍ଦ୍ଧାରଣ')}</strong> · {t(`${openDemarcations} active`, `${openDemarcations}ଟି ଚାଲୁ`)}
+            {fieldDaysSoon > 0 && ` · ${t(`${fieldDaysSoon} field day(s) this week`, `ଏହି ସପ୍ତାହରେ ${fieldDaysSoon}ଟି`)}`}
+            {demarcationOverdue > 0 && <span className="font-semibold text-rose-800"> · {t(`${demarcationOverdue} overdue`, `${demarcationOverdue}ଟି ବିଳମ୍ବ`)}</span>}</span>
+          <button type="button" className={outline} onClick={() => openCase()}>{t('Open Demarcation workspace', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଖୋଲନ୍ତୁ')}</button>
+        </div>}
         {!items.length && <p className="text-sm text-slate-600">{t('Nothing due today.', 'ଆଜି କିଛି ବାକି ନାହିଁ।')}</p>}
         <ul className="space-y-2">{items.map(item => {
           const letter = letterFor(item);
@@ -215,7 +218,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 break-words">
                 <span className="mr-2 rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">{sourceLabel[item.source]}</span>
-                <strong>{item.title}</strong>
+                <strong>{item.task?.demarcationStep ? demarcationTaskTitle(item.task, t) : item.title}</strong>
                 <p className={`text-xs ${item.state === 'overdue' ? 'text-rose-800' : 'text-slate-600'}`}>{stateLabel(item)}
                   {item.detail ? ` · ${item.detail}` : ''}</p>
                 {item.reply && <p className="text-xs text-emerald-800">{t('Reply sent', 'ଉତ୍ତର ପଠାଗଲା')} · {t('Dispatch No.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} {item.reply.number}</p>}
@@ -224,16 +227,16 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
                 {item.source === 'inward' && letter && !item.reply && letter.reference.trim() &&
                   <button type="button" className={strong} onClick={() => openReply(letter)}>{t('Reply', 'ଉତ୍ତର ଲେଖନ୍ତୁ')}</button>}
                 {item.source === 'inward' && letter && /demarc|ସୀମା|ମାପ/iu.test(`${letter.subject} ${letter.summary ?? ''}`) && !demarcations.some(other => other.incomingLetterId === letter.id) &&
-                  <button type="button" className={outline} onClick={() => { setStartFrom(letter); setTab('demarcation'); }}>{t('Start demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଆରମ୍ଭ')}</button>}
+                  onOpenDemarcation && <button type="button" className={outline} onClick={() => onOpenDemarcation({ startLetterId: letter.id })}>{t('Start demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଆରମ୍ଭ')}</button>}
                 {item.source === 'inward' && item.task?.incomingLetterId &&
                   <IncomingLetterLink uid={uid} id={item.task.incomingLetterId} url={item.task.incomingFileUrl} className={outline}>
                     {t('Open letter', 'ପତ୍ର ଖୋଲନ୍ତୁ')}</IncomingLetterLink>}
                 {item.source === 'outward' && item.task?.dispatchNumber && item.task.dispatchYear &&
                   <button type="button" className={outline} onClick={() => openLetter(item.task!.dispatchYear!, item.task!.dispatchNumber!)}>
                     {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}</button>}
-                {item.task && <button type="button" className={item.source === 'inward' && !item.reply && letter?.reference.trim() ? outline : strong} disabled={busy}
+                {item.task && item.source !== 'demarcation' && <button type="button" className={item.source === 'inward' && !item.reply && letter?.reference.trim() ? outline : strong} disabled={busy}
                   onClick={() => void markDone(item.task!)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}
-                {item.demarcationId && <button type="button" className={strong} onClick={() => setTab('demarcation')}>{t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}</button>}
+                {item.demarcationId && <button type="button" className={strong} onClick={() => openCase(item.demarcationId)}>{t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}</button>}
                 {item.caseSource && <button type="button" className={strong} onClick={() => onOpenCaseReport(item.caseSource!)}>
                   {t('Open report to issue', 'ଜାରି ପାଇଁ ପ୍ରତିବେଦନ ଖୋଲନ୍ତୁ')}</button>}
               </div>
@@ -255,13 +258,14 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
                   <span className="mr-2 rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">{sourceLabel[item.source]}</span>
                   {item.when === 'due' && <span className="mr-1 font-semibold text-amber-900">{t('Due:', 'ଶେଷ ତାରିଖ:')}</span>}
                   {item.task.dateKind === 'reminder' && <span className="mr-1 font-semibold text-amber-900">{t('Reminder:', 'ସ୍ମାରକ:')}</span>}
-                  <strong>{item.label}</strong>
+                  <strong>{item.task.demarcationStep && item.task.demarcationStep !== 'day' ? demarcationTaskTitle(item.task, t)
+                    : isDemarcationDay(item.task) ? taskLabel({ ...item.task, title: t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ') }) : item.label}</strong>
                   {item.detail && <span className="text-slate-600"> · {item.detail}</span>}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {item.task.dispatchNumber && item.task.dispatchYear && <button type="button" className={outline}
                     onClick={() => openLetter(item.task.dispatchYear!, item.task.dispatchNumber!)}>{t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}</button>}
-                  {item.source === 'demarcation' && <button type="button" className={outline} onClick={() => setTab('demarcation')}>{t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}</button>}
+                  {item.source === 'demarcation' && <button type="button" className={outline} onClick={() => openCase(item.task.demarcationId ?? item.task.id.replace(/^demarcation-/, ''))}>{t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}</button>}
                   {letterId && !item.task.dispatchNumber && item.source !== 'demarcation' && <IncomingLetterLink uid={uid} id={letterId} url={item.task.incomingFileUrl} className={outline}>
                     {t('Open letter', 'ପତ୍ର ଖୋଲନ୍ତୁ')}</IncomingLetterLink>}
                 </div>
@@ -274,14 +278,11 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
         onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
       {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies}
         demarcations={new Set(demarcations.map(item => item.incomingLetterId ?? ''))}
-        onStartDemarcation={letter => { setStartFrom(letter); setTab('demarcation'); }}
+        onStartDemarcation={onOpenDemarcation ? letter => onOpenDemarcation({ startLetterId: letter.id }) : undefined}
         villages={profile.jurisdiction?.villages.map(village => village.name) ?? []} />}
       {tab === 'outward' && <div key={outwardKey}>
-        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} initialDemarcation={writing} onOpenSource={onOpenCaseReport} />
+        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport} />
       </div>}
-      {tab === 'demarcation' && <DemarcationDesk uid={uid} language={language} villages={profile.jurisdiction?.villages.map(village => village.name) ?? []}
-        cases={demarcations} incoming={incoming} startFrom={startFrom} onStartHandled={() => setStartFrom(undefined)}
-        onWriteLetter={writeDemarcationLetter} onOpenLetter={openLetter} />}
     </>}
   </section>;
 }

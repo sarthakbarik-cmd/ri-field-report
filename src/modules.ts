@@ -1,10 +1,11 @@
-import { CalendarDays, CloudRain, FileText, MapPin, TreeDeciduous, UserSearch, Users } from 'lucide-react';
+import { CalendarDays, CloudRain, FileText, MapPin, Ruler, TreeDeciduous, UserSearch, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ModuleType } from './types';
 
 /** Workspaces in their default order (Home cards and the header menu). Each RI can rearrange their own. */
 export const modules = [
   { id: 'WORK_DESK', icon: CalendarDays, title: 'Office Desk', odia: 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି', description: 'Inward letters, Dispatch, the calendar, tasks and grievances, with what is due today.', odiaDescription: 'ପ୍ରାପ୍ତ ପତ୍ର, ପ୍ରେରଣ, କ୍ୟାଲେଣ୍ଡର, କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ, ଏବଂ ଆଜିର ବାକି କାମ।' },
+  { id: 'DEMARCATION', icon: Ruler, title: 'Demarcation', odia: 'ସୀମା ନିର୍ଦ୍ଧାରଣ', description: 'Demarcation cases from the Tahasildar\'s letter to the portal upload: date, police letter, notices, field day.', odiaDescription: 'ତହସିଲଦାରଙ୍କ ପତ୍ରରୁ ପୋର୍ଟାଲ ଅପଲୋଡ ପର୍ଯ୍ୟନ୍ତ ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ତାରିଖ, ପୋଲିସ ପତ୍ର, ନୋଟିସ, ଘଟଣାସ୍ଥଳ।' },
   { id: 'LAND_SEARCH', icon: UserSearch, title: 'Land Search (Beta)', odia: 'ଜମି ଖୋଜା (ପରୀକ୍ଷାମୂଳକ)', description: 'Find land in your RI circle by khata, plot, village, owner name (English or Odia) or on the map.', odiaDescription: 'ଖତିୟାନ, ପ୍ଲଟ, ଗ୍ରାମ, ମାଲିକଙ୍କ ନାମ ବା ମାନଚିତ୍ରରୁ ନିଜ ମଣ୍ଡଳର ଜମି ଖୋଜନ୍ତୁ।' },
   { id: 'LEGAL_HEIR_ENQUIRY', icon: Users, title: 'Legal Heir Enquiry', odia: 'ଉତ୍ତରାଧିକାରୀ ପ୍ରମାଣପତ୍ର ତଦନ୍ତ', description: 'Record family details and prepare legal-heir enquiry reports.', odiaDescription: 'ପରିବାର ତଥ୍ୟ ଲେଖନ୍ତୁ ଓ ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
   { id: 'KHANA_2', icon: FileText, title: 'Column 2 Correction', odia: 'ଖାନା-୨ ସଂଶୋଧନ', description: 'Start with Annexure II and choose the correction route.', odiaDescription: 'କ୍ୟାମ୍ପ ତଦନ୍ତ ତଥ୍ୟ ସଂଗ୍ରହ କରନ୍ତୁ କିମ୍ବା ଅଫଲାଇନ୍ ସଂଶୋଧନ କାଗଜପତ୍ର ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },

@@ -15,6 +15,7 @@ export type ModuleType =
   | 'COLUMN_2_CAMP'
   | 'DISPATCH'
   | 'ENCROACHMENT'
+  | 'DEMARCATION'
   | 'LAND_SEARCH';
 
 export interface RIJurisdiction {
