@@ -18,7 +18,51 @@ export type DeskTask = {
   scheduled?: string;
   due?: string;
   completed?: string;
+  /** Letter dates: "10:00", the place, and whether it is an event or a reminder. */
+  time?: string;
+  place?: string;
+  dateKind?: 'event' | 'reminder';
+  calendarTitle?: string;
 };
+
+/** How a row reads in a list or calendar: "10:00 Demarcation · Testgaon". */
+export function taskLabel(task: Pick<DeskTask, 'title' | 'time' | 'place' | 'village'>) {
+  const place = task.place || '';
+  return [task.time, task.title].filter(Boolean).join(' ') + (place ? ` · ${place}` : '');
+}
+
+export type AgendaItem = {
+  key: string;
+  date: string;
+  /** scheduled: something happens that day; due: a deadline falls that day. */
+  when: 'scheduled' | 'due';
+  source: TodaySource;
+  label: string;
+  detail: string;
+  task: DeskTask;
+};
+
+/** The days after today: what is scheduled and what falls due, by date and time. */
+export function agendaItems(tasks: DeskTask[], today: string, days = 7): AgendaItem[] {
+  const last = addDays(today, days);
+  const items: AgendaItem[] = [];
+  for (const task of tasks) {
+    if (task.completed || task.dispatchCancelled) continue;
+    const source = taskSource(task);
+    const detail = source === 'outward' && task.dispatchNumber ? `Dispatch No. ${task.dispatchNumber}/${task.dispatchYear ?? ''}`
+      : source === 'grievance' ? [task.citizen, task.village].filter(Boolean).join(' · ') : '';
+    const scheduled = task.scheduled || task.visit;
+    if (scheduled && scheduled > today && scheduled <= last) items.push({ key: `s:${task.id}`, date: scheduled, when: 'scheduled', source, label: taskLabel(task), detail, task });
+    if (task.due && task.due > today && task.due <= last && task.due !== scheduled) items.push({ key: `d:${task.id}`, date: task.due, when: 'due', source, label: task.title, detail, task });
+  }
+  return items.sort((a, b) => a.date.localeCompare(b.date) || (a.task.time || '99').localeCompare(b.task.time || '99') || a.label.localeCompare(b.label));
+}
+
+export function addDays(date: string, days: number) {
+  const value = new Date(date + 'T00:00:00Z');
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
 
 export type TodaySource = 'inward' | 'outward' | 'grievance' | 'task' | 'case';
 export type TodayState = 'overdue' | 'due-today' | 'scheduled' | 'awaiting-number';
@@ -73,7 +117,7 @@ export function todayItems({ tasks, unnumbered, replies, today }: {
     const source = taskSource(task);
     items.push({
       key: `task:${task.id}`, source, state, task,
-      title: task.title,
+      title: state === 'scheduled' ? taskLabel(task) : task.title,
       detail: source === 'grievance' ? [task.citizen, task.village].filter(Boolean).join(' · ')
         : source === 'outward' && task.dispatchNumber ? `Dispatch No. ${task.dispatchNumber}/${task.dispatchYear ?? ''}` : task.outcome ?? '',
       date: state === 'scheduled' ? today : task.due ?? today,

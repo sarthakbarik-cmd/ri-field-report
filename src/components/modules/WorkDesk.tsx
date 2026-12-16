@@ -31,6 +31,9 @@ type Work = {
   scheduled: string;
   due: string;
   completed: string;
+  time?: string;
+  place?: string;
+  dateKind?: 'event' | 'reminder';
 };
 type WorkRow = Work & { id: string };
 type Filter = 'due-today' | 'today' | 'upcoming' | 'overdue' | 'done' | 'activity' | 'all';
@@ -55,6 +58,31 @@ function relevantDates(row: Work) {
   return [row.scheduled, row.due, row.visit, row.completed].filter(Boolean);
 }
 
+/** The Sunday that starts the week of a date. */
+function weekStart(date: string) {
+  const value = new Date(date + 'T00:00:00Z');
+  value.setUTCDate(value.getUTCDate() - value.getUTCDay());
+  return value.toISOString().slice(0, 10);
+}
+
+function plusDays(date: string, days: number) {
+  const value = new Date(date + 'T00:00:00Z');
+  value.setUTCDate(value.getUTCDate() + days);
+  return value.toISOString().slice(0, 10);
+}
+
+/** What a day's cell shows for a row: "10:00 Demarcation · Testgaon", or "Due: …" for a deadline. */
+type DayEntry = { id: string; label: string; due: boolean; done: boolean; reminder: boolean; time: string };
+function dayEntries(rows: WorkRow[], date: string): DayEntry[] {
+  return rows.flatMap(row => {
+    const due = row.due === date && row.scheduled !== date && row.visit !== date;
+    if (row.scheduled !== date && row.visit !== date && !due) return [];
+    const place = row.place || '';
+    const label = due ? row.title : [row.time, row.title].filter(Boolean).join(' ') + (place ? ` · ${place}` : '');
+    return [{ id: row.id, label, due, done: Boolean(row.completed), reminder: row.dateKind === 'reminder', time: due ? '' : row.time ?? '' }];
+  }).sort((a, b) => Number(a.done) - Number(b.done) || (a.time || '99').localeCompare(b.time || '99') || a.label.localeCompare(b.label));
+}
+
 /**
  * Office Desk's Calendar and Tasks & grievances tabs. The calendar view shows the month with holidays and
  * letters, and the work of the chosen day; the tasks view lists work by filter and holds the task form.
@@ -77,6 +105,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
   const [history, setHistory] = useState<WorkHistoryItem[]>([]);
   const [historyError, setHistoryError] = useState('');
   const [month, setMonth] = useState(today.slice(0, 7));
+  const [layout, setLayout] = useState<'month' | 'week'>('month');
+  const [week, setWeek] = useState(weekStart(today));
   const [selectedDay, setSelectedDay] = useState(view === 'calendar' ? today : '');
   const [filter, setFilter] = useState<Filter>('today');
   const [editor, setEditor] = useState<Work>();
@@ -194,6 +224,18 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
     return [weekly, name].filter(Boolean).join(' · ');
   }
 
+  function moveWeek(change: number) {
+    const next = plusDays(week, change * 7);
+    setWeek(next);
+    setMonth(next.slice(0, 7));
+  }
+
+  const dateFormat = (options: Intl.DateTimeFormatOptions, date: string) =>
+    new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { ...options, timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
+  const entryClass = (entry: DayEntry) => `block truncate rounded px-1 text-left text-[11px] leading-4 ${entry.done ? 'text-slate-500 line-through'
+    : entry.due || entry.reminder ? 'bg-amber-100 text-amber-950' : 'bg-emerald-100 text-emerald-950'}`;
+  const entryText = (entry: DayEntry) => `${entry.due ? t('Due: ', 'ଶେଷ: ') : entry.reminder ? t('Reminder: ', 'ସ୍ମାରକ: ') : ''}${entry.label}`;
+
   function moveMonth(change: number) {
     const [year, number] = month.split('-').map(Number);
     setMonth(new Date(Date.UTC(year, number - 1 + change, 1)).toISOString().slice(0, 7));
@@ -271,14 +313,47 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
           <button type="button" className={outline} disabled={busy} onClick={() => setEditor(undefined)}>{t('Cancel', 'ବାତିଲ')}</button>
         </div>
       </form>}
-      <div className={view === 'calendar' ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]' : ''}>
+      <div className={view === 'calendar' ? layout === 'week' ? 'grid gap-4' : 'grid items-start gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : ''}>
         {view === 'calendar' && <section className={panel}>
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <button type="button" className={outline} aria-label={t('Previous month', 'ପୂର୍ବ ମାସ')} onClick={() => moveMonth(-1)}>‹</button>
-            <h2 className="font-bold">{new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T00:00:00Z'))}</h2>
-            <button type="button" className={outline} aria-label={t('Next month', 'ପରବର୍ତ୍ତୀ ମାସ')} onClick={() => moveMonth(1)}>›</button>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button type="button" className={outline} aria-label={layout === 'week' ? t('Previous week', 'ପୂର୍ବ ସପ୍ତାହ') : t('Previous month', 'ପୂର୍ବ ମାସ')}
+                onClick={() => layout === 'week' ? moveWeek(-1) : moveMonth(-1)}>‹</button>
+              <h2 className="font-bold">{layout === 'week'
+                ? `${dateFormat({ day: 'numeric', month: 'short' }, week)} – ${dateFormat({ day: 'numeric', month: 'short', year: 'numeric' }, plusDays(week, 6))}`
+                : dateFormat({ month: 'long', year: 'numeric' }, month + '-01')}</h2>
+              <button type="button" className={outline} aria-label={layout === 'week' ? t('Next week', 'ପରବର୍ତ୍ତୀ ସପ୍ତାହ') : t('Next month', 'ପରବର୍ତ୍ତୀ ମାସ')}
+                onClick={() => layout === 'week' ? moveWeek(1) : moveMonth(1)}>›</button>
+            </div>
+            <div className="flex gap-1" role="group" aria-label={t('Calendar view', 'କ୍ୟାଲେଣ୍ଡର ଦୃଶ୍ୟ')}>
+              {([['month', t('Month', 'ମାସ')], ['week', t('Week', 'ସପ୍ତାହ')]] as const).map(([id, label]) =>
+                <button key={id} type="button" aria-pressed={layout === id} className={layout === id ? button : outline}
+                  onClick={() => { setLayout(id); if (id === 'week') { const start = weekStart(selectedDay || today); setWeek(start); setMonth(start.slice(0, 7)); } }}>{label}</button>)}
+              {(layout === 'week' ? week !== weekStart(today) : month !== today.slice(0, 7)) && <button type="button" className={outline}
+                onClick={() => { setWeek(weekStart(today)); setMonth(today.slice(0, 7)); setSelectedDay(today); }}>{t('Today', 'ଆଜି')}</button>}
+            </div>
           </div>
-          <div className="grid grid-cols-7 gap-1 text-center">
+          {layout === 'week' && <ol className="grid gap-2 md:grid-cols-7" aria-label={t('Week', 'ସପ୍ତାହ')}>
+            {Array.from({ length: 7 }, (_, index) => plusDays(week, index)).map(date => {
+              const holiday = workDeskHoliday(date);
+              const entries = dayEntries(rows, date);
+              const done = history.filter(item => item.date === date).length;
+              const mail = letters?.get(date);
+              return <li key={date} data-week-day={date} className={`min-h-28 rounded-lg border p-1.5 ${holiday.closed ? 'border-red-200 bg-red-50' : holiday.optional ? 'border-amber-200 bg-amber-50' : 'border-emerald-900/10 bg-white'}
+                ${selectedDay === date ? 'ring-2 ring-emerald-800' : date === today ? 'ring-1 ring-emerald-700' : ''}`}>
+                <button type="button" aria-pressed={selectedDay === date} className={`w-full text-left text-sm ${date === today ? 'font-bold' : 'font-semibold'} ${holiday.closed ? 'text-red-800' : ''}`}
+                  onClick={() => setSelectedDay(date)}>{dateFormat({ weekday: 'short' }, date)} {Number(date.slice(-2))}
+                  {holidayLabel(date) && <span className="block truncate text-[11px] font-normal">{holidayLabel(date)}</span>}</button>
+                <div className="mt-1 space-y-0.5">
+                  {entries.map(entry => <button key={entry.id + entry.label} type="button" title={entryText(entry)} className={entryClass(entry).replace('truncate', 'whitespace-normal break-words') + ' w-full py-0.5 text-xs'}
+                    onClick={() => setSelectedDay(date)}>{entryText(entry)}</button>)}
+                  {done > 0 && <p className="text-[11px] text-slate-600">{t(`${done} case(s) done`, `${done}ଟି ମାମଲା ସମ୍ପୂର୍ଣ୍ଣ`)}</p>}
+                  {mail && <p className="text-[11px] text-sky-800">{mail.inward ? `↓${mail.inward}` : ''}{mail.inward && mail.outward ? ' ' : ''}{mail.outward ? `↑${mail.outward}` : ''}</p>}
+                </div>
+              </li>;
+            })}
+          </ol>}
+          {layout === 'month' && <div className="grid grid-cols-7 gap-1 text-center">
             {Array.from({length: 7}, (_, index) => <span key={index} className="pb-1 text-xs text-slate-600">
               {new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2026, 0, 4 + index)))}
             </span>)}
@@ -291,15 +366,25 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
               const count = rows.filter(row => relevantDates(row).includes(date)).length + history.filter(item => item.date === date).length;
               const mail = letters?.get(date);
               const mailLabel = mail ? [mail.inward ? `${mail.inward} ${t('in', 'ଆଗମ')}` : '', mail.outward ? `${mail.outward} ${t('out', 'ପ୍ରେରଣ')}` : ''].filter(Boolean).join(' · ') : '';
-              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${displayDate(date)} · ${count}${mailLabel ? ` · ${mailLabel}` : ''}${label ? ` · ${label}` : ''}`} title={[label, mailLabel].filter(Boolean).join(' · ') || undefined}
-                className={`min-h-10 rounded-lg border text-sm ${color} ${selectedDay === date ? 'ring-2 ring-emerald-800' :
+              return <button key={date} type="button" aria-pressed={selectedDay === date} aria-label={`${displayDate(date)} · ${count}${mailLabel ? ` · ${mailLabel}` : ''}${label ? ` · ${label}` : ''}`} title={[...dayEntries(rows, date).map(entryText), label, mailLabel].filter(Boolean).join('\n') || undefined}
+                className={`min-h-10 rounded-lg border text-sm sm:min-h-16 sm:align-top ${color} ${selectedDay === date ? 'ring-2 ring-emerald-800' :
                   date === today ? 'font-bold ring-1 ring-emerald-700' : ''}`}
                 onClick={() => setSelectedDay(selectedDay === date ? '' : date)}>
-                {Number(date.slice(-2))}{count > 0 && <span className="block text-xs">• {count}</span>}
+                {Number(date.slice(-2))}
+                {count > 0 && <span className="block text-xs sm:hidden">• {count}</span>}
+                {count > 0 && (() => {
+                  const entries = dayEntries(rows, date);
+                  const shown = entries.slice(0, 2);
+                  const more = count - shown.length;
+                  return <span className="hidden space-y-0.5 px-0.5 sm:block">
+                    {shown.map(entry => <span key={entry.id + entry.label} className={entryClass(entry)}>{entryText(entry)}</span>)}
+                    {more > 0 && <span className="block text-left text-[11px] text-slate-600">+{more} {t('more', 'ଅଧିକ')}</span>}
+                  </span>;
+                })()}
                 {mail && <span className="block text-[10px] text-sky-800">{mail.inward ? `↓${mail.inward}` : ''}{mail.inward && mail.outward ? ' ' : ''}{mail.outward ? `↑${mail.outward}` : ''}</span>}
               </button>;
             })}
-          </div>
+          </div>}
           <div className="mt-3 flex flex-wrap gap-2 text-xs">
             <span className="rounded bg-red-50 px-2 py-1 text-red-800">{t('Office / weekly holiday', 'କାର୍ଯ୍ୟାଳୟ / ସାପ୍ତାହିକ ଛୁଟି')}</span>
             <span className="rounded bg-amber-50 px-2 py-1 text-amber-900">{t('Optional holiday', 'ଇଚ୍ଛାଧୀନ ଛୁଟି')}</span>
@@ -345,7 +430,8 @@ export function WorkDesk({ language, profile, onProfile, onOpenSource, onOpenDis
             {visible.map(({ id, ...row }) => <li key={id} className="rounded-xl border border-emerald-900/15 bg-white p-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 break-words">
-                  <strong>{row.title}</strong>
+                  <strong>{[row.time, row.title].filter(Boolean).join(' ')}{row.place ? ` · ${row.place}` : ''}</strong>
+                  {row.dateKind === 'reminder' && <span className="ml-2 rounded bg-amber-100 px-1.5 text-xs text-amber-950">{t('Reminder', 'ସ୍ମାରକ')}</span>}
                   {row.kind === 'grievance' && (row.citizen || row.mobile || row.village) && <p className="text-xs text-slate-600">
                     {[row.citizen, row.mobile, row.village].filter(Boolean).join(' · ')}
                   </p>}

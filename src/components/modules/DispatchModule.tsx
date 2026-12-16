@@ -16,6 +16,7 @@ import { deleteLetterFormat, saveLetterFormat, watchLetterFormats } from '../../
 import type { LetterFormat } from '../../services/letterFormats';
 import { fillTemplate, templateLabels } from '../../utils/formatBlanks';
 import { FormatFill, FormatMaker } from './LetterFormats';
+import { dateFieldClass, LetterDatesEditor } from '../common/LetterDatesEditor';
 import { useLeaveGuard, useUnsaved } from '../../lib/navigation';
 import { attachLetterCopy, latestRevision, markLegacyIssued, nextRevision, readLetterCopy, readSnapshot, saveSnapshotRevision } from '../../services/issuedReports';
 import { captureReportPage, displayDate, fillLetterTokens, LETTER_DATE_TOKEN, LETTER_NUMBER_TOKEN, printSnapshot } from '../../utils/reportSnapshot';
@@ -528,41 +529,13 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const replyDue = dispatchDeadline(draft.deadline);
   const suggestions = suggestLetterDates(fullText ?? draft.body, today, { subject: draft.subject, odia: draft.language === 'or',
     villages: profile.jurisdiction?.villages.map(village => village.name) ?? [] })
-    .filter(item => item.date !== replyDue && !letterDates.some(date => date.date === item.date));
-  const addDate = (item: Partial<LetterDate> = {}) => setLetterDates([...letterDates,
-    { id: crypto.randomUUID(), kind: 'event', date: '', time: '', title: '', place: '', ...item }]);
-  const dateField = 'mt-1 w-full rounded-lg border border-emerald-900/20 bg-white px-2 py-1.5 text-sm';
-  const datesPanel = <section aria-labelledby="dispatch-dates" className="grid gap-3 rounded-xl border border-emerald-900/15 bg-white p-3">
-    <h3 id="dispatch-dates" className="font-semibold">{t('Dates in this letter', 'ଏହି ପତ୍ରର ତାରିଖ')}
-      <span className="block text-sm font-normal text-slate-600">{t('Saved in the Office Desk calendar (and your calendar app) when the letter is issued.', 'ପତ୍ର ଜାରି ହେଲେ କାର୍ଯ୍ୟାଳୟ କ୍ୟାଲେଣ୍ଡରରେ (ଓ ଆପଣଙ୍କ କ୍ୟାଲେଣ୍ଡର ଆପରେ) ରହିବ।')}</span></h3>
-    {suggestions.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm" role="group" aria-label={t('Dates found in the letter', 'ପତ୍ରରେ ମିଳିଥିବା ତାରିଖ')}>
-      <span className="text-slate-600">{t('Found in the letter:', 'ପତ୍ରରେ ମିଳିଲା:')}</span>
-      {suggestions.map(item => <button key={item.date} type="button" title={item.text} className="rounded-full border border-emerald-700 bg-emerald-50 px-3 py-1 text-emerald-900"
-        onClick={() => addDate({ kind: item.kind, date: item.date, time: item.time, title: item.title, place: item.place })}>
-        + {displayDate(item.date)}{item.time ? ` ${item.time}` : ''} · {item.title || t('event', 'କାର୍ଯ୍ୟକ୍ରମ')}{item.place ? ` · ${item.place}` : ''}
-      </button>)}
-    </div>}
+    .filter(item => item.date !== replyDue);
+  const datesPanel = <LetterDatesEditor id="dispatch-dates" dates={letterDates} onChange={setLetterDates} suggestions={suggestions} t={t}
+    intro={t('Saved in the Office Desk calendar (and your calendar app) when the letter is issued.', 'ପତ୍ର ଜାରି ହେଲେ କାର୍ଯ୍ୟାଳୟ କ୍ୟାଲେଣ୍ଡରରେ (ଓ ଆପଣଙ୍କ କ୍ୟାଲେଣ୍ଡର ଆପରେ) ରହିବ।')}>
     <label className="text-sm">{t('Reply due from the recipient (optional)', 'ଉତ୍ତର ଦେବାର ଶେଷ ତାରିଖ (ଇଚ୍ଛାଧୀନ)')}
-      <input className={dateField + ' sm:w-48'} type="date" value={replyDue} onChange={event => setDraft({ ...draft, deadline: event.target.value })} />
+      <input className={dateFieldClass + ' sm:w-48'} type="date" value={replyDue} onChange={event => setDraft({ ...draft, deadline: event.target.value })} />
     </label>
-    {letterDates.map((item, index) => {
-      const change = (patch: Partial<LetterDate>) => setLetterDates(letterDates.map(other => other.id === item.id ? { ...other, ...patch } : other));
-      const incomplete = !item.date || !item.title.trim();
-      return <fieldset key={item.id} className={`grid gap-2 rounded-lg border p-2 sm:grid-cols-[8rem_10rem_6rem_minmax(0,1fr)] ${incomplete ? 'border-amber-300' : 'border-emerald-900/15'}`}>
-        <legend className="sr-only">{t(`Date ${index + 1}`, `ତାରିଖ ${index + 1}`)}</legend>
-        <label className="text-xs">{t('Kind', 'ପ୍ରକାର')}<select className={dateField} value={item.kind} onChange={event => change({ kind: event.target.value as LetterDate['kind'] })}>
-          <option value="event">{t('Event', 'କାର୍ଯ୍ୟକ୍ରମ')}</option><option value="reminder">{t('Reminder', 'ସ୍ମାରକ')}</option>
-        </select></label>
-        <label className="text-xs">{t('Date', 'ତାରିଖ')}<input className={dateField} type="date" value={item.date} onChange={event => change({ date: event.target.value })} /></label>
-        <label className="text-xs">{t('Time', 'ସମୟ')}<input className={dateField} type="time" value={item.time} onChange={event => change({ time: event.target.value })} /></label>
-        <label className="text-xs">{t('What', 'କ’ଣ')}<input className={dateField} value={item.title} maxLength={80} placeholder={t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ')} onChange={event => change({ title: event.target.value })} /></label>
-        <label className="text-xs sm:col-span-3">{t('Place (optional)', 'ସ୍ଥାନ (ଇଚ୍ଛାଧୀନ)')}<input className={dateField} value={item.place} maxLength={80} onChange={event => change({ place: event.target.value })} /></label>
-        <button type="button" className="self-end text-sm text-rose-800 underline" onClick={() => setLetterDates(letterDates.filter(other => other.id !== item.id))}>{t('Remove', 'ହଟାନ୍ତୁ')}</button>
-        {incomplete && <p className="text-xs text-amber-900 sm:col-span-4">{t('Needs a date and what it is, or it is not saved.', 'ତାରିଖ ଓ ବିବରଣୀ ଦରକାର, ନହେଲେ ସଂରକ୍ଷଣ ହେବ ନାହିଁ।')}</p>}
-      </fieldset>;
-    })}
-    <button type="button" className="justify-self-start text-sm font-semibold text-emerald-900 underline" onClick={() => addDate()}>{t('+ Add a date (event or reminder)', '+ ତାରିଖ ଯୋଡ଼ନ୍ତୁ (କାର୍ଯ୍ୟକ୍ରମ ବା ସ୍ମାରକ)')}</button>
-  </section>;
+  </LetterDatesEditor>;
   const paperField = counter === undefined && <label>{t(`Last paper dispatch number for ${currentYear}, or 0 for a new series`, `${currentYear} ପାଇଁ କାଗଜ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ନୂଆ କ୍ରମ ପାଇଁ ୦`)}<input className={fieldClass} type="text" inputMode="numeric" value={paper} onChange={event => setPaper(event.target.value)} /></label>;
 
   const incomingPicker = Boolean(quotedReference.trim()) && <div className="rounded-xl bg-emerald-50 p-3 text-sm">

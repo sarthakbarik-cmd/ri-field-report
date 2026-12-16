@@ -8,6 +8,9 @@ import {
 import type { IncomingDetails, IncomingLetter, IncomingReading } from '../../services/incomingLetters';
 import { printIncomingText } from '../../utils/incomingPrint';
 import { displayDate } from '../../utils/reportSnapshot';
+import { suggestLetterDates } from '../../utils/letterDates';
+import type { LetterDate } from '../../services/dispatchRegister';
+import { LetterDatesEditor } from '../common/LetterDatesEditor';
 
 const blank = (): IncomingDetails => ({
   sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '',
@@ -42,8 +45,10 @@ function MarkedText({ text }: { text: string }) {
   </div>;
 }
 
-export function IncomingLetters({ uid, language, onReply, replies }: {
+export function IncomingLetters({ uid, language, onReply, replies, villages = [] }: {
   uid: string; language: 'or' | 'en';
+  /** The circle's villages, to guess where a meeting or hearing is. */
+  villages?: string[];
   /** Opens Compose with this letter's reference and subject. */
   onReply?: (row: IncomingLetter) => void;
   /** Dispatch letters already issued in reply, by incoming letter id. */
@@ -56,6 +61,7 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
   const [file, setFile] = useState<File>();
   const [reading, setReading] = useState<IncomingReading>();
   const [text, setText] = useState('');
+  const [dates, setDates] = useState<LetterDate[]>([]);
   const [readState, setReadState] = useState<{ busy?: boolean; message?: string }>({});
   const [paper, setPaper] = useState('');
   const [needsPaper, setNeedsPaper] = useState(false);
@@ -81,6 +87,7 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
     setFile(undefined);
     setReading(undefined);
     setText('');
+    setDates([]);
     setReadState({});
   }
 
@@ -116,7 +123,7 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
     try {
       const source = reading ? 'gemini' : text.trim() ? 'typed' : 'none';
       const record = await saveIncoming(uid, id, details, { text, source, summary: reading?.summary, unclear: reading?.unclear },
-        needsPaper ? parseDispatchStart(paper) : null);
+        needsPaper ? parseDispatchStart(paper) : null, dates);
       setSaved(record);
       setPaper('');
       reset();
@@ -152,6 +159,7 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
       {saved?.inward && <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-950">
         {t(`Saved as Inward No. ${inwardLabel(saved)}. Write this number on the paper letter and file it.`,
           `ଆଗମ ସଂଖ୍ୟା ${inwardLabel(saved)} ରେ ସଂରକ୍ଷିତ। ଏହି ସଂଖ୍ୟା କାଗଜ ପତ୍ରରେ ଲେଖି ଫାଇଲ କରନ୍ତୁ।`)}
+        {saved.dates?.length ? ` ${t(`${saved.dates.length} date(s) added to the calendar.`, `${saved.dates.length}ଟି ତାରିଖ କ୍ୟାଲେଣ୍ଡରରେ ଯୋଡ଼ାଗଲା।`)}` : ''}
       </p>}
       {notice && <p role="alert" className="text-sm text-rose-800">{notice}</p>}
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={save}>
@@ -164,6 +172,7 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
               // A new letter: drop what was read from the previous one.
               setReading(undefined);
               setText('');
+              setDates([]);
               setDetails(previous => ({ ...blank(), received: previous.received }));
               if (selected) void read(selected);
             }} />
@@ -190,6 +199,11 @@ export function IncomingLetters({ uid, language, onReply, replies }: {
           <p className="text-sm text-amber-900">{t(`${unclearCount(text)} part(s) marked [unclear]:`, `${unclearCount(text)}ଟି ଅଂଶ [unclear] ଚିହ୍ନିତ:`)}</p>
           <MarkedText text={text} />
         </div>}
+        <div className="sm:col-span-2"><LetterDatesEditor id="incoming-dates" dates={dates} onChange={setDates} t={t}
+          suggestions={suggestLetterDates(text, dispatchDate(), { subject: details.subject, villages, odia: /[\u0B00-\u0B7F]/u.test(text) })
+            .filter(item => item.date !== details.due)}
+          intro={t('A meeting, hearing or visit this letter fixes. Saved in the calendar with the letter; the follow-up deadline above is separate.',
+            'ଏହି ପତ୍ରରେ ସ୍ଥିର ବୈଠକ, ଶୁଣାଣି ବା ପରିଦର୍ଶନ। ପତ୍ର ସହ କ୍ୟାଲେଣ୍ଡରରେ ରହିବ; ଉପରର ଶେଷ ତାରିଖ ଅଲଗା।')} /></div>
         {needsPaper && <label>{t(`Last paper inward number for ${year}, or 0 for a new series`, `${year} ପାଇଁ କାଗଜ ଆଗମ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ବା ନୂଆ କ୍ରମ ପାଇଁ ୦`)}
           <input className={field} inputMode="numeric" required value={paper} disabled={busy} onChange={event => setPaper(event.target.value)} />
         </label>}

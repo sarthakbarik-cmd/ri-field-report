@@ -1,6 +1,8 @@
 import { collection, doc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, db } from '../lib/firebase';
+import { cleanLetterDates, letterDateLabel } from './dispatchRegister';
+import type { LetterDate } from './dispatchRegister';
 
 export type IncomingDetails = {
   sender: string;
@@ -27,6 +29,8 @@ export type IncomingLetter = IncomingDetails & {
   textSource?: 'gemini' | 'typed' | 'none';
   textLength?: number;
   unclear?: boolean;
+  /** Meetings, hearings and other dates the letter fixes; each is also a calendar row. */
+  dates?: LetterDate[];
   // Letters filed in Google Drive before text copies.
   filename?: string;
   fileHash?: string;
@@ -61,7 +65,7 @@ export async function needsPaperInward(uid: string, year: string) {
  * Saving twice with the same id returns the first save.
  */
 export async function saveIncoming(uid: string, id: string, details: IncomingDetails, copy: { text: string; source: 'gemini' | 'typed' | 'none'; summary?: string; unclear?: boolean },
-  lastPaperNumber: number | null) {
+  lastPaperNumber: number | null, dates: LetterDate[] = []) {
   const text = copy.text.trim();
   if (text.length > MAX_INCOMING_TEXT) throw new Error('The text copy is too long to save.');
   if (!details.sender.trim() || !details.subject.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(details.received)) {
@@ -83,12 +87,20 @@ export async function saveIncoming(uid: string, id: string, details: IncomingDet
       summary: copy.summary?.trim() ?? '', textSource: text ? copy.source : 'none', textLength: text.length,
       unclear: Boolean(copy.unclear) || text.includes('[unclear]'),
     };
+    const fixed = cleanLetterDates(dates);
+    if (fixed.length) record.dates = fixed;
     transaction.set(counterRef, { lastNumber: last + 1 });
     transaction.set(ref, record);
     if (text) transaction.set(textRef(uid, id), { text });
     if (clean.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}`), {
       kind: 'task', title: clean.subject, citizen: '', village: '', outcome: clean.nextStep,
       visit: '', scheduled: '', due: clean.due, completed: '', incomingLetterId: id,
+    });
+    // Each date in the letter is its own calendar row (and so reaches the linked calendar app).
+    for (const item of fixed) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}-date-${item.id}`), {
+      kind: 'task', title: item.title, calendarTitle: letterDateLabel(item).slice(0, 100), citizen: '', village: item.place,
+      outcome: item.kind === 'reminder' ? 'Reminder' : 'Event', visit: '', scheduled: item.date, due: '', completed: '',
+      time: item.time, place: item.place, dateKind: item.kind, incomingLetterId: id, updatedAt: new Date().toISOString(),
     });
     return record;
   });

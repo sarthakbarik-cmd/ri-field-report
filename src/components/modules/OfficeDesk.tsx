@@ -15,8 +15,8 @@ import { dispatchDate, watchDispatch, watchUnnumberedDispatchCases } from '../..
 import type { DispatchEntry } from '../../services/dispatchRegister';
 import { watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
-import { letterCounts, todayItems } from '../../utils/officeToday';
-import type { DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
+import { agendaItems, letterCounts, todayItems } from '../../utils/officeToday';
+import type { AgendaItem, DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
 import { displayDate } from '../../utils/reportSnapshot';
 
 export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'tasks';
@@ -94,6 +94,14 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   const items = useMemo(() => todayItems({ tasks, unnumbered, replies, today }), [tasks, unnumbered, replies, today]);
   const letters = useMemo(() => letterCounts(incoming, [...lastYear, ...outgoing]), [incoming, outgoing, lastYear]);
   const overdue = items.filter(item => item.state === 'overdue').length;
+  const agenda = useMemo(() => agendaItems(tasks, today, 7), [tasks, today]);
+  const agendaDays = useMemo(() => {
+    const days = new Map<string, AgendaItem[]>();
+    for (const item of agenda) days.set(item.date, [...(days.get(item.date) ?? []), item]);
+    return [...days.entries()];
+  }, [agenda]);
+  const weekday = (date: string) => new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { weekday: 'short', timeZone: 'UTC' })
+    .format(new Date(date + 'T00:00:00Z'));
 
   const openReply = (letter: IncomingLetter) => {
     setReply({
@@ -126,7 +134,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   }
 
   const tabs: [OfficeTab, string][] = [
-    ['today', `${t('Today', 'ଆଜି')}${items.length ? ` · ${items.length}` : ''}`],
+    ['today', `${t('Today', 'ଆଜି')}${items.length ? ` · ${items.length}` : ''}${overdue ? ` · ${t(`${overdue} overdue`, `${overdue} ବିଳମ୍ବ`)}` : ''}`],
     ['calendar', t('Calendar', 'କ୍ୟାଲେଣ୍ଡର')],
     ['inward', t('Inward', 'ପ୍ରାପ୍ତ ପତ୍ର')],
     ['outward', t('Outward · Dispatch', 'ପ୍ରେରଣ')],
@@ -156,7 +164,9 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       <nav aria-label={t('Office Desk sections', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି ବିଭାଗ')} className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl bg-white/80 p-1 sm:flex-wrap [&>button]:shrink-0 [&>button]:whitespace-nowrap">
         {tabs.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined}
           className={tab === id ? strong : 'rounded-lg px-3 py-1.5 text-sm font-semibold text-emerald-950 hover:bg-emerald-100'}
-          onClick={() => id !== tab && guardedLeave(() => setTab(id))}>{label}</button>)}
+          onClick={() => id !== tab && guardedLeave(() => setTab(id))}>
+          {id === 'today' && overdue ? <>{label.slice(0, label.lastIndexOf(' · '))} · <span className={tab === id ? 'text-rose-200' : 'text-rose-700'}>{label.slice(label.lastIndexOf(' · ') + 3)}</span></> : label}
+        </button>)}
       </nav>
     </header>
     {error && <p role="alert" className="text-sm text-rose-800">{error}</p>}
@@ -168,7 +178,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
           <h2 className="text-lg font-bold">{t('Needs attention', 'ଧ୍ୟାନ ଦେବା ଆବଶ୍ୟକ')} · {displayDate(today)}</h2>
           {overdue > 0 && <span className="text-sm font-semibold text-rose-800">{t(`${overdue} overdue`, `${overdue}ଟି ସମୟ ଅତିକ୍ରାନ୍ତ`)}</span>}
         </div>
-        {!items.length && <p className="text-sm text-slate-600">{t('Nothing due today. Upcoming work is in Calendar and Tasks.', 'ଆଜି କିଛି ବାକି ନାହିଁ। ଆଗାମୀ କାମ କ୍ୟାଲେଣ୍ଡର ଓ କାର୍ଯ୍ୟରେ ଅଛି।')}</p>}
+        {!items.length && <p className="text-sm text-slate-600">{t('Nothing due today.', 'ଆଜି କିଛି ବାକି ନାହିଁ।')}</p>}
         <ul className="space-y-2">{items.map(item => {
           const letter = letterFor(item);
           return <li key={item.key} data-today-item={item.source} className={`rounded-xl border bg-white p-3 ${item.state === 'overdue' ? 'border-rose-300' : 'border-emerald-900/15'}`}>
@@ -197,10 +207,39 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
             </div>
           </li>;
         })}</ul>
+        <section aria-labelledby="coming-up" className="space-y-2 border-t border-emerald-900/10 pt-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="coming-up" className="text-lg font-bold">{t('Coming up · next 7 days', 'ଆଗାମୀ ୭ ଦିନ')}</h2>
+            <button type="button" className="text-sm text-emerald-900 underline" onClick={() => setTab('calendar')}>{t('Open calendar', 'କ୍ୟାଲେଣ୍ଡର ଖୋଲନ୍ତୁ')}</button>
+          </div>
+          {!agenda.length && <p className="text-sm text-slate-600">{t('Nothing scheduled or due in the next 7 days.', 'ଆଗାମୀ ୭ ଦିନରେ କିଛି ନିର୍ଦ୍ଧାରିତ ବା ବାକି ନାହିଁ।')}</p>}
+          {agendaDays.map(([date, dayItems]) => <div key={date} data-agenda-day={date}>
+            <h3 className="text-sm font-semibold text-emerald-950">{weekday(date)} · {displayDate(date)}</h3>
+            <ul className="mt-1 divide-y divide-emerald-900/10 rounded-xl border border-emerald-900/15 bg-white">{dayItems.map(item => {
+              const letterId = item.task.incomingLetterId;
+              return <li key={item.key} data-agenda-item={item.source} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+                <div className="min-w-0 break-words text-sm">
+                  <span className="mr-2 rounded bg-emerald-100 px-2 py-0.5 text-xs font-semibold text-emerald-900">{sourceLabel[item.source]}</span>
+                  {item.when === 'due' && <span className="mr-1 font-semibold text-amber-900">{t('Due:', 'ଶେଷ ତାରିଖ:')}</span>}
+                  {item.task.dateKind === 'reminder' && <span className="mr-1 font-semibold text-amber-900">{t('Reminder:', 'ସ୍ମାରକ:')}</span>}
+                  <strong>{item.label}</strong>
+                  {item.detail && <span className="text-slate-600"> · {item.detail}</span>}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {item.task.dispatchNumber && item.task.dispatchYear && <button type="button" className={outline}
+                    onClick={() => openLetter(item.task.dispatchYear!, item.task.dispatchNumber!)}>{t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}</button>}
+                  {letterId && !item.task.dispatchNumber && <IncomingLetterLink uid={uid} id={letterId} url={item.task.incomingFileUrl} className={outline}>
+                    {t('Open letter', 'ପତ୍ର ଖୋଲନ୍ତୁ')}</IncomingLetterLink>}
+                </div>
+              </li>;
+            })}</ul>
+          </div>)}
+        </section>
       </section>}
       {(tab === 'calendar' || tab === 'tasks') && <div key={tab}><WorkDesk view={tab} letters={letters} language={language} profile={profile}
         onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
-      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies} />}
+      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies}
+        villages={profile.jurisdiction?.villages.map(village => village.name) ?? []} />}
       {tab === 'outward' && <div key={outwardKey}>
         <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport} />
       </div>}

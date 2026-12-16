@@ -57,7 +57,10 @@ export function suggestLetterDates(letter: string, today: string, { subject = ''
     const around = `${before}${match[0]}${after}`;
     const due = deadline.test(around);
     const kind = due ? undefined : kinds.find(([pattern]) => pattern.test(around)) ?? kinds.find(([pattern]) => pattern.test(subject));
-    const place = villages.filter(village => village && around.includes(village)).sort((a, b) => b.length - a.length)[0]
+    // A named office or hall next to the date is the place; otherwise a village of the circle.
+    const venue = `${match[0]}${after}`.match(/\b(?:in|at)\s+(?:the\s+)?((?:[A-Z][\w.'-]*\s+){0,3}(?:office|Office|Collectorate|hall|Hall|Bhawan|Bhavan|premises))/u)?.[1]
+      ?? around.match(/((?<![\u0B00-\u0B7F])(?![^\s]*ଘଟିକା)[\u0B00-\u0B7F]+\s+(?:କାର୍ଯ୍ୟାଳୟ|ଭବନ|ହଲ))/u)?.[1];
+    const place = venue?.trim() ?? villages.filter(village => village && around.includes(village)).sort((a, b) => b.length - a.length)[0]
       ?? villages.filter(village => village && text.includes(village)).sort((a, b) => b.length - a.length)[0] ?? '';
     found.set(date, {
       date, time: findTime(after) || findTime(before.slice(-40)), place,
