@@ -86,7 +86,49 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 - [ ] **Polish after your check** (started 21 Dec; you are checking the whole section and sending notes):
   - [x] Land schedule in the police letter and both notices as the Tahasildar's "Schedule of Lands" table: Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T. (live 21 Dec)
 
-## 3. Legal heir and Column 2 fixes (one batch)
+## 3. Office Desk: compose, formats and letter scans (next; agreed 21 Dec)
+Make composing smooth, formats your own, and keep every incoming scan. Each part is drawn for your approval before it is built.
+
+**3a. Compose cleanup**
+- [ ] Remove the predefined formats: the built-in Birth and Death enquiry letters, the "Predefined formats" button and the suggested format names.
+- [ ] Compose is one screen: paste or type the letter, with a "Start from" row (Blank letter + your own formats).
+- [ ] Register keeps only Letter No., Date, To (outgoing) / From (incoming), Subject, plus a Category tag. The other register fields go (Language detected from the text; Type replaced by Category; Enclosures, Incoming memo box, "Reply to a received PDF" removed; the inward-letter picker stays for replies).
+- [ ] To and Subject show as one line with an Edit link; it opens by itself only when something needed is missing.
+- [ ] "Manual letter (number only)" stays as a small link.
+- Still open: whether the Demarcation workspace's own three letters stay built in or come only from your tagged formats.
+
+**3b. Gemini reads both ways** (no reply suggestions)
+- [ ] Incoming: From, Subject, Reference (their letter no. and date), Category.
+- [ ] Outgoing (when a letter is pasted): To, Subject, Reference (the incoming letter it answers), Category.
+- [ ] Category comes from one list shared by incoming and outgoing: your format names and categories used before. A new one is suggested and you confirm it once.
+- [ ] If Gemini fails or the daily limit is reached, the app's own reading of the text fills the fields.
+- [ ] Daily Gemini limit raised from 50 to about 100 (Cloud Function change: ask before deploying).
+
+**3c. Formats from your own letters**
+- [ ] "Use as format" on any letter in the register (incoming or outgoing) opens the format maker on that letter.
+- [ ] Error-free blanks: the app suggests blanks and highlights each one; you confirm, rename or remove each, or select text to make a blank. It won't save a blank without a name, or the same text blanked in one place and left in another without your choice.
+- [ ] Test fill before saving: fill once, read the finished letter, then save.
+- [ ] "Refine" on a saved format reopens it the same way.
+
+**3d. Family tree block in letters and reports**
+- [ ] "Insert family tree" in Compose: search RT Vault by name or khata, pick the family; the tree is drawn by the approved tree drawing.
+- [ ] Formats can have a "family tree" blank; using the format asks only which family.
+- [ ] The tree is frozen into the issued copy; later Vault changes never alter an old letter. New letters draw the latest family.
+- [ ] Which reports get the block: you to name them (Legal Heir report already has the tree).
+
+**3e. Incoming scans in Google Drive, for everyone** (no Firebase Storage, nothing to pay)
+- [ ] One-time "Connect Google Drive" (permission: only files this app creates). The server keeps the connection, so no hourly reconnects.
+- [ ] Each scan is shrunk (about 300 to 500 KB) and saved to "RI Office / Incoming letters / <year>", named like "Inward 45-2026 · Tahasildar 4878.pdf".
+- [ ] "View scan" opens without sign-in (anyone with the link); "Stop link" turns a letter's link off, "New link" makes a fresh one.
+- [ ] If Drive is unreachable or full, the letter is saved at once and the scan waits on the device, retried automatically ("Scan waiting for Drive"). Nothing is lost.
+- [ ] Gemini's text copy is kept alongside, for search and reading.
+- [ ] Outgoing letters stay as saved pages in the app (no Drive copy).
+- [ ] Letters filed since 12 Dec stay text-only; a scan can be attached by hand.
+- Cloud setup, each step asked first: Drive API on; Google consent screen set to "in production" (confirm first that this permission needs no Google review); the connection's secret stored on the server like the Gemini key.
+
+**Order:** 3a → 3c → 3d (no cloud changes), then 3b (Gemini function update), then 3e (Drive setup).
+
+## 4. Legal heir and Column 2 fixes (one batch)
 - [ ] Aadhaar optional
 - [ ] Report fits on one page / clean page break
 - [ ] Heir classes
@@ -95,21 +137,21 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 - [ ] Column 2: update only some tenants of a khata, tagged "Partial"
 - [ ] Column 2: Annexure 2 plot details folded by default
 
-## 4. Checks
+## 5. Checks
 - [ ] Death certificate check for legal heir cases
 - [ ] Aadhaar or voter ID verification
 - First find which public ways to check exist. No getting around any portal's sign-in or blocks.
 
-## 5. Map
+## 6. Map
 - [ ] Trace the plot map and print the map or trace to scale from the data the app gets
 - Builds on Demarcation Part C (same map and Bhulekh pieces).
 
-## 6. Dispatch
-- [ ] Phase 3: register filters, add to Google Calendar
+## 7. Dispatch
+- [ ] Phase 3: register filters, add to Google Calendar (compose, formats and scans moved to item 3)
 - [ ] Add dates to inward letters that are already filed
 - [ ] A way to remove the Gemini key
 
-## 7. Later
+## 8. Later
 - [ ] Column 2 "Probable khatas" leads:
   - take khata numbers from legal heir enquiries;
   - match the same name and father's name across the circle's RoRs;
