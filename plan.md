@@ -16,7 +16,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 
 ## 2. Demarcation: unfinished parts
 - [x] Part A: own workspace linked to the Office Desk (live 16 Dec)
-- [~] **Part B** (agreed 21 Dec, revised after reading the SOP). Built 21 Dec, not yet pushed. The field-day slip layout can still change after your examples:
+- [x] **Part B** (agreed 21 Dec, revised after reading the SOP). Live 21 Dec:
   - Source: Revenue & DM Dept SOP for demarcation, No. RDM-CHS-PLAN-0001-2025, dated 15 Oct 2025. Your two files, "Demarcation Guidelines" and "demarcation sop", are the same document.
   - **Spot report = an exact copy of SOP Annexure-2, ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ** (agreed 21 Dec): same title, "Annexure-2" at top right, the same 8 numbered items in the same order and the same Odia wording, the same land table columns, the ଘୋଷଣାନାମା declaration word for word, and the same signature lines. The app only writes the case details into the blanks; anything it doesn't know stays a dotted blank to fill by hand:
     1. case no.;
@@ -27,7 +27,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     6. date of enquiry;
     7. full description box (left blank to write on the spot);
     then the declaration, signatures of applicant, boundary tenants and witnesses, map attached, officer's name and designation (RI), department officer / police, and Tahasildar.
-  - **Field-day slip**, always in Odia: carries the SOP field checklist below. Layout still to finalise from your examples.
+  - ~~Field-day slip~~ dropped 21 Dec: the field-day paper is Annexure-2 only.
   - **Choose letter formats:** pick which saved format each of the 3 letters uses, remembered.
   - Dropped: print pack button, receipt sheet, printing all slips for a day.
   - Added from the SOP (agreed 21 Dec):
@@ -35,8 +35,8 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     - applicant's father's / husband's name and caste;
     - why the case came: application on the portal / court order / police requisition / other department / other (SOP 1a–e);
     - stop checks on the case page before the field day (Done is blocked if either is yes): a court prohibitory or injunction order, or a police report of breach of peace, means no demarcation (SOP 4);
-    - SOP field checklist, printed on the field-day slip: three fixed points (bi-/tri-junction, Mustakil Chanda) with their coordinates, recorded vs measured area of the abutting plots, the parties' statements, geo-tagged photos, trace map signed by all, countersigned by the Revenue Supervisor; upload on the NIC app (SOP 5, 7).
-- [~] **Demarcation letters: layout and wording** (raised 21 Dec; drafts approved 21 Dec; built 21 Dec, not yet pushed):
+    - ~~SOP field checklist on the slip~~ (dropped with the slip): three fixed points (bi-/tri-junction, Mustakil Chanda) with their coordinates, recorded vs measured area of the abutting plots, the parties' statements, geo-tagged photos, trace map signed by all, countersigned by the Revenue Supervisor; upload on the NIC app (SOP 5, 7).
+- [x] **Demarcation letters: layout and wording** (raised 21 Dec; drafts approved 21 Dec; live 21 Dec):
   - Layout problems now: "Yours faithfully" prints on the left but the signature on the right; the footer comes straight after the text instead of at the page bottom; the page isn't filled.
   - Agreed layout, every letter on one full A4 page:
     - letterhead, then letter no. and date on one line;

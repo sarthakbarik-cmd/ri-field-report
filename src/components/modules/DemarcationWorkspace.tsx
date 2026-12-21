@@ -580,8 +580,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
           {!item.uploadedOn && <button type="button" className={link} disabled={busy} onClick={() => void run(() => reopenDemarcationStep(uid!, item, 5))}>{t('Undo', 'ପୂର୍ବାବସ୍ଥା')}</button>}
         </> : !item.dateFixed ? <p className="text-sm text-slate-600">{t('After the date is fixed.', 'ତାରିଖ ସ୍ଥିର ପରେ।')}</p> : <>
           <div className="flex flex-wrap items-center gap-2" data-prints>
-            <button type="button" className={outline} onClick={() => setPrinting(printing === 'slip' ? undefined : 'slip')} aria-pressed={printing === 'slip'}>{t('Field-day slip', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଦିନର ସ୍ଲିପ')}</button>
-            <button type="button" className={outline} onClick={() => setPrinting(printing === 'report' ? undefined : 'report')} aria-pressed={printing === 'report'}>{t('Spot report (Annexure-2)', 'ତଦନ୍ତ ବିବରଣୀ (Annexure-2)')}</button>
+            <button type="button" className={outline} onClick={() => setPrinting(printing === 'report' ? undefined : 'report')} aria-pressed={printing === 'report'}>{t('Field-day report (Annexure-2)', 'ତଦନ୍ତ ବିବରଣୀ (Annexure-2)')}</button>
           </div>
           <p className="text-sm text-slate-700">{t('Annexure-2 is signed on the spot. Then enter what happened:', 'Annexure-2 ଘଟଣାସ୍ଥଳରେ ସ୍ୱାକ୍ଷରିତ ହୁଏ। ତା’ପରେ କ’ଣ ହେଲା ଲେଖନ୍ତୁ:')}</p>
           {missingLetters(item).length > 0 && <p className="text-xs text-amber-900">⚠ {t('Not sent yet:', 'ଏପର୍ଯ୍ୟନ୍ତ ପଠାଯାଇନାହିଁ:')} {missingLetters(item).map(stepName).join(', ')}</p>}
@@ -617,7 +616,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
         </div>, 'upload')}
       </div>
 
-      {printing && <DemarcationPrints kind={printing} item={item} profile={profile} language={language} onClose={() => setPrinting(undefined)} />}
+      {printing && <DemarcationPrints kind={printing} item={item} language={language} onClose={() => setPrinting(undefined)} />}
 
       {section(t('History', 'ଇତିହାସ'), item.history?.length ? <ol className="space-y-1 text-sm">{[...item.history].reverse().map((entry, index) =>
         <li key={index}><span className="text-slate-600">{displayDate(entry.at.slice(0, 10))}</span> · {historyText(entry)}</li>)}</ol>
