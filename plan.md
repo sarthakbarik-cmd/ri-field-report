@@ -86,15 +86,15 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 - [ ] **Polish after your check** (started 21 Dec; you are checking the whole section and sending notes):
   - [x] Land schedule in the police letter and both notices as the Tahasildar's "Schedule of Lands" table: Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T. (live 21 Dec)
 
-## 3. Office Desk: compose, formats and letter scans (next; agreed 21 Dec)
+## 3. Office Desk: compose, formats and letter scans (agreed 21 Dec; 3a, 3c, 3d built 21 Dec)
 Make composing smooth, formats your own, and keep every incoming scan. Each part is drawn for your approval before it is built.
 
 **3a. Compose cleanup**
-- [ ] Remove the predefined formats: the built-in Birth and Death enquiry letters, the "Predefined formats" button and the suggested format names.
-- [ ] Compose is one screen: paste or type the letter, with a "Start from" row (Blank letter + your own formats).
-- [ ] Register keeps only Letter No., Date, To (outgoing) / From (incoming), Subject, plus a Category tag. The other register fields go (Language detected from the text; Type replaced by Category; Enclosures, Incoming memo box, "Reply to a received PDF" removed; the inward-letter picker stays for replies).
-- [ ] To and Subject show as one line with an Edit link; it opens by itself only when something needed is missing.
-- [ ] "Manual letter (number only)" stays as a small link.
+- [x] Remove the predefined formats: the built-in Birth and Death enquiry letters, the "Predefined formats" button and the suggested format names.
+- [x] Compose is one screen: paste or type the letter, with a "Start from" row (Blank letter + your own formats).
+- [x] Register keeps only Letter No., Date, To (outgoing) / From (incoming), Subject, plus a Category tag. The other register fields go (Language detected from the text; Type replaced by Category; Enclosures, Incoming memo box, "Reply to a received PDF" removed; the inward-letter picker stays for replies).
+- [x] To and Subject show as one line with an Edit link; it opens by itself only when something needed is missing.
+- [x] "Manual letter (number only)" stays as a small link.
 - Still open: whether the Demarcation workspace's own three letters stay built in or come only from your tagged formats.
 
 **3b. Gemini reads both ways** (no reply suggestions)
@@ -103,27 +103,28 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [ ] Category comes from one list shared by incoming and outgoing: your format names and categories used before. A new one is suggested and you confirm it once.
 - [ ] If Gemini fails or the daily limit is reached, the app's own reading of the text fills the fields.
 - [ ] Daily Gemini limit raised from 50 to about 100 (Cloud Function change: ask before deploying).
+- [ ] Format improvement A: Gemini suggests a format's blanks (until then the app's rules suggest them and fixed words are highlighted yellow).
 
 **3c. Formats from your own letters**
-- [ ] "Use as format" on any letter in the register (incoming or outgoing) opens the format maker on that letter.
-- [ ] Error-free blanks: the app suggests blanks and highlights each one; you confirm, rename or remove each, or select text to make a blank. It won't save a blank without a name, or the same text blanked in one place and left in another without your choice.
-- [ ] Test fill before saving: fill once, read the finished letter, then save.
-- [ ] "Refine" on a saved format reopens it the same way.
-- [ ] **Formats tab in Office Desk** (next to Inward and Outward): every format by Category, each with a preview and its blanks highlighted; Use (opens Compose with it), Refine, Rename/Category, Delete (asks first); shows which register letter it was made from and how many letters used it.
-- [ ] Where formats are picked: the Compose "Start from" row (grouped by Category, search, recent first, ଓଡ଼ିଆ | English switch); Reply on an inward letter (suggests that letter's category first); workspace letter steps (e.g. Demarcation "Write from"); the Formats tab.
+- [x] "Use as format" on any letter in the register (incoming or outgoing) opens the format maker on that letter.
+- [x] Error-free blanks: the app suggests blanks and highlights each one; you confirm, rename or remove each, or select text to make a blank. It won't save a blank without a name, or the same text blanked in one place and left in another without your choice.
+- [x] Test fill before saving: fill once, read the finished letter, then save.
+- [x] "Refine" on a saved format reopens it the same way.
+- [x] **Formats tab in Office Desk** (next to Inward and Outward): every format by Category, each with a preview and its blanks highlighted; Use (opens Compose with it), Refine, Rename/Category, Delete (asks first); shows which register letter it was made from and how many letters used it.
+- [x] Where formats are picked: the Compose "Start from" row (grouped by Category, search, recent first, ଓଡ଼ିଆ | English switch); Reply on an inward letter (suggests that letter's category first); workspace letter steps (e.g. Demarcation "Write from"); the Formats tab.
 - Format improvements A–G (agreed 21 Dec):
-  - [ ] A. Gemini suggests the blanks when a format is made or refined; you confirm each; anything not blanked is highlighted as "stays the same in every letter".
-  - [ ] B. Each blank knows its source: the inward letter (no., date, sender, subject), the workspace case (e.g. demarcation applicant, khata, plot, area, kisam, tenants), the Vault family, your profile, today's date, or typed by hand. Sourced blanks fill themselves.
-  - [ ] C. Clear blank names ("Applicant", "Applicant's father", "Boundary tenant (East)"); a blank used in many places is filled once.
-  - [ ] D. Table rows can be marked "repeats" (plots, tenants, heirs): add rows when filling, or take them from the case.
-  - [ ] E. Paragraphs can be marked "include if needed", with a tick box when filling.
-  - [ ] F. Refine any time, from the Formats tab or "Use as format"; issued letters never change.
-  - [ ] G. Formats belong to a Category, with English and Odia versions of one format kept together.
+  - [ ] A. (moved to 3b) Gemini suggests the blanks when a format is made or refined; you confirm each; anything not blanked is highlighted as "stays the same in every letter".
+  - [x] B. Each blank knows its source: the inward letter (no., date, sender, subject), the workspace case (e.g. demarcation applicant, khata, plot, area, kisam, tenants), the Vault family, your profile, today's date, or typed by hand. Sourced blanks fill themselves.
+  - [x] C. Clear blank names ("Applicant", "Applicant's father", "Boundary tenant (East)"); a blank used in many places is filled once.
+  - [x] D. Table rows can be marked "repeats" (plots, tenants, heirs): add rows when filling, or take them from the case.
+  - [x] E. Paragraphs can be marked "include if needed", with a tick box when filling.
+  - [x] F. Refine any time, from the Formats tab or "Use as format"; issued letters never change.
+  - [x] G. Formats belong to a Category, with English and Odia versions of one format kept together.
 
 **3d. Family tree block in letters and reports**
-- [ ] "Insert family tree" in Compose: search RT Vault by name or khata, pick the family; the tree is drawn by the approved tree drawing.
-- [ ] Formats can have a "family tree" blank; using the format asks only which family.
-- [ ] The tree is frozen into the issued copy; later Vault changes never alter an old letter. New letters draw the latest family.
+- [x] "Insert family tree" in Compose: search RT Vault by name or khata, pick the family; the tree is drawn by the approved tree drawing.
+- [x] Formats can have a "family tree" blank; using the format asks only which family.
+- [x] The tree is frozen into the issued copy; later Vault changes never alter an old letter. New letters draw the latest family.
 - [ ] Which reports get the block: you to name them (Legal Heir report already has the tree).
 
 **3e. Incoming scans in Google Drive, for everyone** (no Firebase Storage, nothing to pay)

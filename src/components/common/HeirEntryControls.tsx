@@ -132,6 +132,13 @@ const relationshipLabels: Record<string, string> = {
   'ବିଧବା ପତ୍ନୀ': 'ବିଧବା ପତ୍ନୀ (Widow)',
 };
 
+/** A relationship as written in a letter's family tree: Odia (ପୁଅ) or English (Son). */
+export function letterRelationship(value: string, odia: boolean) {
+  const label = relationshipLabels[canonicalHeirRelationship(value)] ?? value;
+  const found = label.match(/^(.*?)\s*\((.*)\)$/u);
+  return found ? (odia ? found[1].split(' / ')[0] : found[2].split(' / ')[0]) : label;
+}
+
 export function HeirRelationshipSelect<T extends string>({ value, options, onValueChange, className }: {
   value: string;
   options: readonly (T | { value: T; label: string })[];

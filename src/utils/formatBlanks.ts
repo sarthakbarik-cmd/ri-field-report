@@ -3,10 +3,19 @@
  * times, villages, khata/plot/case numbers, the incoming reference) become blanks like {{Village}}.
  * Runs on this device, no AI: the RI reviews every guess before saving.
  */
-export type BlankKind = 'text' | 'date' | 'time';
+/** A blank holds text, a date, a time, or a family tree drawn from the RT Vault. */
+export type BlankKind = 'text' | 'date' | 'time' | 'family';
 export type BlankCalendar = '' | 'event' | 'reminder';
-export type Blank = { label: string; kind: BlankKind; calendar: BlankCalendar; text: string; spans: [number, number][]; keep: boolean };
-export type FormatField = { label: string; kind: BlankKind; calendar: BlankCalendar };
+/** Where a blank's value comes from when a format is used; 'typed' (or none) is typed by hand. */
+export type FieldSource = 'typed' | 'today'
+  | 'profile.name' | 'profile.circle' | 'profile.tahasil' | 'profile.district'
+  | 'inward.reference' | 'inward.date' | 'inward.sender' | 'inward.subject'
+  | 'case.applicant' | 'case.father' | 'case.address' | 'case.village' | 'case.khata' | 'case.plot' | 'case.area' | 'case.kisam'
+  | 'case.date' | 'case.time' | 'case.police' | 'case.tenants' | 'case.li' | 'case.reference' | 'case.sl'
+  | 'vault.family';
+export type Blank = { label: string; kind: BlankKind; calendar: BlankCalendar; text: string; spans: [number, number][]; keep: boolean; source?: FieldSource };
+/** A blank of a saved format; sample is what stood there in the letter it was made from (used to refine it later). */
+export type FormatField = { label: string; kind: BlankKind; calendar: BlankCalendar; source?: FieldSource; sample?: string };
 
 const odiaDigit = '୦୧୨୩୪୫୬୭୮୯';
 const toLatin = (value: string) => value.replace(/[୦-୯]/gu, digit => String(odiaDigit.indexOf(digit)));
@@ -193,9 +202,45 @@ export function writtenValue(field: FormatField | undefined, value: string, odia
 }
 
 /** A letter from a format: filled blanks, and a line for each blank still empty. */
+/**
+ * A letter from a format: filled blanks, and a line for each blank still empty. Also:
+ * - a table row ending in ⟦repeat⟧ is written once per line of its blanks' values (a first cell that is a serial number counts up);
+ * - lines between ⟦if: Name⟧ and ⟦/if⟧ are kept only when the paragraph is ticked (values['?Name'] === 'yes');
+ * - a family-tree blank becomes a ⟦family:id⟧ line, drawn as the tree in the letter.
+ */
 export function fillTemplate(template: string, fields: FormatField[], values: Record<string, string>, odia: boolean) {
-  return template.replace(placeholder, (_, label: string) =>
-    writtenValue(fields.find(field => field.label === label), values[label]?.trim() ?? '', odia) || '__________');
+  const fieldOf = (label: string) => fields.find(field => field.label === label);
+  const one = (label: string, value: string) => {
+    const field = fieldOf(label);
+    if (field?.kind === 'family') return value.trim() ? familyLine(value.trim()) : '__________';
+    return writtenValue(field, value.trim(), odia) || '__________';
+  };
+  const out: string[] = [];
+  let skipping = 0;
+  for (const line of template.split('\n')) {
+    const open = line.match(optionalOpen);
+    if (open) { if (skipping || values[`?${open[1].trim()}`] !== 'yes') skipping++; continue; }
+    if (optionalClose.test(line)) { if (skipping) skipping--; continue; }
+    if (skipping) continue;
+    // Outside a repeating row, a blank that also fills table rows reads as its rows' values in a list ("Testgaon, Otherpur").
+    const all = (label: string) => {
+      const rows = [...new Set((values[label] ?? '').split('\n').map(value => value.trim()).filter(Boolean))];
+      return rows.length > 1 && fieldOf(label)?.kind !== 'family' ? rows.map(value => one(label, value)).join(', ') : one(label, rows[0] ?? '');
+    };
+    if (!line.trimEnd().endsWith(repeatMark)) { out.push(line.replace(placeholder, (_, label: string) => all(label))); continue; }
+    const row = line.trimEnd().slice(0, -repeatMark.length).trimEnd();
+    const labels = templateLabels(row);
+    const count = Math.max(1, ...labels.map(label => (values[label] ?? '').split('\n').length));
+    for (let index = 0; index < count; index++) {
+      let filled = row.replace(placeholder, (_, label: string) => one(label, (values[label] ?? '').split('\n')[index] ?? ''));
+      // "| 1 | …" or "| ୧ | …": the serial number counts up.
+      filled = filled.replace(/^(\s*\|\s*)([0-9୦-୯]+)(\s*\|)/u, (_, before: string, number: string, after: string) =>
+        before + (/[୦-୯]/u.test(number) ? toOdia(String(index + 1)) : String(index + 1)) + after);
+      out.push(filled);
+    }
+  }
+  // A left-out paragraph leaves no extra gap.
+  return out.join('\n').replace(/\n{3,}/gu, '\n\n');
 }
 
 /** The blanks of a format, in the order they first appear. */
@@ -203,12 +248,36 @@ export function templateLabels(template: string) {
   return [...new Set([...template.matchAll(placeholder)].map(match => match[1]))];
 }
 
+/** Marks a table row that repeats, written at the end of the row's line in a format. */
+export const repeatMark = '⟦repeat⟧';
+export const optionalOpen = /^\s*⟦if:\s*([^⟧]+)⟧\s*$/u;
+export const optionalClose = /^\s*⟦\/if⟧\s*$/u;
+/** A family tree from the RT Vault, on a line of its own in a letter. */
+export const familyMarker = /^\s*⟦family:([A-Za-z0-9_-]+)⟧\s*$/u;
+export const familyLine = (id: string) => `⟦family:${id}⟧`;
+/** The Vault families a letter draws. */
+export const familyIds = (text: string) => text.split('\n').flatMap(line => line.match(familyMarker)?.[1] ?? []);
+/** Optional paragraphs of a format, by name. */
+export const optionalLabels = (template: string) => [...new Set(template.split('\n').flatMap(line => line.match(optionalOpen)?.[1].trim() ?? []))];
+/** Blanks in a repeating table row. */
+export const repeatLabels = (template: string) =>
+  new Set(template.split('\n').filter(line => line.trimEnd().endsWith(repeatMark)).flatMap(line => templateLabels(line)));
+
 /** What a filled value of a detected date or time was, for the fill-in form (20.12.2026 → 2026-12-20). */
 export function inputValue(kind: BlankKind, text: string) {
   const plain = toLatin(text);
   if (kind === 'date') {
     const match = plain.match(/(\d{1,2})[./-](\d{1,2})[./-](\d{4})/u);
     return match ? `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}` : '';
+  }
+  if (kind === 'time') {
+    // "10:30 AM", "2.15 pm", "14:00" → "HH:MM" for a time box.
+    const match = plain.match(/(\d{1,2})[:.](\d{2})\s*([AaPp])?\.?\s*[Mm]?/u);
+    if (!match) return '';
+    let hours = Number(match[1]) % 24;
+    if (match[3]?.toLowerCase() === 'p' && hours < 12) hours += 12;
+    if (match[3]?.toLowerCase() === 'a' && hours === 12) hours = 0;
+    return `${String(hours).padStart(2, '0')}:${match[2]}`;
   }
   return plain;
 }

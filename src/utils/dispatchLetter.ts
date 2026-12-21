@@ -109,7 +109,8 @@ export function numberedFullLetter(text: string, language: LetterDraft['language
   for (let i = 0; i < end; i++) {
     lines[i] = lines[i].replace(numberLabel, (match, _label: string, offset: number, line: string) => {
       hasNumber = true;
-      return numberField + (line.slice(offset + match.length).match(/^\s/u) ? '    ' : '');
+      // "Letter No.      Date: …" with no number yet: the spaces before Date stay, so Date is still found.
+      return numberField + (/\s$/u.test(match) || line.slice(offset + match.length).match(/^\s/u) ? '    ' : '');
     });
     lines[i] = lines[i].replace(dateLabel, (_, spacing: string) => { hasDate = true; return spacing + dateField; });
   }

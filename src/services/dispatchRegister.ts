@@ -20,6 +20,10 @@ export interface LetterDraft {
   fullText?: string;
   /** The RI's own format the letter was made from, or saved as (e.g. "Police protection request"). */
   formatName?: string;
+  /** The saved format it was written from, counted when the letter is issued. */
+  formatId?: string;
+  /** The category the letter is filed under (e.g. "Demarcation"), shared by incoming and outgoing letters. */
+  category?: string;
   /** Dates the letter fixes (a demarcation day, a reminder): reserved in the Office Desk calendar when issued. */
   dates?: LetterDate[];
   /** A demarcation case this letter is a step of: the police intimation, the notice to the party or to the boundary tenants. */

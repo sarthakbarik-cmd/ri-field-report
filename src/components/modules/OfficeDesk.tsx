@@ -9,6 +9,9 @@ import { WorkDesk } from './WorkDesk';
 import { IncomingLetters } from './IncomingLetters';
 import { DispatchModule } from './DispatchModule';
 import type { DispatchReply } from './DispatchModule';
+import { FormatsTab } from './FormatsTab';
+import type { MakerRequest } from './LetterFormats';
+import { readIncomingText } from '../../services/incomingLetters';
 import { IncomingLetterLink } from '../common/IncomingLetterLink';
 import type { WorkSource } from '../../services/workDeskHistory';
 import { dispatchDate, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
@@ -21,7 +24,7 @@ import type { Demarcation } from '../../services/demarcations';
 import type { AgendaItem, DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
 import { displayDate } from '../../utils/reportSnapshot';
 
-export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'tasks';
+export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'formats' | 'tasks';
 /** What to open in the Demarcation workspace: a case, or a new case from an inward letter. */
 export type DemarcationTarget = { caseId?: string; startLetterId?: string };
 
@@ -58,6 +61,9 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   const [tab, setTabState] = useState<OfficeTab>((initialTab as string) === 'demarcation' ? 'today' : initialTab);
   const [entry, setEntry] = useState(initialEntry);
   const [reply, setReply] = useState<DispatchReply>();
+  // A format to open Compose with (Use on the Formats tab), and the letter being made into a format.
+  const [useFormat, setUseFormat] = useState<string>();
+  const [maker, setMaker] = useState<MakerRequest>();
   const [demarcations, setDemarcations] = useState<Demarcation[]>([]);
   const [tasks, setTasks] = useState<DeskTask[]>([]);
   const [incoming, setIncoming] = useState<IncomingLetter[]>([]);
@@ -130,6 +136,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     .format(new Date(date + 'T00:00:00Z'));
 
   const openReply = (letter: IncomingLetter) => {
+    setUseFormat(undefined);
     setReply({
       id: letter.id,
       reference: `${letter.reference}${letter.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}`,
@@ -141,9 +148,25 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   };
   const openLetter = (year: string, number: number) => {
     setReply(undefined);
+    setUseFormat(undefined);
     setEntry({ year, number });
     setOutwardKey(key => key + 1);
     setTab('outward');
+  };
+
+  const makeFormat = (request: MakerRequest) => {
+    setMaker(request);
+    setTab('formats');
+    window.scrollTo({ top: 0 });
+  };
+  /** Use as format on an inward letter: its text copy becomes the maker's letter. */
+  const makeFormatFromInward = (letter: IncomingLetter) => {
+    if (!uid) return;
+    void readIncomingText(uid, letter.id).then(text => {
+      if (!text.trim()) return setError(t('This letter has no text copy to make a format from.', 'ଏହି ପତ୍ରର ପାଠ ନାହିଁ।'));
+      const odia = (text.match(/[\u0B00-\u0B7F]/gu) ?? []).length >= (text.match(/[A-Za-z]/gu) ?? []).length;
+      makeFormat({ text, language: odia ? 'or' : 'en', madeFrom: `${t('Inward', 'ଆଗମ')} ${letter.inward ? `${letter.inward.number}/${letter.inward.year}` : letter.reference}` });
+    }, failure => setError(failure instanceof Error ? failure.message : String(failure)));
   };
 
   async function markDone(task: DeskTask) {
@@ -164,6 +187,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     ['calendar', t('Calendar', 'କ୍ୟାଲେଣ୍ଡର')],
     ['inward', t('Inward', 'ପ୍ରାପ୍ତ ପତ୍ର')],
     ['outward', t('Outward · Dispatch', 'ପ୍ରେରଣ')],
+    ['formats', t('Formats', 'ନମୁନା')],
     ['tasks', t('Tasks & grievances', 'କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ')],
   ];
   const sourceLabel: Record<TodaySource, string> = {
@@ -276,13 +300,21 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       </section>}
       {(tab === 'calendar' || tab === 'tasks') && <div key={tab}><WorkDesk view={tab} letters={letters} language={language} profile={profile}
         onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
-      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies}
+      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies} onMakeFormat={makeFormatFromInward}
         demarcations={new Set(demarcations.map(item => item.incomingLetterId ?? ''))}
         onStartDemarcation={onOpenDemarcation ? letter => onOpenDemarcation({ startLetterId: letter.id }) : undefined}
         villages={profile.jurisdiction?.villages.map(village => village.name) ?? []} />}
       {tab === 'outward' && <div key={outwardKey}>
-        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport} />
+        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport}
+          initialFormatId={useFormat} onMakeFormat={makeFormat} />
       </div>}
+      {tab === 'formats' && <FormatsTab uid={uid} language={language} profile={profile} request={maker} onRequest={setMaker} onUse={format => {
+        setReply(undefined);
+        setEntry(undefined);
+        setUseFormat(format.id);
+        setOutwardKey(key => key + 1);
+        setTab('outward');
+      }} />}
     </>}
   </section>;
 }

@@ -45,7 +45,7 @@ function MarkedText({ text }: { text: string }) {
   </div>;
 }
 
-export function IncomingLetters({ uid, language, onReply, replies, villages = [], demarcations, onStartDemarcation }: {
+export function IncomingLetters({ uid, language, onReply, replies, villages = [], demarcations, onStartDemarcation, onMakeFormat }: {
   uid: string; language: 'or' | 'en';
   /** The circle's villages, to guess where a meeting or hearing is. */
   villages?: string[];
@@ -54,6 +54,8 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   onStartDemarcation?: (row: IncomingLetter) => void;
   /** Opens Compose with this letter's reference and subject. */
   onReply?: (row: IncomingLetter) => void;
+  /** Opens the format maker with this letter's text copy. */
+  onMakeFormat?: (row: IncomingLetter) => void;
   /** Dispatch letters already issued in reply, by incoming letter id. */
   replies?: Map<string, { year: string; number: number }>;
 }) {
@@ -238,6 +240,8 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
                 onClick={() => open?.id === row.id ? setOpen(undefined) : void run(async () => setOpen({ id: row.id, text: await readIncomingText(uid, row.id) }))}>
                 {open?.id === row.id ? t('Hide text', 'ପାଠ୍ୟ ଲୁଚାନ୍ତୁ') : t('View text', 'ପାଠ୍ୟ ଦେଖନ୍ତୁ')}
               </button>}
+              {onMakeFormat && row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy} onClick={() => onMakeFormat(row)}>
+                {t('Use as format', 'ନମୁନା ଭାବେ ବ୍ୟବହାର')}</button>}
               {row.inward && <button type="button" className={plain} disabled={busy}
                 onClick={() => void run(() => printIncomingText(uid, row, open?.id === row.id ? open.text : undefined))}>
                 {t('Print text copy', 'ପାଠ୍ୟ ପ୍ରତି ପ୍ରିଣ୍ଟ')}

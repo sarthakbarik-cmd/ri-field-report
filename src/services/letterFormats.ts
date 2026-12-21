@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, increment, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import type { FormatField } from '../utils/formatBlanks';
 
@@ -11,6 +11,13 @@ export interface LetterFormat {
   text: string;
   fields: FormatField[];
   savedAt: string;
+  /** The category it belongs to (e.g. "Demarcation"); English and Odia formats of one name in a category are two versions of it. */
+  category?: string;
+  /** The letter it was made from, as shown in the Formats tab ("Outward 214/2026", "Inward 45/2026"). */
+  madeFrom?: string;
+  /** How many issued letters used it, and when last. */
+  uses?: number;
+  lastUsed?: string;
 }
 
 const formats = (uid: string) => collection(db, 'users', uid, 'letterFormats');
@@ -29,11 +36,26 @@ export function deleteLetterFormat(uid: string, id: string) {
   return deleteDoc(doc(formats(uid), id));
 }
 
-/** Letter types to start from; the RI can name any other. */
-export const suggestedFormatNames = {
-  en: ['Demarcation notice', 'Police protection request', 'Birth enquiry report', 'Death enquiry report', 'Report to Tahasildar', 'Encroachment report'],
-  or: ['ସୀମା ନିର୍ଦ୍ଧାରଣ ନୋଟିସ', 'ପୋଲିସ ସୁରକ୍ଷା ଅନୁରୋଧ', 'ଜନ୍ମ ତଦନ୍ତ ପ୍ରତିବେଦନ', 'ମୃତ୍ୟୁ ତଦନ୍ତ ପ୍ରତିବେଦନ', 'ତହସିଲଦାରଙ୍କୁ ପ୍ରତିବେଦନ', 'ଜବରଦଖଲ ପ୍ରତିବେଦନ'],
-};
+/** Renames a format or moves it to another category. */
+export function updateFormatDetails(uid: string, format: LetterFormat, details: { name: string; category: string }) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline. Nothing was changed. Reconnect and try again.');
+  return setDoc(doc(formats(uid), format.id), { name: details.name.trim(), category: details.category.trim(), savedAt: new Date().toISOString() }, { merge: true });
+}
+
+/** Counts a letter issued from a format. */
+export function recordFormatUse(uid: string, formatId: string) {
+  return setDoc(doc(formats(uid), formatId), { uses: increment(1), lastUsed: new Date().toISOString() }, { merge: true });
+}
+
+/** Categories in use, for the category boxes: from formats and letters, most used first. */
+export function knownCategories(...lists: (string | undefined)[][]) {
+  const counts = new Map<string, number>();
+  for (const value of lists.flat()) {
+    const name = value?.trim();
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([name]) => name);
+}
 
 /** Which format each demarcation letter is written from: a saved format's id, or 'standard' for the app's own letter. */
 export type DemarcationFormats = Partial<Record<'police' | 'notice' | 'tenants', string>>;
