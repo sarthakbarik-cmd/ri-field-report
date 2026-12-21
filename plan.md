@@ -138,7 +138,7 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - Code built and committed 2026-12-21 (e5b0f8a), tested with made-up data; not live yet.
 - Cloud check 2026-12-21 (read only): Drive API already on; consent screen already "In production"; drive.file is a non-sensitive permission, so no Google review.
 - Cloud setup still to do, each step asked first:
-  - [ ] Add https://revenue.shopodisha.in (and https://osrfoa-b23ae.web.app) to the sign-in client's JavaScript origins.
+  - [x] Added https://revenue.shopodisha.in and https://osrfoa-b23ae.web.app to the sign-in client's JavaScript origins (2026-12-21).
   - [ ] Optional: list the drive.file permission under Data access.
   - [ ] Make a new client secret (the old one can no longer be viewed) and store it as DRIVE_CLIENT_SECRET; the user types it, it is never shown here.
   - [ ] Deploy the driveScans function, then push the app.
