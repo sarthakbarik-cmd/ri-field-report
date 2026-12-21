@@ -14,10 +14,16 @@ export interface GenericGenealogyNode {
   isMinor?: boolean;
 }
 
+export type GenealogyRootState = 'deceased' | 'alive' | 'unverified';
+
 export interface RevenueLineGenealogyTreeProps {
   rootName: string;
+  /** Kept for callers; the top box shows only the name (agreed 21 Dec 2026). */
   rootSubtitle?: string;
+  /** Kept for callers; father's name is not printed in the tree. */
   rootDetails?: string;
+  /** Whether the person at the top has died. Defaults to deceased. */
+  rootState?: GenealogyRootState;
   nodes: GenericGenealogyNode[];
   isPrintVersion?: boolean;
   compact?: boolean;
@@ -26,448 +32,270 @@ export interface RevenueLineGenealogyTreeProps {
   className?: string;
 }
 
-interface LayoutNode {
+/** Maps a status word such as 'Alive', 'Deceased' or 'Unverified' to the top box's state. */
+export function genealogyRootState(status?: string): GenealogyRootState {
+  const text = (status ?? '').trim();
+  if (/^(alive|ଜୀବିତ)$/i.test(text)) return 'alive';
+  if (/^(deceased|ମୃତ)$/i.test(text)) return 'deceased';
+  return 'unverified';
+}
+
+// Relationships drawn under the person they are married to, not as their child.
+const spouseRelations = new Set(['wife', 'widow', 'husband', 'ସ୍ତ୍ରୀ', 'ବିଧବା ପତ୍ନୀ', 'ବିଧବା', 'ସ୍ୱାମୀ', 'ପତ୍ନୀ']);
+// In-laws are spouses only when entered under the son or daughter they married.
+const inLawRelations = new Set(['daughter-in-law', 'son-in-law', 'ବୋହୂ', 'ଜ୍ୱାଇଁ']);
+
+export function isSpouseOf(node: Pick<GenericGenealogyNode, 'relationship'>, underPerson: boolean) {
+  const relation = (node.relationship ?? '').trim().toLowerCase();
+  return spouseRelations.has(relation) || (underPerson && inLawRelations.has(relation));
+}
+
+/** The surname most names share (their last word), when at least two names end with it. */
+export function familySurname(names: string[]) {
+  const counts = new Map<string, number>();
+  for (const name of names) {
+    const words = name.trim().split(/\s+/);
+    if (words.length < 2) continue;
+    const last = words[words.length - 1];
+    counts.set(last, (counts.get(last) ?? 0) + 1);
+  }
+  let best = '';
+  let count = 1;
+  counts.forEach((value, key) => { if (value > count) { best = key; count = value; } });
+  return best;
+}
+
+export function withoutSurname(name: string, surname: string) {
+  const words = name.trim().split(/\s+/);
+  return surname && words.length > 1 && words[words.length - 1] === surname ? words.slice(0, -1).join(' ') : name.trim();
+}
+
+/** Letters that take up width: Odia vowel signs and the virama sit on the letter before them. */
+const visibleLength = (text: string) => text.replace(/[\p{M}\u0B4D\u200C\u200D]/gu, '').length;
+/** Rough printed width of a text, in multiples of the font size; Odia letters run wider than English ones. */
+const textEm = (text: string) => [...text.replace(/[\p{M}\u0B4D\u200C\u200D]/gu, '')]
+  .reduce((sum, char) => sum + (/[\u0B00-\u0B7F]/u.test(char) ? 0.86 : char === ' ' ? 0.3 : 0.6), 0);
+
+interface Person {
   id: string;
   name: string;
   relationship: string;
   isDeceased: boolean;
   statusVerified?: boolean;
   isApplicant: boolean;
-  fatherOrHusbandName?: string;
-  depth: number;
-  width: number;
-  height: number;
-  x: number;
-  y: number;
-  children: LayoutNode[];
-  /** Children split into rows so a large family fits the page width; each row hangs below the previous one. */
-  rows: LayoutNode[][];
-  /** Height of this node with everything below it. */
-  subtreeHeight: number;
+  isRoot: boolean;
 }
 
-interface TreeConnection {
-  parentX: number;
-  parentY: number;
-  midY: number;
-  minChildX: number;
-  maxChildX: number;
-  childPoints: Array<{ x: number; y: number }>;
-}
+interface Box extends Person { x: number; y: number; w: number; h: number; depth: number; spouse: boolean }
+interface Line { x1: number; y1: number; x2: number; y2: number }
+interface Placed { width: number; height: number; anchor: number; boxes: Box[]; lines: Line[]; leaf: boolean }
+
+// Sizes in SVG units; A4 print width is about 700 (see AutoFitScaleContainer).
+const PAGE_WIDTH = 700;
+const BOX_H = 38;
+const COUPLE_GAP = 10; // short line between a person and the spouse below
+const STEM = 16; // from the couple down to the children's bar
+const DROP = 14; // from the bar down to a child on the upper level
+const LANE_GAP = 12; // extra drop for the lower level in a large family
+const GAP = 12; // space between neighbouring boxes on one level
+const LINE_CLEAR = 6; // a long drop stays this far from the box beside it
+const PADDING = 12;
+const SURNAME_LINE = 22;
+const MARK_SPACE = 15;
 
 /**
  * RevenueLineGenealogyTree
- * Renders an official Revenue / Court style clean SVG Tidy-Tree layout.
- * Guarantees zero text collision and exact orthogonal vector connectors.
+ * Family tree as drawn in the RI's office (agreed 21 Dec 2026):
+ * - a wife or husband sits under the person, joined by a short line; the children hang from the bar below;
+ * - small families hang in one straight row; when that is wider than the page, the drops alternate
+ *   short and long so neighbouring boxes overlap sideways on two levels;
+ * - if even that is too wide, names lose the shared family surname, which is printed once above;
+ * - the dead have a dashed box and a tick mark with a dot before the name; boxes show only name and relationship.
  */
 export const RevenueLineGenealogyTree: React.FC<RevenueLineGenealogyTreeProps> = ({
   rootName,
-  rootSubtitle = '(ସ୍ୱର୍ଗତ / Deceased)',
-  rootDetails,
+  rootState = 'deceased',
   nodes,
+  isPrintVersion = false,
   maxNodeWidth = 110,
   showGenerationLabels = false,
   compact = false,
   className = '',
 }) => {
-  // Sizing constants
-  const NODE_MIN_WIDTH = 96;
-  const NODE_HEIGHT = 40;
-  const NODE_GAP = 14;
-  const LEVEL_GAP = 36;
-  const PADDING = 16;
-  const LEFT_GEN_OFFSET = showGenerationLabels ? 56 : 0;
-  // Sibling rows wider than this wrap onto a new row, so an A4 page shows the tree at a readable size.
-  const WRAP_WIDTH = 820;
+  const ids = new Set(nodes.map(node => node.id));
+  const parentOf = (node: GenericGenealogyNode) => node.parentHeirId && ids.has(node.parentHeirId) ? node.parentHeirId : null;
+  const rootId = 'root-rt-node';
+  const rootPerson: Person = {
+    id: rootId, name: rootName || 'Deceased Person', relationship: '', isRoot: true, isApplicant: false,
+    isDeceased: rootState === 'deceased', statusVerified: rootState === 'unverified' ? false : undefined,
+  };
+  const toPerson = (node: GenericGenealogyNode): Person => ({
+    id: node.id, name: node.name || '---', relationship: node.relationship || 'Heir', isRoot: false,
+    isDeceased: Boolean(node.isDeceased), statusVerified: node.statusVerified, isApplicant: Boolean(node.isApplicant),
+  });
+  const spousesOf = (id: string) => nodes.filter(node => (parentOf(node) ?? rootId) === id && isSpouseOf(node, id !== rootId)).map(toPerson);
+  const childrenOf = (id: string) => nodes.filter(node => (parentOf(node) ?? rootId) === id && !isSpouseOf(node, id !== rootId));
+  const showPending = !isPrintVersion;
 
-  // Build recursive tree structure
-  const buildLayoutTree = (): {
-    root: LayoutNode;
-    connections: TreeConnection[];
-    totalWidth: number;
-    totalHeight: number;
-    maxDepth: number;
-    wrapped: boolean;
-  } => {
-    // Helper to calculate required node width based on text length
-    const getNodeWidth = (nameStr: string, relStr: string) => {
-      const maxLen = Math.max((nameStr || '').length, (relStr || '').length + 6);
-      const cap = Math.max(140, maxNodeWidth + 10);
-      return Math.max(NODE_MIN_WIDTH, Math.min(cap, maxLen * 7.5 + 18));
+  const build = (shortNames: string | null) => {
+    const label = (person: Person) => shortNames ? withoutSurname(person.name, shortNames) : person.name;
+    const boxWidth = (person: Person) => {
+      const name = textEm(label(person)) * (person.isRoot ? 12 : 10.5) + (person.isDeceased ? MARK_SPACE : 0);
+      const relation = textEm(person.relationship) * 8.5 + (showPending && person.statusVerified === false ? 52 : 0);
+      const cap = Math.max(140, maxNodeWidth + 10) + (person.isRoot ? 40 : 0);
+      return Math.max(person.isRoot ? 120 : 80, Math.min(cap, Math.max(name, relation) + 22));
     };
 
-    // Recursive width calculation (Bottom-Up)
-    const buildSubTree = (
-      nodeId: string,
-      name: string,
-      rel: string,
-      isDeceased: boolean,
-      isApp: boolean,
-      fatherName?: string,
-      depth: number = 0,
-      statusVerified?: boolean
-    ): LayoutNode => {
-      const childData = nodes.filter((n) => n.parentHeirId === nodeId);
-      const children: LayoutNode[] = childData.map((c) =>
-        buildSubTree(
-          c.id,
-          c.name || '---',
-          c.relationship || 'Heir',
-          !!c.isDeceased,
-          !!c.isApplicant,
-          c.fatherOrHusbandName,
-          depth + 1,
-          c.statusVerified
-        )
-      );
+    const place = (person: Person, depth: number, seen: Set<string>): Placed => {
+      const spouses = spousesOf(person.id);
+      const stack = [person, ...spouses];
+      const blockW = Math.max(...stack.map(boxWidth));
+      const blockH = stack.length * BOX_H + (stack.length - 1) * COUPLE_GAP;
+      const kids = childrenOf(person.id).filter(child => !seen.has(child.id));
+      const nextSeen = new Set([...seen, person.id, ...kids.map(child => child.id)]);
+      const placedKids = kids.map(child => place(toPerson(child), depth + 1, nextSeen));
 
-      const baseWidth = getNodeWidth(name, rel);
-      const rows = wrapRows(children);
-      const subtreeWidth = Math.max(baseWidth, ...rows.map(rowWidth));
+      const boxes: Box[] = [];
+      const lines: Line[] = [];
+      let width = blockW;
+      let height = blockH;
+      let blockLeft = 0;
 
-      return {
-        id: nodeId,
-        name,
-        relationship: rel,
-        isDeceased,
-        statusVerified,
-        isApplicant: isApp,
-        fatherOrHusbandName: fatherName,
-        depth,
-        width: subtreeWidth,
-        height: NODE_HEIGHT,
-        x: 0,
-        y: 0,
-        children,
-        rows,
-        subtreeHeight: stackHeight(NODE_HEIGHT, rows),
-      };
-    };
-
-    // Direct generation-1 heirs under root
-    const directHeirs = nodes.filter(
-      (n) => !n.parentHeirId || !nodes.some((p) => p.id === n.parentHeirId)
-    );
-
-    const rootChildren: LayoutNode[] = directHeirs.map((c) =>
-      buildSubTree(
-        c.id,
-        c.name || '---',
-        c.relationship || 'Heir',
-        !!c.isDeceased,
-        !!c.isApplicant,
-        c.fatherOrHusbandName,
-        1,
-        c.statusVerified
-      )
-    );
-
-    const rootBaseWidth = Math.max(
-      140,
-      getNodeWidth(rootName || 'Deceased Person', rootSubtitle) + 20
-    );
-    const rootRows = wrapRows(rootChildren);
-    const rootSubtreeWidth = Math.max(rootBaseWidth, ...rootRows.map(rowWidth));
-
-    const root: LayoutNode = {
-      id: 'root-rt-node',
-      name: rootName || 'Deceased Person',
-      relationship: rootSubtitle,
-      isDeceased: true,
-      isApplicant: false,
-      fatherOrHusbandName: rootDetails,
-      depth: 0,
-      width: rootSubtreeWidth,
-      height: NODE_HEIGHT + 4,
-      x: 0,
-      y: 0,
-      children: rootChildren,
-      rows: rootRows,
-      subtreeHeight: stackHeight(NODE_HEIGHT + 4, rootRows),
-    };
-
-    // Top-Down Position Assignment Pass
-    let maxDepth = 0;
-    let wrapped = false;
-    const connections: TreeConnection[] = [];
-
-    const assignCoordinates = (
-      node: LayoutNode,
-      leftX: number,
-      currentY: number
-    ) => {
-      node.y = currentY;
-      if (node.depth > maxDepth) maxDepth = node.depth;
-      if (node.rows.length > 1) wrapped = true;
-
-      if (node.children.length === 0) {
-        node.x = leftX + node.width / 2;
-        return;
+      if (placedKids.length) {
+        // Straight row first; alternate levels only when the straight row is wider than the page.
+        const straight = placedKids.reduce((sum, kid) => sum + kid.width, 0) + GAP * (placedKids.length - 1);
+        const stagger = placedKids.length > 2 && straight > PAGE_WIDTH;
+        const lefts: number[] = [];
+        const lanes: number[] = [];
+        if (!stagger) {
+          let x = 0;
+          placedKids.forEach(kid => { lefts.push(x); lanes.push(0); x += kid.width + GAP; });
+        } else {
+          const laneRight = [-Infinity, -Infinity];
+          let lastCenter = -Infinity;
+          let lastHalf = 0;
+          let lastLane = 1;
+          placedKids.forEach(kid => {
+            let left: number;
+            let lane: number;
+            if (kid.leaf) {
+              lane = 1 - lastLane;
+              const half = kid.width / 2;
+              const center = Math.max(laneRight[lane] + GAP + half, lastCenter + Math.max(lastHalf, half) + LINE_CLEAR, half);
+              left = center - half;
+              laneRight[lane] = center + half;
+            } else {
+              // A child with a family of its own takes both levels, so nothing sits over its family.
+              lane = 0;
+              left = Math.max(laneRight[0] + GAP, laneRight[1] + GAP, lastCenter + LINE_CLEAR, 0);
+              laneRight[0] = laneRight[1] = left + kid.width;
+            }
+            lefts.push(left);
+            lanes.push(lane);
+            lastCenter = left + kid.anchor;
+            lastHalf = kid.leaf ? kid.width / 2 : 0;
+            lastLane = lane;
+          });
+        }
+        const centers = placedKids.map((kid, index) => lefts[index] + kid.anchor);
+        const rowRight = Math.max(...placedKids.map((kid, index) => lefts[index] + kid.width));
+        const blockCenter = (centers[0] + centers[centers.length - 1]) / 2;
+        const shift = Math.max(0, blockW / 2 - blockCenter);
+        width = Math.max(rowRight + shift, blockCenter + shift + blockW / 2);
+        blockLeft = blockCenter + shift - blockW / 2;
+        const barY = blockH + STEM;
+        const stemX = blockCenter + shift;
+        lines.push({ x1: stemX, y1: blockH, x2: stemX, y2: barY });
+        if (placedKids.length > 1) lines.push({ x1: centers[0] + shift, y1: barY, x2: centers[centers.length - 1] + shift, y2: barY });
+        placedKids.forEach((kid, index) => {
+          const top = barY + DROP + lanes[index] * (BOX_H + LANE_GAP);
+          const dx = lefts[index] + shift;
+          lines.push({ x1: centers[index] + shift, y1: barY, x2: centers[index] + shift, y2: top });
+          kid.boxes.forEach(box => boxes.push({ ...box, x: box.x + dx, y: box.y + top }));
+          kid.lines.forEach(line => lines.push({ x1: line.x1 + dx, y1: line.y1 + top, x2: line.x2 + dx, y2: line.y2 + top }));
+          height = Math.max(height, top + kid.height);
+        });
       }
 
-      // Each row is centred in the node's width; row 2 onwards sits below the full height of the row above.
-      let rowY = currentY + node.height + LEVEL_GAP;
-      const placed = node.rows.map(row => {
-        let curX = leftX + (node.width - rowWidth(row)) / 2;
-        row.forEach(child => {
-          assignCoordinates(child, curX, rowY);
-          curX += child.width + NODE_GAP;
-        });
-        const y = rowY;
-        rowY += rowHeight(row) + LEVEL_GAP;
-        return { row, y };
+      const center = blockLeft + blockW / 2;
+      stack.forEach((member, index) => {
+        const y = index * (BOX_H + COUPLE_GAP);
+        boxes.push({ ...member, x: center, y, w: blockW, h: BOX_H, depth, spouse: index > 0 });
+        if (index) lines.push({ x1: center, y1: y - COUPLE_GAP, x2: center, y2: y });
       });
-
-      // Center parent over its first row of children
-      const firstRow = node.rows[0];
-      node.x = (firstRow[0].x + firstRow[firstRow.length - 1].x) / 2;
-
-      // Wrapped rows are joined by a trunk down the left side, clear of the cards.
-      const trunkX = Math.min(...node.rows.map(row => leftX + (node.width - rowWidth(row)) / 2)) - NODE_GAP / 2;
-      const parentBottomY = node.y + node.height / 2;
-      placed.forEach(({ row, y }, index) => {
-        const midY = y - node.height / 2 - LEVEL_GAP / 2;
-        const childPoints = row.map((c) => ({ x: c.x, y: c.y - c.height / 2 }));
-        const xs = childPoints.map(point => point.x);
-        const wrappedRows = node.rows.length > 1;
-        connections.push(index === 0 ? {
-          parentX: node.x,
-          parentY: parentBottomY,
-          midY,
-          minChildX: Math.min(...xs, wrappedRows ? trunkX : Infinity),
-          maxChildX: Math.max(...xs),
-          childPoints,
-        } : {
-          parentX: trunkX,
-          parentY: placed[index - 1].y - node.height / 2 - LEVEL_GAP / 2,
-          midY,
-          minChildX: Math.min(trunkX, ...xs),
-          maxChildX: Math.max(...xs),
-          childPoints,
-        });
-      });
+      return { width, height, anchor: center, boxes, lines, leaf: stack.length === 1 && !placedKids.length };
     };
-
-    assignCoordinates(root, PADDING + LEFT_GEN_OFFSET, PADDING + 10);
-
-    const totalWidth = Math.max(340, root.width + PADDING * 2 + LEFT_GEN_OFFSET);
-    const totalHeight = root.subtreeHeight + PADDING * 2 + 10;
-
-    return { root, connections, totalWidth, totalHeight, maxDepth, wrapped };
+    return { tree: place(rootPerson, 0, new Set()), label };
   };
 
-  const rowWidth = (row: LayoutNode[]) => row.reduce((sum, c) => sum + c.width, 0) + Math.max(0, row.length - 1) * NODE_GAP;
-  const rowHeight = (row: LayoutNode[]) => Math.max(...row.map(c => c.subtreeHeight));
-  const stackHeight = (ownHeight: number, rows: LayoutNode[][]) => ownHeight + rows.reduce((sum, row) => sum + LEVEL_GAP + rowHeight(row), 0);
-  /** Splits siblings into rows no wider than WRAP_WIDTH (a single very wide subtree keeps its own row). */
-  const wrapRows = (children: LayoutNode[]) => {
-    const rows: LayoutNode[][] = [];
-    for (const child of children) {
-      const row = rows[rows.length - 1];
-      if (row && rowWidth([...row, child]) <= WRAP_WIDTH) row.push(child);
-      else rows.push([child]);
-    }
-    // Balance the rows so the last one is not left nearly empty.
-    if (rows.length > 1) {
-      const perRow = Math.ceil(children.length / rows.length);
-      const balanced: LayoutNode[][] = [];
-      for (let i = 0; i < children.length; i += perRow) balanced.push(children.slice(i, i + perRow));
-      if (balanced.length === rows.length && balanced.every(row => row.length === 1 || rowWidth(row) <= WRAP_WIDTH)) return balanced;
-    }
-    return rows;
-  };
+  let { tree, label } = build(null);
+  let surname = '';
+  if (tree.width > PAGE_WIDTH) {
+    surname = familySurname([rootPerson.name, ...nodes.map(node => node.name || '')]);
+    if (surname) ({ tree, label } = build(surname));
+  }
+  const top = PADDING + (surname ? SURNAME_LINE : 0);
+  const boxes = tree.boxes.map(box => ({ ...box, x: box.x + PADDING, y: box.y + top }));
+  const lines = tree.lines.map(line => ({ x1: line.x1 + PADDING, y1: line.y1 + top, x2: line.x2 + PADDING, y2: line.y2 + top }));
+  const totalWidth = Math.max(compact ? 0 : 340, tree.width + PADDING * 2);
+  const totalHeight = tree.height + top + PADDING;
 
-  const { root, connections, totalWidth, totalHeight, maxDepth, wrapped } = buildLayoutTree();
-
+  // Generation labels only make sense when each generation sits on one level.
+  const generationTops = new Map<number, Set<number>>();
+  boxes.forEach(box => {
+    if (box.depth > 0 && !box.spouse) generationTops.set(box.depth, (generationTops.get(box.depth) ?? new Set()).add(box.y));
+  });
+  const generationsLevel = [...generationTops.values()].every(tops => tops.size === 1);
+  const labelOffset = showGenerationLabels && generationsLevel && generationTops.size ? 56 : 0;
 
   const odiaDigits = ['୦', '୧', '୨', '୩', '୪', '୫', '୬', '୭', '୮', '୯'];
-  const toOdiaGen = (num: number) =>
-    String(num)
-      .split('')
-      .map((d) => odiaDigits[parseInt(d, 10)] ?? d)
-      .join('');
+  const toOdia = (num: number) => String(num).split('').map(d => odiaDigits[Number(d)] ?? d).join('');
 
-  // Helper to render all nodes recursively
-  const renderSvgNode = (node: LayoutNode) => {
-    const isRoot = node.id === 'root-rt-node';
-    const cardWidth = isRoot
-      ? Math.min(node.width, Math.max(200, maxNodeWidth + 40))
-      : Math.min(node.width - 4, maxNodeWidth);
-    const cardHeight = node.height;
-    const isApp = node.isApplicant;
-    const isDec = node.isDeceased;
-    const displayNameLen = (node.name || '').length;
-    const nameFontSize = isRoot
-      ? displayNameLen > 24 ? '10.5px' : '12px'
-      : displayNameLen > 18 ? '9.5px' : '10.5px';
+  const deadMark = (x: number, y: number) => <g>
+    <path d={`M${x} ${y - 1.5} l4 5.5 l7.5 -11`} fill="none" stroke="#0f172a" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx={x + 4} cy={y + 0.2} r={1.1} fill="#0f172a" />
+  </g>;
 
-    return (
-      <g key={node.id} className="transition-all select-none">
-        {/* Node Box or Border */}
-        {isRoot ? (
-          <rect
-            x={node.x - cardWidth / 2}
-            y={node.y - cardHeight / 2}
-            width={cardWidth}
-            height={cardHeight}
-            rx={4}
-            fill="#f8fafc"
-            stroke="#0f172a"
-            strokeWidth={1.8}
-          />
-        ) : (
-          <rect
-            x={node.x - cardWidth / 2}
-            y={node.y - cardHeight / 2}
-            width={cardWidth}
-            height={cardHeight}
-            rx={4}
-            fill={isApp ? '#fef3c7' : isDec ? '#f8fafc' : '#ffffff'}
-            stroke={isApp ? '#d97706' : isDec ? '#94a3b8' : '#334155'}
-            strokeWidth={isApp ? 1.5 : 1.2}
-            strokeDasharray={isDec && !isRoot ? '3,2' : undefined}
-          />
-        )}
-
-        {/* Name Text */}
-        <text
-          x={node.x}
-          y={node.y - (isRoot ? 4 : 3)}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill="#0f172a"
-          fontSize={nameFontSize}
-          fontWeight={isRoot || isApp ? 'bold' : '600'}
-        >
-          {isDec && !isRoot ? '† ' : ''}
-          {isApp ? '★ ' : ''}
-          {node.name}
-        </text>
-
-        {/* Relationship and Status text */}
-        <text
-          x={node.x}
-          y={node.y + (isRoot ? 11 : 9)}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill={isDec ? '#475569' : '#334155'}
-          fontSize={isRoot ? '9px' : '8.5px'}
-          fontWeight="500"
-        >
-          {isRoot ? (
-            node.relationship
-          ) : (
-            `(${node.relationship}) ${node.statusVerified === false ? '[ଯାଞ୍ଚ ବାକି]' : isDec ? '[ମୃତ]' : isApp ? '[ଆବେଦନ]' : '[ଜୀବିତ]'}`
-          )}
-        </text>
-      </g>
-    );
+  const renderBox = (box: Box) => {
+    const name = label(box);
+    const pending = showPending && box.statusVerified === false;
+    const nameSize = box.isRoot ? (visibleLength(name) > 24 ? 10.5 : 12) : (visibleLength(name) > 18 ? 9.5 : 10.5);
+    const textX = box.x + (box.isDeceased ? MARK_SPACE / 2 : 0);
+    const nameY = box.y + (box.isRoot && !pending ? BOX_H / 2 : BOX_H / 2 - 6);
+    return <g key={box.id} className="select-none">
+      <rect x={box.x - box.w / 2} y={box.y} width={box.w} height={box.h} rx={4}
+        fill={box.isApplicant ? '#fef3c7' : '#ffffff'}
+        stroke={box.isApplicant ? '#d97706' : '#1e293b'}
+        strokeWidth={box.isApplicant ? 1.6 : box.isRoot ? 1.6 : 1.1}
+        strokeDasharray={box.isDeceased ? '4,3' : undefined} />
+      {box.isDeceased && deadMark(textX - textEm(name) * nameSize / 2 - MARK_SPACE + 2, nameY)}
+      <text x={textX} y={nameY} textAnchor="middle" dominantBaseline="central" fill="#0f172a" fontSize={`${nameSize}px`}
+        fontWeight={box.isRoot || box.isApplicant ? 'bold' : '600'}>{name}</text>
+      {(!box.isRoot || pending) && <text x={box.x} y={box.y + BOX_H / 2 + 8} textAnchor="middle" dominantBaseline="central"
+        fill="#334155" fontSize="8.5px" fontWeight="500">
+        {box.relationship}
+        {pending && <tspan className="print:hidden" fill="#b45309">{box.relationship ? ' · ' : ''}ଯାଞ୍ଚ ବାକି</tspan>}
+      </text>}
+    </g>;
   };
 
-  // Flatten all nodes for SVG rendering
-  const allNodes: LayoutNode[] = [];
-  const collectNodes = (n: LayoutNode) => {
-    allNodes.push(n);
-    n.children.forEach(collectNodes);
-  };
-  collectNodes(root);
-
-  const left = compact ? Math.min(...allNodes.map(node => node.x - node.width / 2)) - 8 : 0;
-  const right = compact ? Math.max(...allNodes.map(node => node.x + node.width / 2)) + 8 : totalWidth;
-  const top = compact ? root.y - root.height / 2 - 8 : 0;
-  const bottom = compact ? Math.max(...allNodes.map(node => node.y + node.height / 2)) + 8 : totalHeight;
-  const graphic = (
-        <svg
-          viewBox={`${left} ${top} ${right - left} ${bottom - top}`}
-          width={right - left}
-          height={bottom - top}
-          className="overflow-visible block mx-auto font-sans"
-          style={{ maxWidth: '100%', ...(compact ? { height: 'auto' } : {}) }}
-        >
-          {/* Defs for arrowheads and markers */}
-          <defs>
-            <marker
-              id="genealogy-dot"
-              viewBox="0 0 6 6"
-              refX="3"
-              refY="3"
-              markerWidth="4"
-              markerHeight="4"
-            >
-              <circle cx="3" cy="3" r="2.5" fill="#1e293b" />
-            </marker>
-          </defs>
-
-          {/* SVG Vector Connections (Orthogonal tree bus-bars) */}
-          {connections.map((conn, idx) => (
-            <g key={`conn-${idx}`}>
-              {/* Parent vertical drop line to bus bar */}
-              <line
-                x1={conn.parentX}
-                y1={conn.parentY}
-                x2={conn.parentX}
-                y2={conn.midY}
-                stroke="#1e293b"
-                strokeWidth={1.5}
-              />
-              {/* Junction dot on parent stem */}
-              <circle cx={conn.parentX} cy={conn.midY} r={2} fill="#1e293b" />
-
-              {/* Horizontal crossbar spanning from first child to last child */}
-              {conn.childPoints.length > 1 && (
-                <line
-                  x1={conn.minChildX}
-                  y1={conn.midY}
-                  x2={conn.maxChildX}
-                  y2={conn.midY}
-                  stroke="#1e293b"
-                  strokeWidth={1.5}
-                />
-              )}
-
-              {/* Vertical lines dropping to each child */}
-              {conn.childPoints.map((cp, cIdx) => (
-                <g key={`child-line-${cIdx}`}>
-                  <line
-                    x1={cp.x}
-                    y1={conn.midY}
-                    x2={cp.x}
-                    y2={cp.y}
-                    stroke="#1e293b"
-                    strokeWidth={1.5}
-                  />
-                  {/* Junction dot at horizontal bar connection */}
-                  <circle cx={cp.x} cy={conn.midY} r={2} fill="#1e293b" />
-                </g>
-              ))}
-            </g>
-          ))}
-
-          {/* Optional Left Margin Generation Markers (କ୍ର.ନଂ ୧, ୨, ୩...) */}
-          {/* Generation labels assume one row per generation; hidden once rows wrap. */}
-          {showGenerationLabels && !wrapped &&
-            Array.from({ length: maxDepth }, (_, idx) => {
-              const genNum = idx + 1;
-              const genY = PADDING + 10 + genNum * (NODE_HEIGHT + LEVEL_GAP);
-              return (
-                <text
-                  key={`gen-label-${genNum}`}
-                  x={10}
-                  y={genY}
-                  dominantBaseline="central"
-                  fill="#334155"
-                  fontSize="10px"
-                  fontWeight="700"
-                >
-                  {`କ୍ର.ନଂ ${toOdiaGen(genNum)}`}
-                </text>
-              );
-            })}
-
-          {/* Render All Tree Nodes */}
-          {allNodes.map(renderSvgNode)}
-        </svg>
-  );
+  const minX = compact ? Math.min(...boxes.map(box => box.x - box.w / 2)) - 8 : 0;
+  const maxX = compact ? Math.max(...boxes.map(box => box.x + box.w / 2)) + 8 : totalWidth;
+  const minY = compact ? (surname ? PADDING : Math.min(...boxes.map(box => box.y)) - 8) : 0;
+  const maxY = compact ? Math.max(...boxes.map(box => box.y + box.h)) + 8 : totalHeight;
+  const left = minX - labelOffset;
+  const graphic = <svg viewBox={`${left} ${minY} ${maxX - left} ${maxY - minY}`} width={maxX - left} height={maxY - minY}
+    className="overflow-visible block mx-auto font-sans" style={{ maxWidth: '100%', ...(compact ? { height: 'auto' } : {}) }}
+    data-genealogy-tree={surname ? 'first-names' : 'full-names'}>
+    {surname && <text x={(minX + maxX) / 2} y={PADDING + 8} textAnchor="middle" dominantBaseline="central" fill="#0f172a"
+      fontSize="10.5px" fontWeight="600">{`ଉପନାମ (Surname): ${surname}`}</text>}
+    {lines.map((line, index) => <line key={`line-${index}`} {...line} stroke="#1e293b" strokeWidth={1.3} />)}
+    {labelOffset > 0 && [...generationTops.entries()].map(([depth, tops]) =>
+      <text key={`gen-${depth}`} x={left + 6} y={[...tops][0] + BOX_H / 2} dominantBaseline="central" fill="#334155" fontSize="10px" fontWeight="700">
+        {`କ୍ର.ନଂ ${toOdia(depth)}`}
+      </text>)}
+    {boxes.map(renderBox)}
+  </svg>;
   return <div className={`w-full overflow-hidden ${className}`}>
     {compact ? graphic : <AutoFitScaleContainer maxHeight={280} className="w-full">{graphic}</AutoFitScaleContainer>}
   </div>;

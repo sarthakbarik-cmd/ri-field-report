@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { RevenueLineGenealogyTree } from '../common/RevenueLineGenealogyTree';
+import { RevenueLineGenealogyTree, genealogyRootState } from '../common/RevenueLineGenealogyTree';
 import { correlationKeys, plotKey, plotLabel, type PreSettlementCase, type Row } from '../../utils/preSettlementMutation';
 
 const unknown = 'ଯାଞ୍ଚ ହୋଇନାହିଁ';
@@ -78,7 +78,7 @@ export function PreSettlementReport({ record, submission, targetId }: { record: 
           <h3>{side === 'seller' ? 'ବିକ୍ରେତାଙ୍କ ବଂଶାବଳୀ' : 'କ୍ରେତାଙ୍କ ବଂଶାବଳୀ'}</h3>
           {record.families.filter(family => family.side === side).map(family => <div key={family.id}>
             <p>{joined(family.tree.root,family.status,family.status === 'Deceased' ? family.deathDate : '',family.proof)}</p>
-            {family.tree.root.trim() && <RevenueLineGenealogyTree rootName={family.tree.root} rootSubtitle={value(family.status)}
+            {family.tree.root.trim() && <RevenueLineGenealogyTree rootName={family.tree.root} rootSubtitle={value(family.status)} rootState={genealogyRootState(family.status)}
               nodes={family.tree.members.some(member => member.name.trim())
                 ? family.tree.members.filter(member => member.name.trim()).map(member => ({ ...member, statusVerified: Boolean(member.statusVerified), age: Number(member.age) || undefined }))
                 : [{ id: `${family.id}-blank`, name: '________', relationship: '—', statusVerified: false }]}

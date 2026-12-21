@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { PersonSharedFields } from '../../types';
 import { HEIR_RELATIONSHIPS, HeirEntryHeader, HeirMemberCard, HeirTreePreview, quickHeirPreset, type DeceasedSex } from '../common/HeirEntryControls';
-import { RevenueLineGenealogyTree, type GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
+import { RevenueLineGenealogyTree, genealogyRootState, type GenericGenealogyNode } from '../common/RevenueLineGenealogyTree';
 import { RtGenealogyVaultModal } from '../common/RtGenealogyVaultModal';
 import { useAuth } from '../../lib/AuthContext';
 import { convertSavedToLegalHeirs } from '../../services/rtGenealogyRegistryService';
@@ -50,7 +50,7 @@ export function LrmsGenealogy({ language, family, onChange, required = false, ev
       {user && <button type="button" className="rounded-lg border px-3 py-2" onClick={() => setVault(true)}>
         {t('Browse RT Genealogy Vault', 'ବଂଶାବଳୀ ଭଣ୍ଡାର ଦେଖନ୍ତୁ')}
       </button>}
-       {evidence ? <RevenueLineGenealogyTree rootName={family.root} rootSubtitle={rootStatus || 'ଯାଞ୍ଚ ବାକି'}
+       {evidence ? <RevenueLineGenealogyTree rootName={family.root} rootSubtitle={rootStatus || 'ଯାଞ୍ଚ ବାକି'} rootState={genealogyRootState(rootStatus)}
         nodes={family.members.filter(member => member.name.trim()).map(member => ({
           ...member, statusVerified: Boolean(member.statusVerified), age: Number(member.age) || undefined,
         }))} compact /> : <HeirTreePreview rootName={family.root} members={family.members} />}
