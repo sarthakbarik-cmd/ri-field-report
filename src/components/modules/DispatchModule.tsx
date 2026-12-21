@@ -502,14 +502,18 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
 
   function letterTable(block: Extract<LetterBlock, { kind: 'table' }>, key: number) {
     const table = dispatchTable(block);
+    // Wide tables (six columns or more, like the land schedule) wrap inside their cells instead of running off the page.
+    const wide = table.headings.length >= 6;
+    const cellPad = wide ? 'px-1.5 py-1' : 'p-2';
+    const wrap = wide ? { overflowWrap: 'anywhere' as const } : undefined;
     return <div className="overflow-x-auto" key={key}>
       <table className="w-full border-collapse text-sm">
         <thead className="bg-slate-100">
           {table.groups && <tr>{table.groups.map((group, column) => <th key={column} colSpan={4} className="border p-2 text-center">{group}</th>)}</tr>}
-          <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className="border p-2">{heading}</th>)}</tr>
+          <tr>{table.headings.map((heading, column) => <th key={column} scope="col" className={`border ${cellPad}`} style={wrap}>{heading}</th>)}</tr>
         </thead>
         <tbody>{table.rows.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, column) =>
-          <td key={column} className={block.witness ? 'h-12 border p-2' : 'border p-2'}>{cell}</td>)}</tr>)}</tbody>
+          <td key={column} className={`${block.witness ? 'h-12 ' : ''}border ${cellPad}`} style={wrap}>{cell}</td>)}</tr>)}</tbody>
       </table>
     </div>;
   }

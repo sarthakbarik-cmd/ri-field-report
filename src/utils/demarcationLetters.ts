@@ -64,9 +64,11 @@ export function demarcationLetter(step: DemarcationStep, values: DemarcationValu
   const time = writtenValue({ label: '', kind: 'time', calendar: '' }, values.time, odia);
   const referenceDate = values.referenceDate ? writtenValue({ label: '', kind: 'date', calendar: '' }, values.referenceDate, odia) : '';
   const when = odia ? `ତାରିଖ ${date}${time ? ` ସମୟ ${time}` : ''}ରେ` : `on ${date}${time ? ` at ${time}` : ''}`;
+  // The Tahasildar's "Schedule of Lands": Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T.
+  const landRow = [odia ? '୧' : '1', values.village, values.khata, values.plot, values.kisam ?? '', values.area ?? '', values.applicant];
   const land = odia
-    ? table(['ମୌଜା', 'ଖାତା ନଂ', 'ପ୍ଲଟ ନଂ', 'ରକବା', 'କିସମ'], [[values.village, values.khata, values.plot, values.area ?? '', values.kisam ?? '']])
-    : table(['Mouza', 'Khata No.', 'Plot No.', 'Area', 'Kisam'], [[values.village, values.khata, values.plot, values.area ?? '', values.kisam ?? '']]);
+    ? `ଜମି ବିବରଣୀ:\n\n${table(['କ୍ର.ନଂ', 'ମୌଜା', 'ଖାତା ନଂ', 'ପ୍ଲଟ ନଂ', 'କିସମ', 'ରକବା (ଏକର)', 'ରେକର୍ଡ ପ୍ରଜାଙ୍କ ନାମ'], [landRow])}`
+    : `Schedule of Lands:\n\n${table(['Sl. No.', 'Mouza', 'Khata No.', 'Plot No.', 'Kissam', 'Area (in acres)', 'Name of R.T.'], [landRow])}`;
   const reference = odia
     ? `ସୂତ୍ର: ତହସିଲଦାର, ${values.tahasil || blank}ଙ୍କ ପତ୍ର ନଂ ${values.reference || blank}${referenceDate ? ` ତାରିଖ ${referenceDate}` : ''}`
       + `, LI ମାମଲା ନଂ ${values.liCaseNo || blank}${values.sl ? ` (ଆମ କ୍ର.ନଂ ${values.sl})` : ''}`

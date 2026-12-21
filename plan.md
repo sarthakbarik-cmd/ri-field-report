@@ -83,6 +83,9 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
   - **Map for reference only:** an "Open on map" button shows the case plot on the village map (the Land Search map the app already has), so you can see the plots around it. Boundary tenants are still typed by hand into the four direction boxes.
   - Dropped 21 Dec: finding boundary tenants automatically from the map and Bhulekh.
 
+- [ ] **Polish after your check** (started 21 Dec; you are checking the whole section and sending notes):
+  - [x] Land schedule in the police letter and both notices as the Tahasildar's "Schedule of Lands" table: Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T. (built 21 Dec, not yet pushed)
+
 ## 3. Legal heir and Column 2 fixes (one batch)
 - [ ] Aadhaar optional
 - [ ] Report fits on one page / clean page break
