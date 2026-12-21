@@ -6,13 +6,13 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 
 ## 1. Genealogy tree lines (top priority)
 - The tree is shared, so one fix changes it on every screen: Legal heir, Column 2, PPAS / Farmer verification, LRMS, Pre-settlement.
-- Agreed 21 Dec from your two hand-drawn examples:
-  - [~] **Couples:** the wife's (or husband's) box sits under the person, joined by a short line. The children hang from the bar below the wife. The same applies to every generation, e.g. a married son with his wife under him and their children below.
-  - [~] **Small families:** children in one straight row, all at the same height.
-  - [~] **Large families:** when one row doesn't fit the page, the drops alternate short and long, so neighbouring boxes sit at two heights and overlap sideways without touching. A child's own family hangs below that child.
-  - [~] **Very large families** (even alternating doesn't fit): first names only, with the family surname printed once above the tree; anyone with a different surname keeps the full name.
-  - [~] **Look:** solid boxes for the living, dashed boxes for the dead; dead people get a tick mark with a dot low in the V before the name (replaces †).
-  - [~] **Box text:** only the name and the relationship. No [ମୃତ] / [ଜୀବିତ], no father's name, no year of death. The applicant keeps a coloured border without the [ଆବେଦନ] word; "verification pending" shows on screen only, never on print.
+- Agreed 21 Dec from your two hand-drawn examples. Live 21 Dec (959e57d):
+  - [x] **Couples:** the wife's (or husband's) box sits under the person, joined by a short line. The children hang from the bar below the wife. The same applies to every generation, e.g. a married son with his wife under him and their children below.
+  - [x] **Small families:** children in one straight row, all at the same height.
+  - [x] **Large families:** when one row doesn't fit the page, the drops alternate short and long, so neighbouring boxes sit at two heights and overlap sideways without touching. A child's own family hangs below that child.
+  - [x] **Very large families** (even alternating doesn't fit): first names only, with the family surname printed once above the tree; anyone with a different surname keeps the full name.
+  - [x] **Look:** solid boxes for the living, dashed boxes for the dead; dead people get a tick mark with a dot low in the V before the name (replaces †).
+  - [x] **Box text:** only the name and the relationship. No [ମୃତ] / [ଜୀବିତ], no father's name, no year of death. The applicant keeps a coloured border without the [ଆବେଦନ] word; "verification pending" shows on screen only, never on print.
 
 ## 2. Demarcation: unfinished parts
 - [x] Part A: own workspace linked to the Office Desk (live 16 Dec)
