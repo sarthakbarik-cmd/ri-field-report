@@ -111,7 +111,14 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [ ] "Refine" on a saved format reopens it the same way.
 - [ ] **Formats tab in Office Desk** (next to Inward and Outward): every format by Category, each with a preview and its blanks highlighted; Use (opens Compose with it), Refine, Rename/Category, Delete (asks first); shows which register letter it was made from and how many letters used it.
 - [ ] Where formats are picked: the Compose "Start from" row (grouped by Category, search, recent first, ଓଡ଼ିଆ | English switch); Reply on an inward letter (suggests that letter's category first); workspace letter steps (e.g. Demarcation "Write from"); the Formats tab.
-- Proposed improvements, discussed 21 Dec, not yet chosen: A. Gemini suggests blanks and anything not blanked is highlighted as fixed text; B. blanks filled from the inward letter, case, Vault family, profile or today's date; C. clear blank names, one blank filled once; D. table rows that repeat; E. optional paragraphs; F. refine any time without changing issued letters; G. formats under a Category with English and Odia versions together.
+- Format improvements A–G (agreed 21 Dec):
+  - [ ] A. Gemini suggests the blanks when a format is made or refined; you confirm each; anything not blanked is highlighted as "stays the same in every letter".
+  - [ ] B. Each blank knows its source: the inward letter (no., date, sender, subject), the workspace case (e.g. demarcation applicant, khata, plot, area, kisam, tenants), the Vault family, your profile, today's date, or typed by hand. Sourced blanks fill themselves.
+  - [ ] C. Clear blank names ("Applicant", "Applicant's father", "Boundary tenant (East)"); a blank used in many places is filled once.
+  - [ ] D. Table rows can be marked "repeats" (plots, tenants, heirs): add rows when filling, or take them from the case.
+  - [ ] E. Paragraphs can be marked "include if needed", with a tick box when filling.
+  - [ ] F. Refine any time, from the Formats tab or "Use as format"; issued letters never change.
+  - [ ] G. Formats belong to a Category, with English and Odia versions of one format kept together.
 
 **3d. Family tree block in letters and reports**
 - [ ] "Insert family tree" in Compose: search RT Vault by name or khata, pick the family; the tree is drawn by the approved tree drawing.
