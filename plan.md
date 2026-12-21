@@ -143,6 +143,14 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
   - [ ] Make a new client secret (the old one can no longer be viewed) and store it as DRIVE_CLIENT_SECRET; the user types it, it is never shown here.
   - [ ] Deploy the driveScans function, then push the app.
 
+**3f. Inward letters: no Next action, no text copy** (agreed 2026-12-21)
+- [x] Gemini reads only sender, reference, letter date, subject, deadline, category (plus a short summary and the meeting/hearing dates the letter fixes, offered for the calendar). No Next action, no transcription.
+- [x] Inward form: Next action box and text-copy box removed.
+- [x] The Drive scan is the letter's copy: View scan / Scan waiting for Drive; other screens open the scan.
+- [x] "Use as format" only on old letters that have a text copy; old text copies stay viewable and printable, nothing deleted.
+- [x] Tasks from new inward letters have no outcome line.
+- Built and committed 2026-12-21, tested with made-up data. Cloud: re-deploy readIncomingLetter (asked together with the Drive deploy).
+
 **Order:** 3a → 3c → 3d (no cloud changes), then 3b (Gemini function update), then 3e (Drive setup).
 
 ## 4. Legal heir and Column 2 fixes (one batch)

@@ -6,20 +6,14 @@ export const MAX_PAGES = 10;
 export const DAILY_LIMIT = 100;
 /** Pasted letter text accepted for reading an outgoing letter or suggesting a format's blanks. */
 export const MAX_PASTED = 40_000;
-export const MAX_TEXT = 60_000;
 const MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 
 const PROMPT = `You are reading an official letter received by a Revenue Inspector's office in Odisha, India.
 The letter may be in Odia, English, or both. Return JSON only, following the schema.
 
-"text": a faithful transcription of the whole letter, page by page, in the original script and language.
-- Do not translate, summarise, correct or reorder anything. Keep line breaks and numbering.
-- Start each page after the first with a line "--- Page N ---".
-- Where a word or number cannot be read with confidence, write [unclear] instead of guessing.
-- Write [signature], [seal: <readable text>], [stamp: <readable text>] or [handwritten: <text>] for those marks.
-- Write tables row by row, separating cells with " | ".
+Read only what is asked below; do not transcribe the letter.
 - Read every digit on its own, Odia digits (୦ ୧ ୨ ୩ ୪ ୫ ୬ ୭ ୮ ୯) included; ୨ and ୬, ୧ and ୯, ୩ and ୬ look alike in some fonts.
-  Copy numbers, dates and years exactly as printed. If you are not sure of a digit, write [unclear] for that number.
+  Copy numbers, dates and years exactly as printed. Where a word or digit cannot be read with confidence, write [unclear] for it.
 
 Register fields, copied from the letter in its own language (empty string if not stated):
 - "sender": the issuing office or officer.
@@ -27,11 +21,13 @@ Register fields, copied from the letter in its own language (empty string if not
 - "letterDate": the letter's date as YYYY-MM-DD.
 - "subject": the subject line.
 - "due": a reply or action deadline stated in the letter, as YYYY-MM-DD. Do not invent one.
-- "nextStep": one short line saying what the letter asks the Revenue Inspector to do.
 - "summary": two or three short sentences in English describing the letter.
 - "language": "or", "en" or "mixed".
 - "pages": the number of pages read.
 - "unclear": true if any [unclear] was written.
+- "events": each meeting, hearing, visit or report date the letter fixes (not the letter's own date), at most 10:
+  "date" as YYYY-MM-DD, "time" as HH:MM (24-hour) or empty, "kind" "event" for a meeting/hearing/visit or "reminder" for something
+  due, "title" a short name in the letter's language (e.g. "Hearing", "ଶୁଣାଣି"), "place" where, or empty. Empty list if none.
 - "category": what kind of matter the letter is about, for filing. Use one of the RI's categories listed below exactly as written
   if one fits; otherwise a new short name of one to three English words (e.g. "Demarcation", "Mutation", "Encroachment").`;
 
@@ -75,12 +71,14 @@ const SCHEMA = {
   type: 'OBJECT',
   properties: {
     sender: { type: 'STRING' }, reference: { type: 'STRING' }, letterDate: { type: 'STRING' }, subject: { type: 'STRING' },
-    due: { type: 'STRING' }, nextStep: { type: 'STRING' }, summary: { type: 'STRING' }, category: { type: 'STRING' },
+    due: { type: 'STRING' }, summary: { type: 'STRING' }, category: { type: 'STRING' },
     language: { type: 'STRING', enum: ['or', 'en', 'mixed'] }, pages: { type: 'INTEGER' }, unclear: { type: 'BOOLEAN' },
-    text: { type: 'STRING' },
+    events: { type: 'ARRAY', items: { type: 'OBJECT', properties: { date: { type: 'STRING' }, time: { type: 'STRING' },
+      kind: { type: 'STRING', enum: ['event', 'reminder'] }, title: { type: 'STRING' }, place: { type: 'STRING' } },
+      required: ['date', 'time', 'kind', 'title', 'place'] } },
   },
-  required: ['sender', 'reference', 'letterDate', 'subject', 'due', 'nextStep', 'summary', 'category', 'language', 'pages', 'unclear', 'text'],
-  propertyOrdering: ['sender', 'reference', 'letterDate', 'subject', 'due', 'nextStep', 'summary', 'category', 'language', 'pages', 'unclear', 'text'],
+  required: ['sender', 'reference', 'letterDate', 'subject', 'due', 'summary', 'category', 'language', 'pages', 'unclear', 'events'],
+  propertyOrdering: ['sender', 'reference', 'letterDate', 'subject', 'due', 'summary', 'category', 'language', 'pages', 'unclear', 'events'],
 };
 
 export class LetterError extends Error {
@@ -127,14 +125,22 @@ const isoDate = value => {
 /** Keeps only the expected fields, with sane lengths and dates. */
 export function cleanReading(raw) {
   const value = raw && typeof raw === 'object' ? raw : {};
-  const text = clip(value.text, MAX_TEXT);
-  if (!text) throw new LetterError('unavailable', 'No text could be read from this letter. Fill in the details by hand.');
+  const sender = clip(value.sender, 300);
+  const subject = clip(value.subject, 500);
+  if (!sender && !subject) throw new LetterError('unavailable', 'The details could not be read from this letter. Fill them in by hand.');
+  const events = (Array.isArray(value.events) ? value.events : []).flatMap(item => {
+    const date = isoDate(item?.date);
+    if (!date) return [];
+    const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(clip(item?.time, 5)) ? clip(item.time, 5) : '';
+    return [{ date, time, kind: item?.kind === 'reminder' ? 'reminder' : 'event', title: clip(item?.title, 100), place: clip(item?.place, 100) }];
+  }).slice(0, 10);
+  const fields = [sender, subject, value.reference, value.summary].map(part => String(part ?? '')).join(' ');
   return {
-    sender: clip(value.sender, 300), reference: clip(value.reference, 200), letterDate: isoDate(value.letterDate),
-    subject: clip(value.subject, 500), due: isoDate(value.due), nextStep: clip(value.nextStep, 300),
+    sender, reference: clip(value.reference, 200), letterDate: isoDate(value.letterDate),
+    subject, due: isoDate(value.due),
     summary: clip(value.summary, 800), category: clip(value.category, 40), language: ['or', 'en', 'mixed'].includes(value.language) ? value.language : 'mixed',
     pages: Number.isInteger(value.pages) && value.pages > 0 ? Math.min(value.pages, MAX_PAGES) : 1,
-    unclear: value.unclear === true || text.includes('[unclear]'), text,
+    unclear: value.unclear === true || fields.includes('[unclear]'), events,
   };
 }
 
@@ -181,7 +187,7 @@ export async function readLetter(request, options) {
     return cleanBlanks(await askGemini([{ text: `${FORMAT_PROMPT}\n\nThe letter:\n${request.text}` }], FORMAT_SCHEMA, 4_096, options), request.text);
   }
   return cleanReading(await askGemini([{ inlineData: { mimeType: request.mimeType, data: request.base64 } }, { text: `${PROMPT}${categoryNote(categories)}` }],
-    SCHEMA, 32_768, options));
+    SCHEMA, 4_096, options));
 }
 
 async function askGemini(parts, schema, maxOutputTokens, { apiKey, model, fetchImpl = fetch, timeoutMs = 100_000, retryDelayMs = 2_000 }) {

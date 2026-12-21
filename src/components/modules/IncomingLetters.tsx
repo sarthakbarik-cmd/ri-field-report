@@ -11,18 +11,19 @@ import type { DriveStatus, WaitingScan } from '../../services/driveScans';
 import type { IncomingDetails, IncomingLetter, IncomingReading } from '../../services/incomingLetters';
 import { printIncomingText } from '../../utils/incomingPrint';
 import { displayDate } from '../../utils/reportSnapshot';
-import { suggestLetterDates } from '../../utils/letterDates';
+import type { SuggestedDate } from '../../utils/letterDates';
 import type { LetterDate } from '../../services/dispatchRegister';
 import { LetterDatesEditor } from '../common/LetterDatesEditor';
 
 const blank = (): IncomingDetails => ({
-  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '', category: '',
+  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', category: '',
 });
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
 const field = 'mt-1 block w-full rounded-lg border border-emerald-900/25 bg-white px-3 py-2 text-sm';
 const button = 'rounded-lg bg-emerald-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 const plain = 'rounded-lg border border-emerald-900/30 px-3 py-2 text-sm disabled:opacity-50';
-const unclearCount = (text: string) => text.split('[unclear]').length - 1;
+/** Letters filed before 3f keep their text copy; newer ones have only the Drive scan. */
+const hasText = (row: IncomingLetter) => Boolean(row.inward && row.textSource && row.textSource !== 'none');
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
 /** Dates that look misread (e.g. ୨୦୨୬ read as ୨୦୨୨): worth checking against the paper. */
@@ -59,7 +60,7 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   onReply?: (row: IncomingLetter) => void;
   /** Categories of outgoing letters, offered with the inward ones. */
   extraCategories?: string[];
-  /** Opens the format maker with this letter's text copy. */
+  /** Opens the format maker with this letter's text copy (only older letters have one). */
   onMakeFormat?: (row: IncomingLetter) => void;
   /** Dispatch letters already issued in reply, by incoming letter id. */
   replies?: Map<string, { year: string; number: number }>;
@@ -70,7 +71,6 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   const [id, setId] = useState(() => crypto.randomUUID());
   const [file, setFile] = useState<File>();
   const [reading, setReading] = useState<IncomingReading>();
-  const [text, setText] = useState('');
   const [dates, setDates] = useState<LetterDate[]>([]);
   const [readState, setReadState] = useState<{ busy?: boolean; message?: string }>({});
   const [paper, setPaper] = useState('');
@@ -140,7 +140,6 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
     setDetails(blank());
     setFile(undefined);
     setReading(undefined);
-    setText('');
     setDates([]);
     setReadState({});
   }
@@ -156,13 +155,12 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
       const result = await readIncomingWithGemini(ready.blob, ready.mimeType, categories);
       if (token !== readToken.current) return;
       setReading(result);
-      setText(result.text);
       setDetails(previous => ({
         ...previous, sender: result.sender, reference: result.reference, subject: result.subject,
-        letterDate: result.letterDate, due: result.due, nextStep: result.nextStep, category: previous.category?.trim() || result.category || '',
+        letterDate: result.letterDate, due: result.due, category: previous.category?.trim() || result.category || '',
       }));
       setReadState({ message: result.unclear
-        ? t('Read. Some words are marked [unclear]: check them against the paper.', 'ପଢ଼ାଗଲା। କିଛି ଶବ୍ଦ [unclear] ଚିହ୍ନିତ: କାଗଜ ସହ ମିଳାନ୍ତୁ।')
+        ? t('Read. Some details are marked [unclear]: check them against the paper.', 'ପଢ଼ାଗଲା। କିଛି ବିବରଣୀ [unclear] ଚିହ୍ନିତ: କାଗଜ ସହ ମିଳାନ୍ତୁ।')
         : t('Read. Check every detail against the paper letter before saving.', 'ପଢ଼ାଗଲା। ସଂରକ୍ଷଣ ପୂର୍ବରୁ କାଗଜ ପତ୍ର ସହ ସମସ୍ତ ବିବରଣୀ ମିଳାନ୍ତୁ।') });
     } catch (error) {
       if (token === readToken.current) setReadState({ message: error instanceof Error ? error.message : String(error) });
@@ -175,8 +173,7 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
     setBusy(true);
     setNotice('');
     try {
-      const source = reading ? 'gemini' : text.trim() ? 'typed' : 'none';
-      const record = await saveIncoming(uid, id, details, { text, source, summary: reading?.summary, unclear: reading?.unclear },
+      const record = await saveIncoming(uid, id, details, { summary: reading?.summary, unclear: reading?.unclear },
         needsPaper ? parseDispatchStart(paper) : null, dates);
       setSaved(record);
       setPaper('');
@@ -206,8 +203,10 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
     ['letterDate', t('Letter date', 'ପତ୍ର ତାରିଖ'), 'date', false],
     ['received', t('Received date', 'ପ୍ରାପ୍ତି ତାରିଖ'), 'date', true],
     ['due', t('Follow-up deadline', 'ପରବର୍ତ୍ତୀ କାର୍ଯ୍ୟର ଶେଷ ତାରିଖ'), 'date', false],
-    ['nextStep', t('Next action', 'ପରବର୍ତ୍ତୀ ପଦକ୍ଷେପ'), 'text', false],
   ] as const;
+  // Meetings, hearings and report dates Gemini found in the letter, offered for the calendar.
+  const suggestions: SuggestedDate[] = (reading?.events ?? []).filter(item => item.date >= dispatchDate() && item.date !== details.due)
+    .map(item => ({ ...item, title: item.title || details.subject.slice(0, 60), text: [item.title, item.time, item.place].filter(Boolean).join(' · ') }));
 
   const driveCard = drive && <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-emerald-900/15 bg-white p-3 text-sm" data-drive-card>
     {drive.connected ? <span>✓ {t('Scans are saved to Google Drive', 'ସ୍କାନ Google Driveରେ ସଂରକ୍ଷିତ ହୁଏ')}{drive.email ? ` · ${drive.email}` : ''}
@@ -231,8 +230,8 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
     {driveCard}
     <section className={panel}>
       <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
-      <p className="text-sm text-slate-700">{t('Choose a PDF or photo. Gemini reads the details and a text copy; the scan goes to your Google Drive when it is connected. Each letter gets an inward number to write on the paper letter.',
-        'PDF ବା ଫଟୋ ବାଛନ୍ତୁ। Gemini ବିବରଣୀ ଓ ପାଠ୍ୟ ପଢ଼ିବ; Google Drive ସଂଯୋଗ ଥିଲେ ସ୍କାନ ଆପଣଙ୍କ Driveକୁ ଯିବ। ପ୍ରତି ପତ୍ରକୁ ଏକ ଆଗମ ସଂଖ୍ୟା ମିଳିବ, ତାହା କାଗଜ ପତ୍ରରେ ଲେଖନ୍ତୁ।')}</p>
+      <p className="text-sm text-slate-700">{t('Choose a PDF or photo. Gemini reads the register details; the scan is kept in your Google Drive. Each letter gets an inward number to write on the paper letter.',
+        'PDF ବା ଫଟୋ ବାଛନ୍ତୁ। Gemini ପଞ୍ଜି ବିବରଣୀ ପଢ଼ିବ; ସ୍କାନ ଆପଣଙ୍କ Google Driveରେ ରହିବ। ପ୍ରତି ପତ୍ରକୁ ଏକ ଆଗମ ସଂଖ୍ୟା ମିଳିବ, ତାହା କାଗଜ ପତ୍ରରେ ଲେଖନ୍ତୁ।')}</p>
       {saved?.inward && <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-950">
         {t(`Saved as Inward No. ${inwardLabel(saved)}. Write this number on the paper letter and file it.`,
           `ଆଗମ ସଂଖ୍ୟା ${inwardLabel(saved)} ରେ ସଂରକ୍ଷିତ। ଏହି ସଂଖ୍ୟା କାଗଜ ପତ୍ରରେ ଲେଖି ଫାଇଲ କରନ୍ତୁ।`)}
@@ -248,7 +247,6 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
               setSaved(undefined);
               // A new letter: drop what was read from the previous one.
               setReading(undefined);
-              setText('');
               setDates([]);
               setDetails(previous => ({ ...blank(), received: previous.received }));
               if (selected) void read(selected);
@@ -271,19 +269,8 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
         {dateWarnings(details).length > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950 sm:col-span-2">
           {t('Check the dates against the paper letter:', 'କାଗଜ ପତ୍ର ସହ ତାରିଖ ମିଳାନ୍ତୁ:')} {dateWarnings(details).join(' ')}
         </p>}
-        <label className="sm:col-span-2">{reading
-          ? t('Text copy (machine transcription: correct anything misread)', 'ପାଠ୍ୟ ପ୍ରତି (ଯନ୍ତ୍ର ଲିପ୍ୟନ୍ତର: ଭୁଲ ପଢ଼ାଯାଇଥିଲେ ସଂଶୋଧନ କରନ୍ତୁ)')
-          : t('Text copy (optional: type or paste the letter)', 'ପାଠ୍ୟ ପ୍ରତି (ଇଚ୍ଛାଧୀନ: ପତ୍ର ଟାଇପ୍ ବା ପେଷ୍ଟ କରନ୍ତୁ)')}
-          <textarea className={field} rows={reading ? 12 : 4} maxLength={MAX_INCOMING_TEXT} value={text} disabled={busy || readState.busy}
-            onChange={event => setText(event.target.value)} />
-        </label>
-        {unclearCount(text) > 0 && <div className="sm:col-span-2">
-          <p className="text-sm text-amber-900">{t(`${unclearCount(text)} part(s) marked [unclear]:`, `${unclearCount(text)}ଟି ଅଂଶ [unclear] ଚିହ୍ନିତ:`)}</p>
-          <MarkedText text={text} />
-        </div>}
         <div className="sm:col-span-2"><LetterDatesEditor id="incoming-dates" dates={dates} onChange={setDates} t={t}
-          suggestions={suggestLetterDates(text, dispatchDate(), { subject: details.subject, villages, odia: /[\u0B00-\u0B7F]/u.test(text) })
-            .filter(item => item.date !== details.due)}
+          suggestions={suggestions}
           intro={t('A meeting, hearing or visit this letter fixes. Saved in the calendar with the letter; the follow-up deadline above is separate.',
             'ଏହି ପତ୍ରରେ ସ୍ଥିର ବୈଠକ, ଶୁଣାଣି ବା ପରିଦର୍ଶନ। ପତ୍ର ସହ କ୍ୟାଲେଣ୍ଡରରେ ରହିବ; ଉପରର ଶେଷ ତାରିଖ ଅଲଗା।')} /></div>
         {needsPaper && <label>{t(`Last paper inward number for ${year}, or 0 for a new series`, `${year} ପାଇଁ କାଗଜ ଆଗମ ପଞ୍ଜିର ଶେଷ ସଂଖ୍ୟା, ବା ନୂଆ କ୍ରମ ପାଇଁ ୦`)}
@@ -291,7 +278,7 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
         </label>}
         <div className="flex flex-wrap gap-2 sm:col-span-2">
           <button type="submit" className={button} disabled={busy || readState.busy}>{t('Save with inward number', 'ଆଗମ ସଂଖ୍ୟା ସହ ସଂରକ୍ଷଣ')}</button>
-          {(file || text || details.subject) && <button type="button" className={plain} disabled={busy} onClick={reset}>{t('Clear', 'ସଫା କରନ୍ତୁ')}</button>}
+          {(file || details.subject) && <button type="button" className={plain} disabled={busy} onClick={reset}>{t('Clear', 'ସଫା କରନ୍ତୁ')}</button>}
         </div>
       </form>
     </section>
@@ -313,13 +300,13 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
               {onStartDemarcation && row.inward && !demarcations?.has(row.id) && /demarc|ସୀମା|ମାପ/iu.test(`${row.subject} ${row.summary ?? ''}`) &&
                 <button type="button" className={plain} disabled={busy} onClick={() => onStartDemarcation(row)}>{t('Start demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଆରମ୍ଭ')}</button>}
               {demarcations?.has(row.id) && <span className="self-center text-xs text-emerald-800">{t('Has a demarcation case', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା ଅଛି')}</span>}
-              {row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy}
+              {hasText(row) && <button type="button" className={plain} disabled={busy}
                 onClick={() => open?.id === row.id ? setOpen(undefined) : void run(async () => setOpen({ id: row.id, text: await readIncomingText(uid, row.id) }))}>
                 {open?.id === row.id ? t('Hide text', 'ପାଠ୍ୟ ଲୁଚାନ୍ତୁ') : t('View text', 'ପାଠ୍ୟ ଦେଖନ୍ତୁ')}
               </button>}
-              {onMakeFormat && row.inward && row.textSource !== 'none' && <button type="button" className={plain} disabled={busy} onClick={() => onMakeFormat(row)}>
+              {onMakeFormat && hasText(row) && <button type="button" className={plain} disabled={busy} onClick={() => onMakeFormat(row)}>
                 {t('Use as format', 'ନମୁନା ଭାବେ ବ୍ୟବହାର')}</button>}
-              {row.inward && <button type="button" className={plain} disabled={busy}
+              {hasText(row) && <button type="button" className={plain} disabled={busy}
                 onClick={() => void run(() => printIncomingText(uid, row, open?.id === row.id ? open.text : undefined))}>
                 {t('Print text copy', 'ପାଠ୍ୟ ପ୍ରତି ପ୍ରିଣ୍ଟ')}
               </button>}

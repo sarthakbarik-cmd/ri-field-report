@@ -11,14 +11,17 @@ export type IncomingDetails = {
   letterDate: string;
   received: string;
   due: string;
-  nextStep: string;
+  /** Only on letters filed before 3f (Gemini no longer suggests a next action). */
+  nextStep?: string;
   /** What the letter is about, for filing (shared with outgoing letters and formats). */
   category?: string;
 };
 
-/** What Gemini read from a letter: register fields plus a transcription. */
-export type IncomingReading = Omit<IncomingDetails, 'received'> & {
-  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean; text: string;
+/** A meeting, hearing or report date Gemini found in a letter, offered for the calendar. */
+export type ReadingEvent = { date: string; time: string; kind: 'event' | 'reminder'; title: string; place: string };
+/** What Gemini read from a letter: register fields only (no transcription is kept). */
+export type IncomingReading = Omit<IncomingDetails, 'received' | 'nextStep'> & {
+  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean; events: ReadingEvent[];
 };
 
 export type IncomingLetter = IncomingDetails & {
@@ -27,7 +30,7 @@ export type IncomingLetter = IncomingDetails & {
   inward?: { year: string; number: number };
   savedAt?: string;
   summary?: string;
-  /** How the text copy was made; absent for letters filed before text copies. */
+  /** How the text copy was made: letters filed from 3f on have none ('none'); the Drive scan is their copy. */
   textSource?: 'gemini' | 'typed' | 'none';
   textLength?: number;
   unclear?: boolean;
@@ -65,13 +68,11 @@ export async function needsPaperInward(uid: string, year: string) {
 }
 
 /**
- * Saves a received letter with the next inward number and its text copy (the letter file itself is not kept).
+ * Saves a received letter with the next inward number. No text copy is kept: the scan goes to Google Drive.
  * Saving twice with the same id returns the first save.
  */
-export async function saveIncoming(uid: string, id: string, details: IncomingDetails, copy: { text: string; source: 'gemini' | 'typed' | 'none'; summary?: string; unclear?: boolean },
+export async function saveIncoming(uid: string, id: string, details: IncomingDetails, reading: { summary?: string; unclear?: boolean },
   lastPaperNumber: number | null, dates: LetterDate[] = []) {
-  const text = copy.text.trim();
-  if (text.length > MAX_INCOMING_TEXT) throw new Error('The text copy is too long to save.');
   if (!details.sender.trim() || !details.subject.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(details.received)) {
     throw new Error('Enter the sender, subject and received date.');
   }
@@ -85,19 +86,18 @@ export async function saveIncoming(uid: string, id: string, details: IncomingDet
     const counter = await transaction.get(counterRef);
     const last = counter.exists() ? counter.get('lastNumber') : lastPaperNumber;
     if (!Number.isSafeInteger(last) || last < 0) throw new Error('Enter the last number in the paper inward register, or 0 for a new series.');
-    const clean = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
+    const clean = Object.fromEntries(Object.entries(details).filter(([key, value]) => key !== 'nextStep' && value !== undefined)
+      .map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
     const record: IncomingLetter = {
       ...clean, id, inward: { year, number: last + 1 }, savedAt: new Date().toISOString(),
-      summary: copy.summary?.trim() ?? '', textSource: text ? copy.source : 'none', textLength: text.length,
-      unclear: Boolean(copy.unclear) || text.includes('[unclear]'),
+      summary: reading.summary?.trim() ?? '', textSource: 'none', textLength: 0, unclear: Boolean(reading.unclear),
     };
     const fixed = cleanLetterDates(dates);
     if (fixed.length) record.dates = fixed;
     transaction.set(counterRef, { lastNumber: last + 1 });
     transaction.set(ref, record);
-    if (text) transaction.set(textRef(uid, id), { text });
     if (clean.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}`), {
-      kind: 'task', title: clean.subject, citizen: '', village: '', outcome: clean.nextStep,
+      kind: 'task', title: clean.subject, citizen: '', village: '', outcome: '',
       visit: '', scheduled: '', due: clean.due, completed: '', incomingLetterId: id,
     });
     // Each date in the letter is its own calendar row (and so reaches the linked calendar app).
