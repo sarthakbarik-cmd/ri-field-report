@@ -128,20 +128,20 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [ ] Which reports get the block: you to name them (Legal Heir report already has the tree).
 
 **3e. Incoming scans in Google Drive, for everyone** (no Firebase Storage, nothing to pay)
-- [ ] One-time "Connect Google Drive" (permission: only files this app creates). The server keeps the connection, so no hourly reconnects.
-- [ ] Each scan is shrunk (about 300 to 500 KB) and saved to "RI Office / Incoming letters / <year>", named like "Inward 45-2026 · Tahasildar 4878.pdf".
-- [ ] "View scan" opens without sign-in (anyone with the link); "Stop link" turns a letter's link off, "New link" makes a fresh one.
-- [ ] If Drive is unreachable or full, the letter is saved at once and the scan waits on the device, retried automatically ("Scan waiting for Drive"). Nothing is lost.
+- [x] One-time "Connect Google Drive" (permission: only files this app creates). The server keeps the connection, so no hourly reconnects.
+- [x] Each scan is shrunk (about 300 to 500 KB) and saved to "RI Office / Incoming letters / <year>", named like "Inward 45-2026 · Tahasildar 4878.pdf".
+- [x] "View scan" opens without sign-in (anyone with the link); "Stop link" turns a letter's link off, "New link" makes a fresh one.
+- [x] If Drive is unreachable or full, the letter is saved at once and the scan waits on the device, retried automatically ("Scan waiting for Drive"). Nothing is lost.
 - [ ] Gemini's text copy is kept alongside, for search and reading.
-- [ ] Outgoing letters stay as saved pages in the app (no Drive copy).
-- [ ] Letters filed since 12 Dec stay text-only; a scan can be attached by hand.
+- [x] Outgoing letters stay as saved pages in the app (no Drive copy).
+- [x] Letters filed since 12 Dec stay text-only; a scan can be attached by hand.
 - Code built and committed 2026-12-21 (e5b0f8a), tested with made-up data; not live yet.
 - Cloud check 2026-12-21 (read only): Drive API already on; consent screen already "In production"; drive.file is a non-sensitive permission, so no Google review.
 - Cloud setup still to do, each step asked first:
   - [x] Added https://revenue.shopodisha.in and https://osrfoa-b23ae.web.app to the sign-in client's JavaScript origins (2026-12-21).
   - [ ] Optional: list the drive.file permission under Data access.
-  - [ ] Make a new client secret (the old one can no longer be viewed) and store it as DRIVE_CLIENT_SECRET; the user types it, it is never shown here.
-  - [ ] Deploy the driveScans function, then push the app.
+  - [x] New client secret stored as DRIVE_CLIENT_SECRET by the user (2026-12-21).
+  - [x] driveScans deployed and app pushed (2026-12-21).
 
 **3f. Inward letters: no Next action, no text copy** (agreed 2026-12-21)
 - [x] Gemini reads only sender, reference, letter date, subject, deadline, category (plus a short summary and the meeting/hearing dates the letter fixes, offered for the calendar). No Next action, no transcription.
@@ -149,7 +149,7 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [x] The Drive scan is the letter's copy: View scan / Scan waiting for Drive; other screens open the scan.
 - [x] "Use as format" only on old letters that have a text copy; old text copies stay viewable and printable, nothing deleted.
 - [x] Tasks from new inward letters have no outcome line.
-- Built and committed 2026-12-21, tested with made-up data. Cloud: re-deploy readIncomingLetter (asked together with the Drive deploy).
+- Built and committed 2026-12-21, tested with made-up data. readIncomingLetter re-deployed and app pushed 2026-12-21.
 
 **Order:** 3a → 3c → 3d (no cloud changes), then 3b (Gemini function update), then 3e (Drive setup).
 
