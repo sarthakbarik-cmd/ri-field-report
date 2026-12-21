@@ -11,7 +11,25 @@ export const letterSteps: LetterStep[] = ['police', 'notice', 'tenants'];
 export const letterField = (step: LetterStep) => `${step}Letter` as 'policeLetter' | 'noticeLetter' | 'tenantsLetter';
 
 export type HistoryEvent = 'started' | 'date-kept' | 'date-changed' | 'adjourned' | 'letter' | 'letter-cancelled' | 'sent-outside'
-  | 'done' | 'not-possible' | 'uploaded' | 'reopened' | 'edited' | 'land-checked';
+  | 'done' | 'not-possible' | 'uploaded' | 'reopened' | 'edited' | 'land-checked' | 'stop-check';
+
+/** Where a boundary tenant's land lies (SOP Annexure-2, item 4). */
+export type Direction = 'east' | 'west' | 'north' | 'south';
+export const directions: Direction[] = ['east', 'west', 'north', 'south'];
+export const directionOdia: Record<Direction, string> = { east: 'ପୂର୍ବ', west: 'ପଶ୍ଚିମ', north: 'ଉତ୍ତର', south: 'ଦକ୍ଷିଣ' };
+export const directionEnglish: Record<Direction, string> = { east: 'East', west: 'West', north: 'North', south: 'South' };
+
+/** Why the case came (SOP 1a–e). */
+export type Ground = 'application' | 'court' | 'police' | 'department' | 'other';
+export const grounds: Ground[] = ['application', 'court', 'police', 'department', 'other'];
+export const groundOdia: Record<Ground, string> = { application: 'ପୋର୍ଟାଲରେ ଆବେଦନ', court: 'ଅଦାଲତର ଆଦେଶ', police: 'ପୋଲିସର ଅନୁରୋଧ',
+  department: 'ଅନ୍ୟ ବିଭାଗ / ସରକାରୀ କାର୍ଯ୍ୟାଳୟର ଅନୁରୋଧ', other: 'ଅନ୍ୟାନ୍ୟ' };
+export const groundEnglish: Record<Ground, string> = { application: 'Application on the portal', court: 'Court order', police: 'Police requisition',
+  department: 'Requisition from another department / office', other: 'Other' };
+
+/** The two SOP rule-4 questions: either "yes" means no demarcation. */
+export type StopCheck = 'injunction' | 'breachOfPeace';
+export const stopChecks: StopCheck[] = ['injunction', 'breachOfPeace'];
 /** One line of the case's history: what happened and when (detail: a date, a letter number, a reason). */
 export type HistoryEntry = { at: string; event: HistoryEvent; step?: LetterStep; detail?: string };
 
@@ -39,8 +57,21 @@ export interface Demarcation {
   plot: string;
   area?: string;
   kisam?: string;
-  /** The boundary tenants, one per line; all of them get one notice. */
+  /** Boundary tenants whose direction is not set yet, one per line (cases from before directions). */
   boundaryTenants?: string;
+  /** Boundary tenants by direction, one per line; all of them get one notice. */
+  tenantsByDirection?: Partial<Record<Direction, string>>;
+  /** The applicant's father's or husband's name and caste (SOP Annexure-2, item 2). */
+  applicantFather?: string;
+  applicantCaste?: string;
+  /** Why the case came, and a few words (court case no., requisition no.). */
+  ground?: Ground;
+  groundNote?: string;
+  /** The police station the intimation goes to. */
+  policeStation?: string;
+  /** SOP rule 4: a court prohibitory / injunction order in force, or a police report of breach of peace. */
+  injunction?: 'yes' | 'no';
+  breachOfPeace?: 'yes' | 'no';
   /** When the land schedule in the application was checked against the record. */
   landChecked?: string;
   /** The date the Tahasildar fixed. */
@@ -68,17 +99,18 @@ export interface Demarcation {
   updatedAt: string;
 }
 
+type ExtraDetails = 'liCaseNo' | 'applicantAddress' | 'area' | 'kisam' | 'boundaryTenants' | 'tenantsByDirection' | 'applicantFather' | 'applicantCaste' | 'ground' | 'groundNote' | 'policeStation';
 export type DemarcationDetails = Pick<Demarcation, 'incomingLetterId' | 'reference' | 'received' | 'applicant' | 'village' | 'khata' | 'plot' | 'tahasildarDate' | 'time'>
-  & Partial<Pick<Demarcation, 'liCaseNo' | 'applicantAddress' | 'area' | 'kisam' | 'boundaryTenants'>>;
+  & Partial<Pick<Demarcation, ExtraDetails>>;
 /** What "Edit details" can change. */
-export type EditableDetails = Partial<Pick<Demarcation, 'liCaseNo' | 'reference' | 'applicant' | 'applicantAddress' | 'village' | 'khata' | 'plot' | 'area' | 'kisam' | 'boundaryTenants'>>;
+export type EditableDetails = Partial<Pick<Demarcation, 'reference' | 'applicant' | 'village' | 'khata' | 'plot' | ExtraDetails>>;
 
 const cases = (uid: string) => collection(db, 'users', uid, 'demarcations');
 const serials = (uid: string, year: string) => doc(db, 'users', uid, 'demarcationYears', year);
 /** Office Desk rows of a case: its day (no suffix) and one task per step. */
 const rowSuffixes = ['', '-date', '-police', '-notices', '-upload'] as const;
 const deskRow = (uid: string, id: string, suffix: typeof rowSuffixes[number]) => doc(db, 'users', uid, 'workDesk', `demarcation-${id}${suffix}`);
-const check = (uid: string) => { if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.'); };
+const checkUser = (uid: string) => { if (auth.currentUser?.uid !== uid) throw new Error('The signed-in account changed.'); };
 const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
 const indiaToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata', dateStyle: 'short' }).format(new Date());
 const plusDays = (date: string, days: number) => {
@@ -91,7 +123,17 @@ const log = (item: Demarcation, entry: Omit<HistoryEntry, 'at'>): HistoryEntry[]
 
 export const slLabel = (item: Pick<Demarcation, 'sl' | 'slYear'>) => item.sl ? `SL ${item.sl}/${item.slYear ?? ''}` : '';
 export const demarcationLabel = (item: Pick<Demarcation, 'time' | 'village'>) => `${item.time ? `${item.time} ` : ''}Demarcation${item.village ? ` · ${item.village}` : ''}`;
-export const tenantList = (item: Pick<Demarcation, 'boundaryTenants'>) => (item.boundaryTenants ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+const lines = (text?: string) => (text ?? '').split('\n').map(line => line.trim()).filter(Boolean);
+/** Every boundary tenant with the direction of their land (none for those not sorted yet). */
+export const directedTenants = (item: Pick<Demarcation, 'boundaryTenants' | 'tenantsByDirection'>) => [
+  ...directions.flatMap(direction => lines(item.tenantsByDirection?.[direction]).map(name => ({ direction: direction as Direction | undefined, name }))),
+  ...lines(item.boundaryTenants).map(name => ({ direction: undefined as Direction | undefined, name })),
+];
+export const tenantList = (item: Pick<Demarcation, 'boundaryTenants' | 'tenantsByDirection'>) => directedTenants(item).map(tenant => tenant.name);
+/** True when SOP rule 4 stops the demarcation. */
+export const demarcationStopped = (item: Pick<Demarcation, 'injunction' | 'breachOfPeace'>) => item.injunction === 'yes' || item.breachOfPeace === 'yes';
+const cleanDirections = (value?: Partial<Record<Direction, string>>) =>
+  Object.fromEntries(directions.map(direction => [direction, lines(value?.[direction]).join('\n')])) as Record<Direction, string>;
 
 /** The letters not yet sent for the current date. */
 export const missingLetters = (item: Demarcation) => letterSteps.filter(step => !item[letterField(step)]);
@@ -168,7 +210,10 @@ const clean = (details: DemarcationDetails): DemarcationDetails => ({
   ...details, reference: details.reference.trim(), applicant: details.applicant.trim(), village: details.village.trim(),
   khata: details.khata.trim(), plot: details.plot.trim(), time: /^\d{2}:\d{2}$/.test(details.time) ? details.time : '',
   liCaseNo: details.liCaseNo?.trim() ?? '', applicantAddress: details.applicantAddress?.trim() ?? '', area: details.area?.trim() ?? '',
-  kisam: details.kisam?.trim() ?? '', boundaryTenants: tenantList(details).join('\n'),
+  kisam: details.kisam?.trim() ?? '', boundaryTenants: lines(details.boundaryTenants).join('\n'),
+  tenantsByDirection: cleanDirections(details.tenantsByDirection), applicantFather: details.applicantFather?.trim() ?? '',
+  applicantCaste: details.applicantCaste?.trim() ?? '', ground: details.ground && grounds.includes(details.ground) ? details.ground : 'application',
+  groundNote: details.groundNote?.trim() ?? '', policeStation: details.policeStation?.trim() ?? '',
 });
 
 /**
@@ -181,7 +226,7 @@ export function startDemarcation(uid: string, id: string, details: DemarcationDe
   if (!fields.village) throw new Error('Enter the village.');
   if (sl !== undefined && (!Number.isSafeInteger(sl) || sl < 1)) throw new Error('The SL number must be a whole number.');
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const ref = doc(cases(uid), id);
     const stored = await transaction.get(ref);
     if (stored.exists()) return { ...stored.data(), id } as Demarcation;
@@ -204,7 +249,7 @@ export function assignMissingSerials(uid: string, rows: Demarcation[]) {
   const missing = rows.filter(item => !item.sl).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   if (!missing.length) return Promise.resolve(0);
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const years = [...new Set(missing.map(item => item.createdAt.slice(0, 4)))];
     const fresh = await Promise.all(missing.map(item => transaction.get(doc(cases(uid), item.id))));
     const counters = await Promise.all(years.map(year => transaction.get(serials(uid, year))));
@@ -227,10 +272,11 @@ export function assignMissingSerials(uid: string, rows: Demarcation[]) {
 
 /** Corrects or completes the case's details (LI number, party, land, boundary tenants). */
 export function updateDemarcationDetails(uid: string, item: Demarcation, details: EditableDetails) {
-  const trimmed = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, key === 'boundaryTenants'
-    ? tenantList({ boundaryTenants: value }).join('\n') : (value ?? '').trim()]));
+  const trimmed = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, key === 'boundaryTenants' ? lines(value as string).join('\n')
+    : key === 'tenantsByDirection' ? cleanDirections(value as Partial<Record<Direction, string>>)
+      : key === 'ground' ? (grounds.includes(value as Ground) ? value : 'application') : String(value ?? '').trim()]));
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next: Demarcation = { ...item, ...trimmed, history: log(item, { event: 'edited' }), updatedAt: new Date().toISOString() };
     if (!next.village) throw new Error('Enter the village.');
     transaction.set(doc(cases(uid), item.id), next);
@@ -238,10 +284,20 @@ export function updateDemarcationDetails(uid: string, item: Demarcation, details
   });
 }
 
+/** SOP rule 4: answers whether a court order or a police report stops the demarcation. */
+export function setStopCheck(uid: string, item: Demarcation, check: StopCheck, answer: 'yes' | 'no') {
+  return runTransaction(db, async transaction => {
+    checkUser(uid);
+    const label = check === 'injunction' ? 'court order' : 'breach of peace';
+    const next: Demarcation = { ...item, [check]: answer, updatedAt: new Date().toISOString(), history: log(item, { event: 'stop-check', detail: `${label}: ${answer}` }) };
+    transaction.set(doc(cases(uid), item.id), next);
+  });
+}
+
 /** The land schedule in the application was checked against the record (null: not yet). */
 export function setLandChecked(uid: string, item: Demarcation, on: string | null) {
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next: Demarcation = { ...item, updatedAt: new Date().toISOString() };
     if (on) { next.landChecked = on; next.history = log(item, { event: 'land-checked', detail: on }); } else delete next.landChecked;
     transaction.set(doc(cases(uid), item.id), next);
@@ -256,7 +312,7 @@ export function fixDemarcationDate(uid: string, item: Demarcation, date: string,
   if (!validDate(date)) throw new Error('Enter the demarcation date.');
   const changed = date !== item.date || (time || '') !== (item.time || '');
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const earlier = [...(item.earlierLetters ?? [])];
     if (changed) for (const step of letterSteps) {
       const letter = item[letterField(step)];
@@ -277,8 +333,9 @@ export function fixDemarcationDate(uid: string, item: Demarcation, date: string,
 export function markDemarcationDone(uid: string, item: Demarcation, doneOn: string, result: 'done' | 'not-possible' = 'done', note = '') {
   if (!validDate(doneOn)) throw new Error('Enter the date.');
   if (result === 'not-possible' && !note.trim()) throw new Error('Enter why it could not be done.');
+  if (result === 'done' && demarcationStopped(item)) throw new Error('A court order or a police report stops this demarcation (SOP rule 4). Mark it "Could not be done" with the reason.');
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next: Demarcation = { ...item, doneOn, result, resultNote: note.trim(), updatedAt: new Date().toISOString(),
       history: log(item, { event: result === 'done' ? 'done' : 'not-possible', detail: [doneOn, note.trim()].filter(Boolean).join(' · ') }) };
     transaction.set(doc(cases(uid), item.id), next);
@@ -290,7 +347,7 @@ export function markDemarcationDone(uid: string, item: Demarcation, doneOn: stri
 export function markDemarcationUploaded(uid: string, item: Demarcation, uploadedOn: string, portalRef: string) {
   if (!validDate(uploadedOn)) throw new Error('Enter the upload date.');
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const inward = item.incomingLetterId ? doc(db, 'users', uid, 'workDesk', `incoming-${item.incomingLetterId}`) : undefined;
     const inwardRow = inward ? await transaction.get(inward) : undefined;
     const next: Demarcation = { ...item, uploadedOn, portalRef: portalRef.trim(), updatedAt: new Date().toISOString(),
@@ -306,7 +363,7 @@ export function markDemarcationUploaded(uid: string, item: Demarcation, uploaded
 /** Undoes step ⑤ or ⑥ pressed by mistake. */
 export function reopenDemarcationStep(uid: string, item: Demarcation, step: 5 | 6) {
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next: Demarcation = { ...item, updatedAt: new Date().toISOString(), history: log(item, { event: 'reopened', detail: step === 5 ? 'field day' : 'upload' }) };
     if (step === 5) { delete next.doneOn; delete next.result; delete next.resultNote; }
     delete next.uploadedOn; delete next.portalRef;
@@ -317,7 +374,7 @@ export function reopenDemarcationStep(uid: string, item: Demarcation, step: 5 | 
 
 /** Removes a case started by mistake, with its Office Desk rows. Letters issued for it stay in the register. */
 export async function deleteDemarcation(uid: string, item: Demarcation) {
-  check(uid);
+  checkUser(uid);
   await Promise.all(rowSuffixes.map(suffix => deleteDoc(deskRow(uid, item.id, suffix))));
   await deleteDoc(doc(cases(uid), item.id));
 }
@@ -326,7 +383,7 @@ export async function deleteDemarcation(uid: string, item: Demarcation) {
 export function markStepSentOutside(uid: string, item: Demarcation, step: LetterStep, date: string) {
   if (!validDate(date)) throw new Error('Enter the date it was sent.');
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next = withLetter(item, step, { year: '', number: 0, date }, 'sent-outside');
     transaction.set(doc(cases(uid), item.id), next);
     writeCaseRows(transaction, uid, next);
@@ -336,7 +393,7 @@ export function markStepSentOutside(uid: string, item: Demarcation, step: Letter
 /** Opens a letter step again ("sent another way" pressed by mistake). An issued letter is cancelled in Dispatch instead. */
 export function clearStepLetter(uid: string, item: Demarcation, step: LetterStep) {
   return runTransaction(db, async transaction => {
-    check(uid);
+    checkUser(uid);
     const next = withLetter(item, step, null, 'letter-cancelled');
     transaction.set(doc(cases(uid), item.id), next);
     writeCaseRows(transaction, uid, next);

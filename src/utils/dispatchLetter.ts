@@ -3,7 +3,7 @@ import { odiaProfileLabels } from './profileOdia';
 import type { DispatchEntry, LetterDraft } from '../services/dispatchRegister';
 
 const labels = {
-  recipient: /^(?:to|ପ୍ରାପ୍ତେଷୁ)(?:\s*[:,：–-]\s*(.*)|\s+((?:the\s+)?tahasildar\b.*))?$/iu,
+  recipient: /^(?:to|ପ୍ରାପ୍ତେଷୁ|ପ୍ରତି)(?:\s*[:,：–-]\s*(.*)|\s+((?:the\s+)?tahasildar\b.*))?$/iu,
   subject: /^(?:sub(?:ject)?\.?|ବିଷୟ)\s*[:：–-]\s*(.*)$/iu,
   reference: /^(?:ref(?:erence)?\.?|ସୂତ୍ର|ସନ୍ଦର୍ଭ)\s*[:：–-]\s*(.*)$/iu,
   enclosure: /^(?:encl(?:osure)?s?\.?|ସଂଲଗ୍ନ)\s*[:：–-]\s*(.*)$/iu,
@@ -11,7 +11,7 @@ const labels = {
 const officeHeader = /^(?:(?:office of (?:the )?revenue inspector|କାର୍ଯ୍ୟାଳୟ(?:ର)?\s*ରାଜସ୍ୱ ନିରୀକ୍ଷକ)|(?:tahasil|ତହସିଲ)\s*[:–-].*(?:district|ଜିଲ୍ଲା))/iu;
 const issueLine = /^(?:letter\s*(?:no\.?|number)|ପତ୍ର\s*ସଂଖ୍ୟା|date|ତାରିଖ)(?=\s*[:：–/_-]|\s+[0-9୦-୯—])/iu;
 const greeting = /^(?:(?:dear\s+)?(?:sir\s*\/\s*madam|sir|madam)|ମହାଶୟ(?:ା)?|ମାନନୀୟ ମହାଶୟ(?:ା)?)\s*[,.:।]?$/iu;
-const signoff = /^(?:yours\s+(?:faithfully|sincerely|truly)|faithfully|sincerely|ବିଶ୍ୱସ୍ତ|ବିନୀତ)\s*[,.:।]?$/iu;
+export const signoff = /^(?:yours\s+(?:faithfully|sincerely|truly)|faithfully|sincerely|(?:ଆପଣଙ୍କ(?:ର)?\s+)?ବିଶ୍ୱସ୍ତ|ବିନୀତ)\s*[,.:।]?$/iu;
 const officerLine = /(?:revenue inspector|ରାଜସ୍ୱ ନିରୀକ୍ଷକ)/iu;
 
 const reportTitle = /^(?:କ୍ଷେତ୍ର\s*ତଦନ୍ତ\s*ପ୍ରତିବେଦନ|field (?:enquiry|inquiry|investigation) report)$/iu;

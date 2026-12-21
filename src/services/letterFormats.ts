@@ -34,3 +34,15 @@ export const suggestedFormatNames = {
   en: ['Demarcation notice', 'Police protection request', 'Birth enquiry report', 'Death enquiry report', 'Report to Tahasildar', 'Encroachment report'],
   or: ['ସୀମା ନିର୍ଦ୍ଧାରଣ ନୋଟିସ', 'ପୋଲିସ ସୁରକ୍ଷା ଅନୁରୋଧ', 'ଜନ୍ମ ତଦନ୍ତ ପ୍ରତିବେଦନ', 'ମୃତ୍ୟୁ ତଦନ୍ତ ପ୍ରତିବେଦନ', 'ତହସିଲଦାରଙ୍କୁ ପ୍ରତିବେଦନ', 'ଜବରଦଖଲ ପ୍ରତିବେଦନ'],
 };
+
+/** Which format each demarcation letter is written from: a saved format's id, or 'standard' for the app's own letter. */
+export type DemarcationFormats = Partial<Record<'police' | 'notice' | 'tenants', string>>;
+const demarcationChoice = (uid: string) => doc(db, 'users', uid, 'preferences', 'demarcationFormats');
+
+export function watchDemarcationFormats(uid: string, receive: (choice: DemarcationFormats) => void, fail: (error: Error) => void) {
+  return onSnapshot(demarcationChoice(uid), snapshot => receive((snapshot.data()?.formats ?? {}) as DemarcationFormats), fail);
+}
+
+export function chooseDemarcationFormat(uid: string, step: 'police' | 'notice' | 'tenants', formatId: string) {
+  return setDoc(demarcationChoice(uid), { formats: { [step]: formatId }, savedAt: new Date().toISOString() }, { merge: true });
+}

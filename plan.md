@@ -16,11 +16,68 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
 
 ## 2. Demarcation: unfinished parts
 - [x] Part A: own workspace linked to the Office Desk (live 16 Dec)
-- [ ] **Part B** (agreed 21 Dec):
-  - **Field-day slip**, always in Odia (we finalise the layout here, from examples you show): one page with SL, LI, date and time, land, party, letter numbers, and the boundary tenants with a present/absent column.
-  - **Spot report filled in:** the app prints your preprinted demarcation report with the case details already filled in. Waiting on a photo or copy of the preprinted form.
+- [~] **Part B** (agreed 21 Dec, revised after reading the SOP). Built 21 Dec, not yet pushed. The field-day slip layout can still change after your examples:
+  - Source: Revenue & DM Dept SOP for demarcation, No. RDM-CHS-PLAN-0001-2025, dated 15 Oct 2025. Your two files, "Demarcation Guidelines" and "demarcation sop", are the same document.
+  - **Spot report = an exact copy of SOP Annexure-2, ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ** (agreed 21 Dec): same title, "Annexure-2" at top right, the same 8 numbered items in the same order and the same Odia wording, the same land table columns, the ଘୋଷଣାନାମା declaration word for word, and the same signature lines. The app only writes the case details into the blanks; anything it doesn't know stays a dotted blank to fill by hand:
+    1. case no.;
+    2. applicant's name, father's / husband's name, caste and address;
+    3. subject / reference;
+    4. boundary tenants present, East / West / North / South, with signature space;
+    5. land schedule table: mouza, tenant, khata, plot, area, kisam, remarks;
+    6. date of enquiry;
+    7. full description box (left blank to write on the spot);
+    then the declaration, signatures of applicant, boundary tenants and witnesses, map attached, officer's name and designation (RI), department officer / police, and Tahasildar.
+  - **Field-day slip**, always in Odia: carries the SOP field checklist below. Layout still to finalise from your examples.
   - **Choose letter formats:** pick which saved format each of the 3 letters uses, remembered.
   - Dropped: print pack button, receipt sheet, printing all slips for a day.
+  - Added from the SOP (agreed 21 Dec):
+    - boundary tenants by direction (East / West / North / South) instead of a plain list;
+    - applicant's father's / husband's name and caste;
+    - why the case came: application on the portal / court order / police requisition / other department / other (SOP 1a–e);
+    - stop checks on the case page before the field day (Done is blocked if either is yes): a court prohibitory or injunction order, or a police report of breach of peace, means no demarcation (SOP 4);
+    - SOP field checklist, printed on the field-day slip: three fixed points (bi-/tri-junction, Mustakil Chanda) with their coordinates, recorded vs measured area of the abutting plots, the parties' statements, geo-tagged photos, trace map signed by all, countersigned by the Revenue Supervisor; upload on the NIC app (SOP 5, 7).
+- [~] **Demarcation letters: layout and wording** (raised 21 Dec; drafts approved 21 Dec; built 21 Dec, not yet pushed):
+  - Layout problems now: "Yours faithfully" prints on the left but the signature on the right; the footer comes straight after the text instead of at the page bottom; the page isn't filled.
+  - Agreed layout, every letter on one full A4 page:
+    - letterhead, then letter no. and date on one line;
+    - To / Sub / Ref (Tahasildar's letter, LI case no., our SL);
+    - body at 12 pt, 1.5 line spacing, justified; the land as a small table;
+    - sign-off block kept together on the right: ଆପଣଙ୍କ ବିଶ୍ୱସ୍ତ / Yours faithfully, signature space, ରାଜସ୍ୱ ନିରୀକ୍ଷକ, circle;
+    - footer always at the bottom of the page;
+    - no "Memo No. / Copy forwarded to" block.
+  - Agreed: both notices say the demarcation goes ahead if someone is absent; the boundary tenants notice has a receipt table to sign.
+  - Wording: "ଚୌହଦୀ ପ୍ରଜା" (the SOP's term) instead of "ଚକଦାର".
+  - **Draft wording (Odia; English mirrors it). Please correct:**
+    - Land table in every letter: ମୌଜା | ଖାତା ନଂ | ପ୍ଲଟ ନଂ | ରକବା | କିସମ
+    - Ref line in every letter: ସୂତ୍ର: ତହସିଲଦାର, {ତହସିଲ}ଙ୍କ ପତ୍ର ନଂ {ref}, LI ମାମଲା ନଂ {li} (ଆମ କ୍ର.ନଂ {sl})
+
+    **1. Police intimation**
+    > ପ୍ରତି, ଭାରପ୍ରାପ୍ତ ଅଧିକାରୀ, {ଥାନା} ଥାନା
+    > ବିଷୟ: ସୀମା ନିର୍ଦ୍ଧାରଣ ସମୟରେ ଶାନ୍ତିଶୃଙ୍ଖଳା ରକ୍ଷା ପାଇଁ ପୋଲିସ ସହାୟତା।
+    > ମହାଶୟ,
+    > ଉପରୋକ୍ତ ବିଷୟ ଓ ସୂତ୍ର ପ୍ରତି ଆପଣଙ୍କ ଦୃଷ୍ଟି ଆକର୍ଷଣ କରାଯାଉଛି। ତହସିଲଦାରଙ୍କ ଆଦେଶ କ୍ରମେ {ଆବେଦନକାରୀ}ଙ୍କ ଆବେଦିତ ନିମ୍ନଲିଖିତ ଜମିର ସୀମା ନିର୍ଦ୍ଧାରଣ ତାରିଖ {date} ସମୟ {time}ରେ ଘଟଣାସ୍ଥଳରେ କରାଯିବ।
+    > [land table]
+    > ସୀମା ନିର୍ଦ୍ଧାରଣ ଶାନ୍ତିପୂର୍ଣ୍ଣ ଭାବେ ସମ୍ପନ୍ନ କରିବା ପାଇଁ ଉକ୍ତ ତାରିଖ ଓ ସମୟରେ ଘଟଣାସ୍ଥଳକୁ ଆବଶ୍ୟକ ପୋଲିସ କର୍ମଚାରୀ ପଠାଇବା ପାଇଁ ଅନୁରୋଧ। ଉକ୍ତ ଜମିରେ ଶାନ୍ତିଭଙ୍ଗର ଆଶଙ୍କା ଥିଲେ ତାହା ନିର୍ଦ୍ଧାରିତ ତାରିଖ ପୂର୍ବରୁ ନିମ୍ନସ୍ୱାକ୍ଷରକାରୀଙ୍କୁ ଜଣାଇବାକୁ ଅନୁରୋଧ, କାରଣ ସେପରି ସ୍ଥଳେ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯାଇପାରିବ ନାହିଁ।
+
+    **2. Notice to the applicant**
+    > ପ୍ରତି, {ଆବେଦନକାରୀ}, ପିତା/ସ୍ୱାମୀ {ନାମ}, {ଠିକଣା}
+    > ବିଷୟ: ଜମି ସୀମା ନିର୍ଦ୍ଧାରଣ ନୋଟିସ।
+    > ଏତଦ୍ୱାରା ଆପଣଙ୍କୁ ଜଣାଯାଉଛି ଯେ, ଆପଣଙ୍କ ଆବେଦନ ଓ ତହସିଲଦାରଙ୍କ ଆଦେଶ କ୍ରମେ ନିମ୍ନଲିଖିତ ଜମିର ସୀମା ନିର୍ଦ୍ଧାରଣ ତାରିଖ {date} ସମୟ {time}ରେ ଘଟଣାସ୍ଥଳରେ କରାଯିବ।
+    > [land table]
+    > ଉକ୍ତ ଦିନ ନିମ୍ନଲିଖିତ କାଗଜପତ୍ର ସହ ଘଟଣାସ୍ଥଳରେ ଉପସ୍ଥିତ ରହିବେ:
+    > ୧. ହାଲ ଖତିୟାନର ନକଲ
+    > ୨. ବନ୍ଦୋବସ୍ତ ନକ୍ସା ବା ପଞ୍ଜୀକୃତ ଦଲିଲ ସହ ସଂଲଗ୍ନ ଟ୍ରେସ ନକ୍ସା
+    > ୩. ପଞ୍ଜୀକୃତ ଦଲିଲ (ଯଦି ଥାଏ)
+    > ଚୌହଦୀ ପ୍ରଜାମାନଙ୍କୁ ମଧ୍ୟ ଏ ବିଷୟରେ ଜଣାଇବାକୁ ଅନୁରୋଧ। ଅନୁପସ୍ଥିତ ରହିଲେ ମଧ୍ୟ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯିବ ଏବଂ ଅନୁପସ୍ଥିତି ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀରେ ଲିପିବଦ୍ଧ କରାଯିବ। ସୀମା ନିର୍ଦ୍ଧାରଣ ପରେ ତଦନ୍ତ ବିବରଣୀ ଓ ଟ୍ରେସ ନକ୍ସାରେ ଉପସ୍ଥିତ ପକ୍ଷମାନଙ୍କ ଦସ୍ତଖତ ନିଆଯିବ।
+
+    **3. Notice to boundary tenants** (one Dispatch number for all)
+    > ପ୍ରତି, ନିମ୍ନ ସାରଣୀରେ ଲିଖିତ ଚୌହଦୀ ପ୍ରଜାମାନେ, ମୌଜା {village}
+    > ବିଷୟ: ଜମି ସୀମା ନିର୍ଦ୍ଧାରଣ ନୋଟିସ (ଚୌହଦୀ ପ୍ରଜାଙ୍କ ପାଇଁ)।
+    > ଏତଦ୍ୱାରା ଜଣାଯାଉଛି ଯେ, {ଆବେଦନକାରୀ}ଙ୍କ ଆବେଦନ ଓ ତହସିଲଦାରଙ୍କ ଆଦେଶ କ୍ରମେ ନିମ୍ନଲିଖିତ ଜମିର ସୀମା ନିର୍ଦ୍ଧାରଣ ତାରିଖ {date} ସମୟ {time}ରେ ଘଟଣାସ୍ଥଳରେ କରାଯିବ।
+    > [land table]
+    > ଆପଣମାନଙ୍କ ଜମି ଉକ୍ତ ଜମି ସହ ଲାଗିଥିବାରୁ, ନିଜ ଖତିୟାନ ବା କାଗଜପତ୍ର ସହ ଉପସ୍ଥିତ ରହି ଆପଣଙ୍କ ସମ୍ମୁଖରେ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଇବାକୁ ଅନୁରୋଧ। ଅନୁପସ୍ଥିତ ରହିଲେ ମଧ୍ୟ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯିବ ଏବଂ ଅନୁପସ୍ଥିତି ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀରେ ଲିପିବଦ୍ଧ କରାଯିବ।
+    > ନୋଟିସ ପ୍ରାପ୍ତି: କ୍ର.ନଂ | ଦିଗ (ପୂର୍ବ/ପଶ୍ଚିମ/ଉତ୍ତର/ଦକ୍ଷିଣ) | ଚୌହଦୀ ପ୍ରଜାଙ୍କ ନାମ | ଦସ୍ତଖତ / ଟିପଚିହ୍ନ | ପ୍ରାପ୍ତି ତାରିଖ
+
 - [ ] **Part C: Bhulekh.**
   - check the land schedule in the application against Bhulekh, shown before notices go out;
   - find boundary tenants from the map.

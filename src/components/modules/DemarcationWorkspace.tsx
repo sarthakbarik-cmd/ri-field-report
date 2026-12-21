@@ -10,11 +10,17 @@ import type { RIProfile } from '../../types';
 import type { IncomingLetter } from '../../services/incomingLetters';
 import { inwardLabel, readIncomingText, watchIncoming } from '../../services/incomingLetters';
 import {
-  assignMissingSerials, clearStepLetter, deleteDemarcation, fixDemarcationDate, letterField, letterSteps, markDemarcationDone,
-  markDemarcationUploaded, markStepSentOutside, missingLetters, reopenDemarcationStep, setLandChecked, slLabel, stage,
-  startDemarcation, tenantList, updateDemarcationDetails, watchDemarcations,
+  assignMissingSerials, clearStepLetter, deleteDemarcation, demarcationStopped, directedTenants, directionEnglish, directionOdia, directions,
+  fixDemarcationDate, groundEnglish, groundOdia, grounds, letterField, letterSteps, markDemarcationDone,
+  markDemarcationUploaded, markStepSentOutside, missingLetters, reopenDemarcationStep, setLandChecked, setStopCheck, slLabel, stage,
+  startDemarcation, stopChecks, tenantList, updateDemarcationDetails, watchDemarcations,
 } from '../../services/demarcations';
-import type { Demarcation, DemarcationDetails, EditableDetails, HistoryEntry, LetterStep, Stage, StepLetter } from '../../services/demarcations';
+import type { Demarcation, DemarcationDetails, Direction, EditableDetails, Ground, HistoryEntry, LetterStep, Stage, StepLetter } from '../../services/demarcations';
+import { DemarcationPrints } from './DemarcationPrints';
+import { odiaProfileLabels } from '../../utils/profileOdia';
+import { chooseDemarcationFormat, watchDemarcationFormats, watchLetterFormats } from '../../services/letterFormats';
+import type { DemarcationFormats, LetterFormat } from '../../services/letterFormats';
+import type { DemarcationPrint } from './DemarcationPrints';
 import { dispatchDate } from '../../services/dispatchRegister';
 import type { DeskTask } from '../../utils/officeToday';
 import { addDays, isDemarcationDay, taskLabel } from '../../utils/officeToday';
@@ -37,7 +43,16 @@ type DetailsForm = Required<EditableDetails>;
 type StageFilter = 'active' | Stage | 'all';
 
 const emptyStart = (): StartForm => ({ id: crypto.randomUUID(), sl: '', reference: '', received: dispatchDate(), applicant: '', village: '', khata: '', plot: '',
-  tahasildarDate: '', time: '', liCaseNo: '', applicantAddress: '', area: '', kisam: '', boundaryTenants: '' });
+  tahasildarDate: '', time: '', liCaseNo: '', applicantAddress: '', area: '', kisam: '', boundaryTenants: '', tenantsByDirection: {},
+  applicantFather: '', applicantCaste: '', ground: 'application', groundNote: '', policeStation: '' });
+
+/** The Edit details form, filled from the case. */
+const detailsOf = (item: Demarcation): DetailsForm => ({
+  liCaseNo: item.liCaseNo ?? '', reference: item.reference, applicant: item.applicant, applicantAddress: item.applicantAddress ?? '', village: item.village,
+  khata: item.khata, plot: item.plot, area: item.area ?? '', kisam: item.kisam ?? '', boundaryTenants: item.boundaryTenants ?? '',
+  tenantsByDirection: { ...item.tenantsByDirection }, applicantFather: item.applicantFather ?? '', applicantCaste: item.applicantCaste ?? '',
+  ground: item.ground ?? 'application', groundNote: item.groundNote ?? '', policeStation: item.policeStation ?? '',
+});
 
 /** When each step is due (the same rules as its Office Desk task). */
 function dueDates(item: Demarcation) {
@@ -88,11 +103,14 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   const [outside, setOutside] = useState<{ step: LetterStep; date: string }>();
   const [confirmWrite, setConfirmWrite] = useState<LetterStep>();
   const [deleting, setDeleting] = useState(false);
+  const [printing, setPrinting] = useState<DemarcationPrint>();
+  const [formats, setFormats] = useState<LetterFormat[]>([]);
+  const [formatChoice, setFormatChoice] = useState<DemarcationFormats>({});
 
   useNavKey('demarcation.view', view, next => { setView(next); resetForms(); });
   const go = (next: View) => guardedLeave(() => { setView(next); resetForms(); setNotice(''); setError(''); window.scrollTo({ top: 0 }); });
   function resetForms() {
-    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false);
+    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false); setPrinting(undefined);
     setUpload({ date: dispatchDate(), ref: '' });
   }
 
@@ -102,6 +120,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
     const stops = [
       watchDemarcations(uid, rows => { setCases(rows); setLoaded(true); }, fail),
       watchIncoming(uid, rows => { setIncoming(rows); setIncomingLoaded(true); }, fail),
+      watchLetterFormats(uid, setFormats, fail),
+      watchDemarcationFormats(uid, setFormatChoice, fail),
       onSnapshot(collection(db, 'users', uid, 'workDesk'), snapshot => setTasks(snapshot.docs.map(item => ({ ...item.data(), id: item.id }) as DeskTask)), fail),
     ];
     return () => stops.forEach(stop => stop());
@@ -150,7 +170,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   async function begin(letter?: IncomingLetter) {
     setError('');
     setNotice('');
-    const base: StartForm = { ...emptyStart(), ...(letter ? { incomingLetterId: letter.id, reference: letter.reference, received: letter.received, loading: true } : {}) };
+    const lastStation = [...cases].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).find(item => item.policeStation)?.policeStation ?? '';
+    const base: StartForm = { ...emptyStart(), policeStation: lastStation, ...(letter ? { incomingLetterId: letter.id, reference: letter.reference, received: letter.received, loading: true } : {}) };
     setStart(base);
     setView('start');
     window.scrollTo({ top: 0 });
@@ -167,7 +188,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   const weekday = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Intl.DateTimeFormat(language === 'or' ? 'or-IN' : 'en-IN', { weekday: 'short', timeZone: 'UTC' })
     .format(new Date(date + 'T00:00:00Z')) : '';
   const stepName = (step: LetterStep) => step === 'police' ? t('Police intimation', 'ପୋଲିସକୁ ସୂଚନା')
-    : step === 'notice' ? t('Notice to party', 'ପକ୍ଷଙ୍କୁ ନୋଟିସ') : t('Notice to boundary tenants', 'ଚକଦାରଙ୍କୁ ନୋଟିସ');
+    : step === 'notice' ? t('Notice to party', 'ପକ୍ଷଙ୍କୁ ନୋଟିସ') : t('Notice to boundary tenants', 'ଚୌହଦୀ ପ୍ରଜାଙ୍କୁ ନୋଟିସ');
   const stageName: Record<Stage, string> = { date: t('Date to fix', 'ତାରିଖ ସ୍ଥିର ବାକି'), letters: t('Letters to send', 'ପତ୍ର ପଠାଇବା ବାକି'),
     field: t('Field day', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଦିନ'), upload: t('Upload pending', 'ଅପଲୋଡ ବାକି'), closed: t('Closed', 'ବନ୍ଦ') };
   const stageColour: Record<Stage, string> = { date: 'bg-amber-100 text-amber-950', letters: 'bg-amber-100 text-amber-950', field: 'bg-sky-100 text-sky-950',
@@ -334,6 +355,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       <label className="text-sm">{t("Tahasildar's letter no.", 'ତହସିଲଦାରଙ୍କ ପତ୍ର ନଂ')}<input className={field} maxLength={80} value={start.reference} onChange={event => setStart({ ...start, reference: event.target.value })} /></label>
       <label className="text-sm">{t('Received on', 'ପ୍ରାପ୍ତି ତାରିଖ')}<input className={field} type="date" value={start.received} onChange={event => setStart({ ...start, received: event.target.value })} /></label>
       <label className="text-sm">{t('Applicant (party)', 'ଆବେଦକ (ପକ୍ଷ)')}<input className={field} maxLength={80} value={start.applicant} onChange={event => setStart({ ...start, applicant: event.target.value })} /></label>
+      <label className="text-sm">{t("Father's / husband's name", 'ପିତା / ସ୍ୱାମୀଙ୍କ ନାମ')}<input className={field} maxLength={80} value={start.applicantFather ?? ''} onChange={event => setStart({ ...start, applicantFather: event.target.value })} /></label>
+      <label className="text-sm">{t('Caste', 'ଜାତି')}<input className={field} maxLength={40} value={start.applicantCaste ?? ''} onChange={event => setStart({ ...start, applicantCaste: event.target.value })} /></label>
       <label className="text-sm">{t('Address (At/Po)', 'ଠିକଣା')}<input className={field} maxLength={120} value={start.applicantAddress ?? ''} onChange={event => setStart({ ...start, applicantAddress: event.target.value })} /></label>
       <label className="text-sm">{t('Village', 'ଗ୍ରାମ')}<input className={field} required list="demarcation-villages" maxLength={60} value={start.village} onChange={event => setStart({ ...start, village: event.target.value })} /></label>
       <label className="text-sm">{t('Khata no.', 'ଖାତା ନଂ')}<input className={field} maxLength={40} value={start.khata} onChange={event => setStart({ ...start, khata: event.target.value })} /></label>
@@ -341,6 +364,9 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       <label className="text-sm">{t('Area (acres)', 'ରକବା (ଏକର)')}<input className={field} maxLength={30} value={start.area ?? ''} onChange={event => setStart({ ...start, area: event.target.value })} /></label>
       <label className="text-sm">{t('Date fixed by the Tahasildar', 'ତହସିଲଦାରଙ୍କ ସ୍ଥିର ତାରିଖ')}<input className={field} type="date" required value={start.tahasildarDate} onChange={event => setStart({ ...start, tahasildarDate: event.target.value })} /></label>
       <label className="text-sm">{t('Time (optional)', 'ସମୟ (ଇଚ୍ଛାଧୀନ)')}<input className={field} type="time" value={start.time} onChange={event => setStart({ ...start, time: event.target.value })} /></label>
+      {groundFields(start, next => setStart({ ...start, ...next }))}
+      <label className="text-sm">{t('Police station', 'ଥାନା')}<input className={field} maxLength={60} value={start.policeStation ?? ''} onChange={event => setStart({ ...start, policeStation: event.target.value })} /></label>
+      {tenantBoxes(start.tenantsByDirection ?? {}, start.boundaryTenants ?? '', (byDirection, unsorted) => setStart({ ...start, tenantsByDirection: byDirection, boundaryTenants: unsorted }))}
       <div className="flex flex-wrap items-end gap-2 sm:col-span-4">
         <button type="submit" className={strong} disabled={busy || start.loading}>{t('Start case', 'ମାମଲା ଆରମ୍ଭ')}</button>
         <button type="button" className={outline} disabled={busy} onClick={() => { setStart(undefined); go('register'); }}>{t('Cancel', 'ବାତିଲ')}</button>
@@ -364,10 +390,11 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   /** What Dispatch Compose is filled with for one of the case's letters. */
   function letterFor(item: Demarcation, step: LetterStep): DispatchDemarcation {
     const letter = incoming.find(row => row.id === item.incomingLetterId);
-    const reference = item.reference ? `${item.reference}${letter?.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}` : '';
-    return { id: item.id, step, incomingId: item.incomingLetterId, label: `Demarcation ${caseName(item)}`,
+    return { id: item.id, step, incomingId: item.incomingLetterId, label: `Demarcation ${caseName(item)}`, formatId: formatChoice[step] ?? 'standard',
       values: { applicant: item.applicant, address: item.applicantAddress, village: item.village, khata: item.khata, plot: item.plot,
-        date: item.date, time: item.time, reference, liCaseNo: item.liCaseNo, tenants: tenantList(item) } };
+        date: item.date, time: item.time, reference: item.reference, referenceDate: letter?.letterDate, liCaseNo: item.liCaseNo,
+        sl: item.sl ? `${item.sl}/${item.slYear ?? ''}` : '', tahasil: (language === 'or' ? odiaProfileLabels(profile).tahasil : '') || profile.tahasil || '', applicantFather: item.applicantFather,
+        area: item.area, kisam: item.kisam, policeStation: item.policeStation, tenants: directedTenants(item) } };
   }
 
   function historyText(entry: HistoryEntry) {
@@ -378,6 +405,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       'sent-outside': `${step} ${t('sent another way', 'ଅନ୍ୟ ଉପାୟରେ ପଠାଗଲା')}`, done: t('Demarcation done', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ହେଲା'),
       'not-possible': t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ'), uploaded: t('Report uploaded on portal', 'ପୋର୍ଟାଲରେ ପ୍ରତିବେଦନ ଅପଲୋଡ'),
       reopened: t('Reopened', 'ପୁଣି ଖୋଲାଗଲା'), edited: t('Details edited', 'ବିବରଣୀ ସମ୍ପାଦିତ'), 'land-checked': t('Land schedule checked', 'ଜମି ବିବରଣୀ ଯାଞ୍ଚ ହେଲା'),
+      'stop-check': t('SOP rule 4 check', 'SOP ନିୟମ ୪ ଯାଞ୍ଚ'),
     };
     const detail = (entry.detail ?? '').replace(/\d{4}-\d{2}-\d{2}/g, value => displayDate(value));
     return `${labels[entry.event] ?? entry.event}${detail ? ` · ${detail}` : ''}`;
@@ -395,7 +423,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       [t('Letter received', 'ପତ୍ର ପ୍ରାପ୍ତ'), true, displayDate(item.received)],
       [t('Date fixed', 'ତାରିଖ ସ୍ଥିର'), item.dateFixed, item.dateFixed ? displayDate(item.date) : ''],
       [t('Police intimated', 'ପୋଲିସକୁ ସୂଚନା'), Boolean(item.policeLetter), item.policeLetter ? displayDate(item.policeLetter.date) : ''],
-      [t('Notices sent', 'ନୋଟିସ ପଠାଗଲା'), Boolean(item.noticeLetter && item.tenantsLetter), item.noticeLetter && item.tenantsLetter ? t('party + boundary tenants', 'ପକ୍ଷ + ଚକଦାର')
+      [t('Notices sent', 'ନୋଟିସ ପଠାଗଲା'), Boolean(item.noticeLetter && item.tenantsLetter), item.noticeLetter && item.tenantsLetter ? t('party + boundary tenants', 'ପକ୍ଷ + ଚୌହଦୀ ପ୍ରଜା')
         : item.noticeLetter || item.tenantsLetter ? t('1 of 2', '୨ରୁ ୧') : ''],
       [item.result === 'not-possible' ? t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ') : t('Demarcation done', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ହେଲା'), Boolean(item.doneOn), item.doneOn ? displayDate(item.doneOn) : ''],
       [t('Uploaded on portal', 'ପୋର୍ଟାଲରେ ଅପଲୋଡ'), Boolean(item.uploadedOn), item.uploadedOn ? displayDate(item.uploadedOn) : ''],
@@ -404,7 +432,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
     const checks: [boolean, string][] = [
       [Boolean(item.landChecked), item.landChecked ? t(`Land schedule checked with the record (${displayDate(item.landChecked)})`, `ଜମି ବିବରଣୀ ରେକର୍ଡ ସହ ଯାଞ୍ଚ ହେଲା (${displayDate(item.landChecked)})`)
         : t('Land schedule in the application not yet checked with the record', 'ଆବେଦନର ଜମି ବିବରଣୀ ରେକର୍ଡ ସହ ଯାଞ୍ଚ ହୋଇନାହିଁ')],
-      [tenants.length > 0, tenants.length ? t(`${tenants.length} boundary tenant(s) listed`, `${tenants.length} ଜଣ ଚକଦାର ତାଲିକାରେ`) : t('No boundary tenants listed', 'କୌଣସି ଚକଦାର ତାଲିକାରେ ନାହିଁ')],
+      [tenants.length > 0, tenants.length ? t(`${tenants.length} boundary tenant(s) listed`, `${tenants.length} ଜଣ ଚୌହଦୀ ପ୍ରଜା ତାଲିକାରେ`) : t('No boundary tenants listed', 'କୌଣସି ଚୌହଦୀ ପ୍ରଜା ତାଲିକାରେ ନାହିଁ')],
       [Boolean(item.applicant && (item.applicantAddress || item.village)), item.applicant ? t(`Party: ${item.applicant}${item.applicantAddress ? `, ${item.applicantAddress}` : ''}`, `ପକ୍ଷ: ${item.applicant}${item.applicantAddress ? `, ${item.applicantAddress}` : ''}`)
         : t("Party's name missing", 'ପକ୍ଷଙ୍କ ନାମ ନାହିଁ')],
     ];
@@ -466,15 +494,35 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
             onChange={event => void run(() => setLandChecked(uid!, item, event.target.checked ? today : null))} />
             <span>{t('Checked with the record (RoR)', 'ରେକର୍ଡ (ଖତିୟାନ) ସହ ଯାଞ୍ଚ ହେଲା')}<span className="block text-xs text-slate-600">{t('A check with Bhulekh comes in a later update.', 'ଭୂଲେଖ ସହ ଯାଞ୍ଚ ପରବର୍ତ୍ତୀ ଅଦ୍ୟତନରେ ଆସିବ।')}</span></span></label>
         </>, 'land')}
-        {section(t('Party', 'ପକ୍ଷ'), <>{row(t('Applicant', 'ଆବେଦକ'), item.applicant)}{row(t('Address', 'ଠିକଣା'), item.applicantAddress)}
+        {section(t('Party', 'ପକ୍ଷ'), <>{row(t('Applicant', 'ଆବେଦକ'), item.applicant)}{row(t('Father / husband', 'ପିତା / ସ୍ୱାମୀ'), item.applicantFather)}
+          {row(t('Caste', 'ଜାତି'), item.applicantCaste)}{row(t('Address', 'ଠିକଣା'), item.applicantAddress)}
+          {row(t('Why the case came', 'ମାମଲାର କାରଣ'), item.ground ? `${t(groundEnglish[item.ground], groundOdia[item.ground])}${item.groundNote ? ` · ${item.groundNote}` : ''}` : '')}
+          {row(t('Police station', 'ଥାନା'), item.policeStation)}
           {!item.applicant && <p className="text-sm text-slate-600">{t('Not entered.', 'ଲେଖାଯାଇନାହିଁ।')}</p>}</>, 'party')}
-        {section(`${t('Boundary tenants', 'ଚକଦାର')} · ${tenants.length}`, tenants.length
-          ? <ol className="list-decimal pl-5 text-sm">{tenants.map((name, index) => <li key={index}>{name}</li>)}</ol>
+        {section(`${t('Boundary tenants', 'ଚୌହଦୀ ପ୍ରଜା')} · ${tenants.length}`, tenants.length
+          ? <ol className="list-decimal pl-5 text-sm">{directedTenants(item).map((tenant, index) => <li key={index}>{tenant.name}
+            <span className={`ml-1 text-xs ${tenant.direction ? 'text-slate-600' : 'text-amber-900'}`}>({tenant.direction ? t(directionEnglish[tenant.direction], directionOdia[tenant.direction]) : t('direction not set', 'ଦିଗ ଦିଆଯାଇନାହିଁ')})</span></li>)}</ol>
           : <p className="text-sm text-slate-600">{t('None listed yet. They all get one notice with one Dispatch number.', 'ଏପର୍ଯ୍ୟନ୍ତ ନାହିଁ। ସମସ୍ତଙ୍କୁ ଗୋଟିଏ ପ୍ରେରଣ ସଂଖ୍ୟାରେ ଗୋଟିଏ ନୋଟିସ।')}</p>, 'tenants')}
-        <div className="lg:col-span-3"><button type="button" className={outline} disabled={busy} onClick={() => setDetails({
-          liCaseNo: item.liCaseNo ?? '', reference: item.reference, applicant: item.applicant, applicantAddress: item.applicantAddress ?? '', village: item.village,
-          khata: item.khata, plot: item.plot, area: item.area ?? '', kisam: item.kisam ?? '', boundaryTenants: item.boundaryTenants ?? '' })}>{t('Edit details', 'ବିବରଣୀ ସମ୍ପାଦନ')}</button></div>
+        <div className="lg:col-span-3"><button type="button" className={outline} disabled={busy} onClick={() => setDetails(detailsOf(item))}>{t('Edit details', 'ବିବରଣୀ ସମ୍ପାଦନ')}</button></div>
       </div>}
+
+      {section(t('Can the demarcation go ahead? (SOP rule 4)', 'ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯାଇପାରିବ କି? (SOP ନିୟମ ୪)'), <>
+        {stopChecks.map(check => {
+          const answer = item[check];
+          const question = check === 'injunction'
+            ? t('Is a court prohibitory or injunction order in force over this land?', 'ଏହି ଜମି ଉପରେ ଅଦାଲତର ନିଷେଧାଜ୍ଞା ବା ଇଞ୍ଜଙ୍କସନ ଆଦେଶ ବଳବତ୍ତର ଅଛି କି?')
+            : t('Has the police reported a likely breach of peace?', 'ପୋଲିସ ଶାନ୍ତିଭଙ୍ଗର ଆଶଙ୍କା ଜଣାଇଛି କି?');
+          return <div key={check} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-stop-check={check}>
+            <span>{question}</span>
+            <span className="flex gap-1">{(['no', 'yes'] as const).map(value => <button key={value} type="button" disabled={busy || Boolean(item.uploadedOn)} aria-pressed={answer === value}
+              className={`rounded-lg border px-3 py-1 text-sm ${answer === value ? (value === 'yes' ? 'border-rose-700 bg-rose-700 text-white' : 'border-emerald-900 bg-emerald-900 text-white') : 'border-emerald-900/20 bg-white'}`}
+              onClick={() => answer !== value && void run(() => setStopCheck(uid!, item, check, value))}>{value === 'yes' ? t('Yes', 'ହଁ') : t('No', 'ନା')}</button>)}</span>
+          </div>;
+        })}
+        {demarcationStopped(item) ? <p className="rounded-lg bg-rose-50 p-2 text-sm text-rose-900" role="alert" data-stopped>{t('Demarcation cannot be done while this stands. Inform the Tahasildar; if the field day comes, mark it "Could not be done" with the reason.',
+          'ଏହା ଥିବା ପର୍ଯ୍ୟନ୍ତ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯାଇପାରିବ ନାହିଁ। ତହସିଲଦାରଙ୍କୁ ଜଣାନ୍ତୁ; ସୀମା ନିର୍ଦ୍ଧାରଣ ଦିନ "କରାଯାଇପାରିଲା ନାହିଁ" କାରଣ ସହ ଲେଖନ୍ତୁ।')}</p>
+          : !item.injunction || !item.breachOfPeace ? <p className="text-xs text-slate-600">{t('Answer both before the field day.', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ପୂର୍ବରୁ ଦୁଇଟିର ଉତ୍ତର ଦିଅନ୍ତୁ।')}</p> : null}
+      </>, 'stop')}
 
       {section(t('Letters', 'ପତ୍ର'), <>
         {!item.doneOn && <div className="rounded-lg border border-emerald-900/10 bg-white p-2 text-sm" data-notice-check>
@@ -497,7 +545,13 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
               </div>
               {!item.doneOn && item.dateFixed && <div className="flex flex-wrap items-center gap-2">
                 {!sent && <button type="button" className={strong} disabled={busy} onClick={() => write(step)}>{step === 'police' ? t('Write police letter', 'ପୋଲିସ ପତ୍ର ଲେଖନ୍ତୁ')
-                  : step === 'notice' ? t('Write notice to party', 'ପକ୍ଷଙ୍କୁ ନୋଟିସ ଲେଖନ୍ତୁ') : t('Write notice to boundary tenants', 'ଚକଦାରଙ୍କୁ ନୋଟିସ ଲେଖନ୍ତୁ')}</button>}
+                  : step === 'notice' ? t('Write notice to party', 'ପକ୍ଷଙ୍କୁ ନୋଟିସ ଲେଖନ୍ତୁ') : t('Write notice to boundary tenants', 'ଚୌହଦୀ ପ୍ରଜାଙ୍କୁ ନୋଟିସ ଲେଖନ୍ତୁ')}</button>}
+                {!sent && <label className="text-xs text-slate-700">{t('Write from', 'ନମୁନା')}
+                  <select className="ml-1 rounded-lg border border-emerald-900/25 bg-white px-2 py-1 text-xs" data-format-choice={step} value={formats.some(format => format.id === formatChoice[step]) ? formatChoice[step] : 'standard'}
+                    onChange={event => void chooseDemarcationFormat(uid!, step, event.target.value).catch(failure => setError(String(failure)))}>
+                    <option value="standard">{t('Standard letter (SOP)', 'ମାନକ ପତ୍ର (SOP)')}</option>
+                    {formats.map(format => <option key={format.id} value={format.id}>{format.name} ({format.language === 'or' ? 'ଓଡ଼ିଆ' : 'English'})</option>)}
+                  </select></label>}
                 {!sent && <button type="button" className={link} disabled={busy} onClick={() => setOutside({ step, date: today })}>{t('Sent another way', 'ଅନ୍ୟ ଉପାୟରେ ପଠାଗଲା')}</button>}
                 {sent && !sent.number && <button type="button" className={link} disabled={busy} onClick={() => void run(() => clearStepLetter(uid!, item, step))}>{t('Undo', 'ପୂର୍ବାବସ୍ଥା')}</button>}
               </div>}
@@ -505,8 +559,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
             {confirmWrite === step && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-2 text-sm" role="alert">
               <span>{t('Not complete yet:', 'ଏପର୍ଯ୍ୟନ୍ତ ସମ୍ପୂର୍ଣ୍ଣ ନୁହେଁ:')} {missingChecks.join('; ')}.</span>
               <button type="button" className={strong} onClick={() => go(`letter:${item.id}:${step}`)}>{t('Write anyway', 'ତଥାପି ଲେଖନ୍ତୁ')}</button>
-              <button type="button" className={outline} onClick={() => { setConfirmWrite(undefined); setDetails({ liCaseNo: item.liCaseNo ?? '', reference: item.reference, applicant: item.applicant,
-                applicantAddress: item.applicantAddress ?? '', village: item.village, khata: item.khata, plot: item.plot, area: item.area ?? '', kisam: item.kisam ?? '', boundaryTenants: item.boundaryTenants ?? '' }); }}>
+              <button type="button" className={outline} onClick={() => { setConfirmWrite(undefined); setDetails(detailsOf(item)); }}>
                 {t('Fill details first', 'ପ୍ରଥମେ ବିବରଣୀ ପୂରଣ')}</button>
             </div>}
             {outside?.step === step && <div className="flex flex-wrap items-end gap-2 rounded-lg bg-slate-50 p-2">
@@ -526,10 +579,15 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
           <p className="text-sm"><strong>{item.result === 'not-possible' ? t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ') : t('Done', 'ସମ୍ପୂର୍ଣ୍ଣ')}</strong> · {displayDate(item.doneOn)}{item.resultNote ? ` · ${item.resultNote}` : ''}</p>
           {!item.uploadedOn && <button type="button" className={link} disabled={busy} onClick={() => void run(() => reopenDemarcationStep(uid!, item, 5))}>{t('Undo', 'ପୂର୍ବାବସ୍ଥା')}</button>}
         </> : !item.dateFixed ? <p className="text-sm text-slate-600">{t('After the date is fixed.', 'ତାରିଖ ସ୍ଥିର ପରେ।')}</p> : <>
-          <p className="text-sm text-slate-700">{t('The preprinted report is signed on the spot. Enter what happened:', 'ପୂର୍ବମୁଦ୍ରିତ ପ୍ରତିବେଦନ ଘଟଣାସ୍ଥଳରେ ସ୍ୱାକ୍ଷରିତ ହୁଏ। କ’ଣ ହେଲା ଲେଖନ୍ତୁ:')}</p>
+          <div className="flex flex-wrap items-center gap-2" data-prints>
+            <button type="button" className={outline} onClick={() => setPrinting(printing === 'slip' ? undefined : 'slip')} aria-pressed={printing === 'slip'}>{t('Field-day slip', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଦିନର ସ୍ଲିପ')}</button>
+            <button type="button" className={outline} onClick={() => setPrinting(printing === 'report' ? undefined : 'report')} aria-pressed={printing === 'report'}>{t('Spot report (Annexure-2)', 'ତଦନ୍ତ ବିବରଣୀ (Annexure-2)')}</button>
+          </div>
+          <p className="text-sm text-slate-700">{t('Annexure-2 is signed on the spot. Then enter what happened:', 'Annexure-2 ଘଟଣାସ୍ଥଳରେ ସ୍ୱାକ୍ଷରିତ ହୁଏ। ତା’ପରେ କ’ଣ ହେଲା ଲେଖନ୍ତୁ:')}</p>
           {missingLetters(item).length > 0 && <p className="text-xs text-amber-900">⚠ {t('Not sent yet:', 'ଏପର୍ଯ୍ୟନ୍ତ ପଠାଯାଇନାହିଁ:')} {missingLetters(item).map(stepName).join(', ')}</p>}
           {!resultForm ? <div className="flex flex-wrap gap-2">
-            <button type="button" className={strong} disabled={busy} onClick={() => setResultForm({ date: item.date <= today ? item.date : today, result: 'done', note: '' })}>{t('Demarcation done', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ହେଲା')}</button>
+            <button type="button" className={strong} disabled={busy || demarcationStopped(item)} title={demarcationStopped(item) ? t('Stopped by SOP rule 4', 'SOP ନିୟମ ୪ ଅନୁଯାୟୀ ବନ୍ଦ') : undefined}
+              onClick={() => setResultForm({ date: item.date <= today ? item.date : today, result: 'done', note: '' })}>{t('Demarcation done', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ହେଲା')}</button>
             <button type="button" className={outline} disabled={busy} onClick={() => setDateForm({ date: '', time: item.time, reason: '', adjourned: true })}>{t('Adjourned to another date', 'ଅନ୍ୟ ତାରିଖକୁ ସ୍ଥଗିତ')}</button>
             <button type="button" className={outline} disabled={busy} onClick={() => setResultForm({ date: item.date <= today ? item.date : today, result: 'not-possible', note: '' })}>{t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ')}</button>
           </div> : <form className="grid gap-2 rounded-lg bg-slate-50 p-2 sm:grid-cols-3" onSubmit={event => {
@@ -558,6 +616,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
           <span className={`text-xs ${due.upload < today ? 'font-semibold text-rose-800' : 'text-slate-600'}`}>{t(`Due ${displayDate(due.upload)}`, `${displayDate(due.upload)} ସୁଦ୍ଧା`)}</span>
         </div>, 'upload')}
       </div>
+
+      {printing && <DemarcationPrints kind={printing} item={item} profile={profile} language={language} onClose={() => setPrinting(undefined)} />}
 
       {section(t('History', 'ଇତିହାସ'), item.history?.length ? <ol className="space-y-1 text-sm">{[...item.history].reverse().map((entry, index) =>
         <li key={index}><span className="text-slate-600">{displayDate(entry.at.slice(0, 10))}</span> · {historyText(entry)}</li>)}</ol>
@@ -607,17 +667,42 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       {input('liCaseNo', t('LI case no. (Tahasil)', 'LI ମାମଲା ନଂ (ତହସିଲ)'), { maxLength: 40 })}
       {input('reference', t("Tahasildar's letter no.", 'ତହସିଲଦାରଙ୍କ ପତ୍ର ନଂ'), { maxLength: 80 })}
       {input('applicant', t('Applicant (party)', 'ଆବେଦକ (ପକ୍ଷ)'), { maxLength: 80 })}
+      {input('applicantFather', t("Father's / husband's name", 'ପିତା / ସ୍ୱାମୀଙ୍କ ନାମ'), { maxLength: 80 })}
+      {input('applicantCaste', t('Caste', 'ଜାତି'), { maxLength: 40 })}
       {input('applicantAddress', t('Address (At/Po)', 'ଠିକଣା'), { maxLength: 120 })}
       {input('village', t('Village', 'ଗ୍ରାମ'), { maxLength: 60, required: true, list: 'demarcation-villages' })}
       {input('khata', t('Khata no.', 'ଖାତା ନଂ'), { maxLength: 40 })}
       {input('plot', t('Plot no.', 'ପ୍ଲଟ ନଂ'), { maxLength: 80 })}
       {input('area', t('Area (acres)', 'ରକବା (ଏକର)'), { maxLength: 30 })}
       {input('kisam', t('Kisam', 'କିସମ'), { maxLength: 40 })}
-      <label className="text-sm sm:col-span-4">{t('Boundary tenants (one per line; they all get one notice)', 'ଚକଦାର (ପ୍ରତି ଧାଡ଼ିରେ ଜଣେ; ସମସ୍ତଙ୍କୁ ଗୋଟିଏ ନୋଟିସ)')}
-        <textarea className={field + ' min-h-28'} maxLength={3000} value={form.boundaryTenants} onChange={event => setDetails({ ...form, boundaryTenants: event.target.value })}
-          placeholder={t('e.g. Name, Plot no. 413 (east)', 'ଯଥା: ନାମ, ପ୍ଲଟ ନଂ ୪୧୩ (ପୂର୍ବ)')} /></label>
+      {input('policeStation', t('Police station', 'ଥାନା'), { maxLength: 60 })}
+      {groundFields(form, next => setDetails({ ...form, ...next }))}
+      {tenantBoxes(form.tenantsByDirection, form.boundaryTenants, (byDirection, unsorted) => setDetails({ ...form, tenantsByDirection: byDirection, boundaryTenants: unsorted }))}
       <div className="flex gap-2 sm:col-span-4"><button type="submit" className={strong} disabled={busy}>{t('Save', 'ସଂରକ୍ଷଣ')}</button>
         <button type="button" className={outline} onClick={() => setDetails(undefined)}>{t('Cancel', 'ବାତିଲ')}</button></div>
     </form>;
+  }
+
+  /** Why the case came (SOP 1a–e), with a few words such as the court case or requisition number. */
+  function groundFields(value: { ground?: Ground; groundNote?: string }, change: (next: { ground?: Ground; groundNote?: string }) => void) {
+    return <>
+      <label className="text-sm">{t('Why the case came', 'ମାମଲାର କାରଣ')}<select className={field} value={value.ground ?? 'application'} onChange={event => change({ ground: event.target.value as Ground })}>
+        {grounds.map(ground => <option key={ground} value={ground}>{t(groundEnglish[ground], groundOdia[ground])}</option>)}
+      </select></label>
+      <label className="text-sm">{t('Its no. / note (optional)', 'ସଂଖ୍ୟା / ଟିପ୍ପଣୀ (ଇଚ୍ଛାଧୀନ)')}<input className={field} maxLength={120} value={value.groundNote ?? ''} onChange={event => change({ groundNote: event.target.value })}
+        placeholder={t('e.g. court case no.', 'ଯଥା: ଅଦାଲତ ମାମଲା ନଂ')} /></label>
+    </>;
+  }
+
+  /** The boundary tenants under East / West / North / South, one per line; names from before directions stay under "direction not set". */
+  function tenantBoxes(byDirection: Partial<Record<Direction, string>>, unsorted: string, change: (byDirection: Partial<Record<Direction, string>>, unsorted: string) => void) {
+    return <fieldset className="grid gap-2 sm:col-span-4 sm:grid-cols-4">
+      <legend className="text-sm">{t('Boundary tenants by direction (one per line; they all get one notice)', 'ଦିଗ ଅନୁଯାୟୀ ଚୌହଦୀ ପ୍ରଜା (ପ୍ରତି ଧାଡ଼ିରେ ଜଣେ; ସମସ୍ତଙ୍କୁ ଗୋଟିଏ ନୋଟିସ)')}</legend>
+      {directions.map(direction => <label key={direction} className="text-sm" data-direction={direction}>{t(directionEnglish[direction], directionOdia[direction])}
+        <textarea className={field + ' min-h-20'} maxLength={1500} value={byDirection[direction] ?? ''} onChange={event => change({ ...byDirection, [direction]: event.target.value }, unsorted)}
+          placeholder={t('Name, plot no.', 'ନାମ, ପ୍ଲଟ ନଂ')} /></label>)}
+      {unsorted.trim() && <label className="text-sm sm:col-span-4" data-direction="unset">{t('Direction not set: move each name to its box', 'ଦିଗ ଦିଆଯାଇନାହିଁ: ପ୍ରତ୍ୟେକ ନାମକୁ ତା’ ଦିଗ ଘରକୁ ନିଅନ୍ତୁ')}
+        <textarea className={field + ' min-h-16'} maxLength={3000} value={unsorted} onChange={event => change(byDirection, event.target.value)} /></label>}
+    </fieldset>;
   }
 }

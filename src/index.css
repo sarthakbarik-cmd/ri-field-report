@@ -416,6 +416,27 @@
   }
 }
 
+/* Dispatch letters: a full A4 page, 12 pt text at 1.5 line spacing, the footer at the foot of the page. */
+@media print {
+  .dispatch-letter-paper[data-print-target] {
+    display: flex !important;
+    flex-direction: column;
+    /* A4 is 297 mm tall; the page margins take 20 mm. */
+    min-height: 276mm;
+    font-size: 12pt;
+    line-height: 1.5;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .dispatch-letter-paper[data-print-target] > [data-letter-footer] {
+    margin-top: auto !important;
+  }
+  .dispatch-letter-paper[data-print-target] table {
+    line-height: 1.3;
+  }
+}
+
 @media print {
   @page register-landscape {
     size: A4 landscape;

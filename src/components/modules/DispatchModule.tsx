@@ -34,7 +34,7 @@ const snapshotKinds = {
 import { dispatchBlocks, dispatchTable, fullLetterParts } from '../../utils/dispatchBlocks';
 import type { LetterBlock } from '../../utils/dispatchBlocks';
 import { pasteKeepingTables } from '../../utils/pasteToMarkdown';
-import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, numberedFullLetter, parsePastedLetter, repeatedLetterHeadings } from '../../utils/dispatchLetter';
+import { dispatchEmblem, odiaLetterLayout, issuedLetterLayout, letterNumberLine, letterParagraphs, numberedFullLetter, parsePastedLetter, repeatedLetterHeadings, signoff } from '../../utils/dispatchLetter';
 
 const odiaLetterTypes: Record<LetterDraft['type'], string> = {
   "Birth enquiry": "ଜନ୍ମ ତଦନ୍ତ",
@@ -63,7 +63,8 @@ function classify(subject: string): LetterDraft['type'] {
 /** A reply to an incoming letter: Compose opens with its reference and subject, linked to it. */
 export type DispatchReply = { id: string; reference: string; subject: string };
 /** A demarcation step opened from Office Desk: the police letter or notice, filled from the case. */
-export type DispatchDemarcation = { id: string; step: DemarcationStep; values: DemarcationValues; incomingId?: string; label?: string };
+/** A demarcation letter to write; formatId is the RI's choice for this letter: a saved format's id, or 'standard' (or none) for the app's own letter. */
+export type DispatchDemarcation = { id: string; step: DemarcationStep; values: DemarcationValues; incomingId?: string; label?: string; formatId?: string };
 
 export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpenSource, embedded, initialReply, initialDemarcation }: {
   profile: RIProfile;
@@ -301,11 +302,8 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     if (!initialDemarcation || demarcationApplied.current || !formatsLoaded) return;
     demarcationApplied.current = true;
     const { step, values } = initialDemarcation;
-    // Police letter: "police"/"thana" in the format's name; boundary tenants: "boundary"/"tenant"/"chakadar"; party: any other notice.
-    const tenantsName = /boundary|tenant|adjoin|chak|ଚକ|ପାର୍ଶ୍ୱ/iu;
-    const matches = (name: string) => step === 'police' ? /police|ପୋଲିସ|thana|ଥାନା/iu.test(name)
-      : step === 'tenants' ? tenantsName.test(name) : /notice|ନୋଟିସ/iu.test(name) && !tenantsName.test(name);
-    const format = formats.find(item => matches(item.name) && item.language === interfaceLanguage) ?? formats.find(item => matches(item.name));
+    // The format the RI chose for this letter on the case page; otherwise the app's standard letter.
+    const format = initialDemarcation.formatId && initialDemarcation.formatId !== 'standard' ? formats.find(item => item.id === initialDemarcation.formatId) : undefined;
     setDraft(previous => ({ ...previous, type: 'Other', dates: [], demarcation: { id: initialDemarcation.id, step, ...(initialDemarcation.label ? { label: initialDemarcation.label } : {}) } }));
     if (format) {
       setActiveFormat(format);
@@ -314,11 +312,13 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     } else {
       setMode('paste');
       applyFullLetter(demarcationLetter(step, values, interfaceLanguage === 'or'));
+      // The register keeps the Tahasildar's letter number, not the whole reference line.
+      if (values.reference) setDraft(previous => ({ ...previous, reference: values.reference }));
     }
     if (initialDemarcation.incomingId) setIncomingChoice({ reference: values.reference, id: initialDemarcation.incomingId });
     setNotice(format ? t(`Filled from your format "${format.name}". Check the blanks, then issue.`, `ଆପଣଙ୍କ "${format.name}" ନମୁନାରୁ ପୂରଣ ହେଲା। ଯାଞ୍ଚ କରି ଜାରି କରନ୍ତୁ।`)
-      : t(`No ${step === 'police' ? 'police letter' : step === 'tenants' ? 'boundary tenants notice' : 'notice to party'} format saved yet: a plain letter is filled in. Complete the ____ parts. Tip: after issuing, save it as a format for next time${step === 'tenants' ? ' (put "boundary tenants" in its name)' : ''}.`,
-        `${step === 'police' ? 'ପୋଲିସ ପତ୍ର' : step === 'tenants' ? 'ଚକଦାର ନୋଟିସ' : 'ପକ୍ଷଙ୍କୁ ନୋଟିସ'} ନମୁନା ନାହିଁ: ସାଧାରଣ ପତ୍ର ପୂରଣ ହେଲା। ____ ଅଂଶ ପୂରଣ କରନ୍ତୁ।${step === 'tenants' ? ' (ନମୁନା ନାମରେ "ଚକଦାର" ଲେଖନ୍ତୁ)' : ''}`));
+      : t(`The standard ${step === 'police' ? 'police letter' : step === 'tenants' ? 'notice to boundary tenants' : 'notice to the party'} is filled in from the case. Complete any ____ parts, then issue.${initialDemarcation.formatId && initialDemarcation.formatId !== 'standard' ? ' (The format chosen for it was not found.)' : ''}`,
+        `ମାମଲାରୁ ${step === 'police' ? 'ପୋଲିସ ପତ୍ର' : step === 'tenants' ? 'ଚୌହଦୀ ପ୍ରଜାଙ୍କୁ ନୋଟିସ' : 'ପକ୍ଷଙ୍କୁ ନୋଟିସ'}ର ମାନକ ପତ୍ର ପୂରଣ ହେଲା। ____ ଅଂଶ ପୂରଣ କରି ଜାରି କରନ୍ତୁ।${initialDemarcation.formatId && initialDemarcation.formatId !== 'standard' ? ' (ବଛା ନମୁନା ମିଳିଲା ନାହିଁ।)' : ''}`));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialDemarcation, formatsLoaded, formats]);
 
@@ -527,11 +527,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
           </header>);
     return <article id={targetId} className="dispatch-letter-paper my-3 space-y-4 rounded border bg-white p-5" lang={letter.language}>
           {letterhead}
-          {letter.fullText ? <>
-            {fullLetterParts(numberedFullLetter(letter.fullText, letter.language, number, date)).map((part, index) => part.kind === 'table'
-              ? letterTable(part, index) : <div key={index} className="whitespace-pre-wrap break-words">{withBold(part.text)}</div>)}
-            <div data-ri-signoff className="ml-auto w-44"><div data-ri-signature-slot className="border-b border-slate-500" /></div>
-          </> : <>
+          {letter.fullText ? fullTextLetter(letter, stationeryLanguage, stationery.stationeryLanguage, name, number, date) : <>
           <p lang={stationeryLanguage} className="whitespace-pre-wrap text-center">{letterNumberLine(stationeryLanguage, number, date)}</p>
           {letterParagraphs({ ...letter, enclosure: '' }, stationery.stationeryLanguage === 'or').map((paragraph, index) => <p className="whitespace-pre-wrap break-words" key={index}>{paragraph}</p>)}
           {dispatchBlocks(letter.body).map((block, index) => {
@@ -555,8 +551,58 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             {stationery.stationeryLanguage && name !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
           </div>
           </>}
-          {stationery.footer && <footer lang="or" className="border-t pt-3 text-center">{stationery.footer}</footer>}
+          {stationery.footer && <footer lang="or" className="border-t pt-3 text-center" data-letter-footer>{stationery.footer}</footer>}
         </article>;
+  }
+
+  /**
+   * A pasted or standard full letter: its text as typed, justified; the letter number and date on one line, the date on the right;
+   * tables bordered; and its sign-off line ("Yours faithfully") on the right with room to sign and the officer's name under it.
+   */
+  function fullTextLetter(letter: LetterDraft, stationeryLanguage: LetterDraft['language'], officialLanguage: LetterDraft['language'] | undefined, name: string, number: string, date: string) {
+    const numberLine = /^(\s*(?:letter\s*(?:no\.?|number)|ପତ୍ର\s*ସଂଖ୍ୟା).*?\S)\s{3,}((?:date|ତାରିଖ)\s*[:：].*)$/iu;
+    let signed = false;
+    const text = (value: string, key: string) => {
+      const lines = value.split('\n');
+      while (lines.length && !lines[0].trim()) lines.shift();
+      while (lines.length && !lines.at(-1)!.trim()) lines.pop();
+      if (!lines.length) return [];
+      const groups: (string[] | RegExpMatchArray)[] = [];
+      for (const line of lines) {
+        const found = line.match(numberLine);
+        if (found) groups.push(found);
+        else if (Array.isArray(groups.at(-1)) && !('index' in (groups.at(-1) as object))) (groups.at(-1) as string[]).push(line);
+        else groups.push([line]);
+      }
+      return groups.map((group, index) => 'index' in group
+        ? <p key={`${key}-${index}`} className="flex flex-wrap justify-between gap-x-6" data-letter-number-line><span>{group[1].trim()}</span><span>{group[2].trim()}</span></p>
+        : <div key={`${key}-${index}`} className="whitespace-pre-wrap break-words text-justify" data-letter-text>{withBold((group as string[]).join('\n'))}</div>);
+    };
+    const officer = (own: string[]) => own.length ? own.map((line, index) => <p key={index}>{line}</p>) : <>
+      <p>{name}</p>
+      {officialLanguage && name !== 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ' && <p lang="or">ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>}
+    </>;
+    const parts = fullLetterParts(numberedFullLetter(letter.fullText!, letter.language, number, date)).flatMap((part, index) => {
+      if (part.kind === 'table') return [letterTable(part, index)];
+      const lines = part.text.split('\n');
+      const at = signed ? -1 : lines.findIndex(line => signoff.test(line.trim()));
+      if (at < 0) return text(part.text, String(index));
+      signed = true;
+      let end = at + 1;
+      while (end < lines.length && lines[end].trim() && end - at <= 4) end++;
+      return [...text(lines.slice(0, at).join('\n'), `${index}a`),
+        <div key={`${index}-signoff`} lang={stationeryLanguage} data-ri-signoff className="ml-auto flex w-fit min-w-48 flex-col items-center text-center">
+          <p>{lines[at].trim()}</p>
+          {/* Signed in ink on the printed letter. */}
+          <div data-ri-signature-slot className="w-40 border-b border-slate-500" />
+          {officer(lines.slice(at + 1, end).map(line => line.trim()))}
+        </div>,
+        ...text(lines.slice(end).join('\n'), `${index}b`)];
+    });
+    return <>
+      {parts}
+      {!signed && <div data-ri-signoff className="ml-auto w-44"><div data-ri-signature-slot className="border-b border-slate-500" /></div>}
+    </>;
   }
 
   const paperStart = parseDispatchStart(paper);
