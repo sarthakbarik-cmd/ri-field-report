@@ -109,6 +109,9 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [ ] Error-free blanks: the app suggests blanks and highlights each one; you confirm, rename or remove each, or select text to make a blank. It won't save a blank without a name, or the same text blanked in one place and left in another without your choice.
 - [ ] Test fill before saving: fill once, read the finished letter, then save.
 - [ ] "Refine" on a saved format reopens it the same way.
+- [ ] **Formats tab in Office Desk** (next to Inward and Outward): every format by Category, each with a preview and its blanks highlighted; Use (opens Compose with it), Refine, Rename/Category, Delete (asks first); shows which register letter it was made from and how many letters used it.
+- [ ] Where formats are picked: the Compose "Start from" row (grouped by Category, search, recent first, ଓଡ଼ିଆ | English switch); Reply on an inward letter (suggests that letter's category first); workspace letter steps (e.g. Demarcation "Write from"); the Formats tab.
+- Proposed improvements, discussed 21 Dec, not yet chosen: A. Gemini suggests blanks and anything not blanked is highlighted as fixed text; B. blanks filled from the inward letter, case, Vault family, profile or today's date; C. clear blank names, one blank filled once; D. table rows that repeat; E. optional paragraphs; F. refine any time without changing issued letters; G. formats under a Category with English and Odia versions together.
 
 **3d. Family tree block in letters and reports**
 - [ ] "Insert family tree" in Compose: search RT Vault by name or khata, pick the family; the tree is drawn by the approved tree drawing.
