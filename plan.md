@@ -97,13 +97,13 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [x] "Manual letter (number only)" stays as a small link.
 - Still open: whether the Demarcation workspace's own three letters stay built in or come only from your tagged formats.
 
-**3b. Gemini reads both ways** (no reply suggestions)
-- [ ] Incoming: From, Subject, Reference (their letter no. and date), Category.
-- [ ] Outgoing (when a letter is pasted): To, Subject, Reference (the incoming letter it answers), Category.
-- [ ] Category comes from one list shared by incoming and outgoing: your format names and categories used before. A new one is suggested and you confirm it once.
-- [ ] If Gemini fails or the daily limit is reached, the app's own reading of the text fills the fields.
-- [ ] Daily Gemini limit raised from 50 to about 100 (Cloud Function change: ask before deploying).
-- [ ] Format improvement A: Gemini suggests a format's blanks (until then the app's rules suggest them and fixed words are highlighted yellow).
+**3b. Gemini reads both ways** (no reply suggestions; built 21 Dec, live once the function is deployed)
+- [x] Incoming: From, Subject, Reference (their letter no. and date), Category.
+- [x] Outgoing (when a letter is pasted): To, Subject, Reference (the incoming letter it answers), Category.
+- [x] Category comes from one list shared by incoming and outgoing: your format names and categories used before. A new one is suggested and you confirm it once.
+- [x] If Gemini fails or the daily limit is reached, the app's own reading of the text fills the fields.
+- [x] Daily Gemini limit raised from 50 to 100 (Cloud Function change: built 21 Dec, deploy asked separately).
+- [x] Format improvement A: Gemini suggests a format's blanks (until then the app's rules suggest them and fixed words are highlighted yellow).
 
 **3c. Formats from your own letters**
 - [x] "Use as format" on any letter in the register (incoming or outgoing) opens the format maker on that letter.
@@ -113,7 +113,7 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [x] **Formats tab in Office Desk** (next to Inward and Outward): every format by Category, each with a preview and its blanks highlighted; Use (opens Compose with it), Refine, Rename/Category, Delete (asks first); shows which register letter it was made from and how many letters used it.
 - [x] Where formats are picked: the Compose "Start from" row (grouped by Category, search, recent first, ଓଡ଼ିଆ | English switch); Reply on an inward letter (suggests that letter's category first); workspace letter steps (e.g. Demarcation "Write from"); the Formats tab.
 - Format improvements A–G (agreed 21 Dec):
-  - [ ] A. (moved to 3b) Gemini suggests the blanks when a format is made or refined; you confirm each; anything not blanked is highlighted as "stays the same in every letter".
+  - [x] A. (built in 3b) Gemini suggests the blanks when a format is made or refined; you confirm each; anything not blanked is highlighted as "stays the same in every letter".
   - [x] B. Each blank knows its source: the inward letter (no., date, sender, subject), the workspace case (e.g. demarcation applicant, khata, plot, area, kisam, tenants), the Vault family, your profile, today's date, or typed by hand. Sourced blanks fill themselves.
   - [x] C. Clear blank names ("Applicant", "Applicant's father", "Boundary tenant (East)"); a blank used in many places is filled once.
   - [x] D. Table rows can be marked "repeats" (plots, tenants, heirs): add rows when filling, or take them from the case.

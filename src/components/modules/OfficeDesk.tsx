@@ -301,6 +301,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       {(tab === 'calendar' || tab === 'tasks') && <div key={tab}><WorkDesk view={tab} letters={letters} language={language} profile={profile}
         onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
       {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies} onMakeFormat={makeFormatFromInward}
+        extraCategories={[...outgoing, ...lastYear].flatMap(row => row.category ?? [])}
         demarcations={new Set(demarcations.map(item => item.incomingLetterId ?? ''))}
         onStartDemarcation={onOpenDemarcation ? letter => onOpenDemarcation({ startLetterId: letter.id }) : undefined}
         villages={profile.jurisdiction?.villages.map(village => village.name) ?? []} />}

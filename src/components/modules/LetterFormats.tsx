@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { LetterFormat } from '../../services/letterFormats';
 import { buildTemplate, detectBlanks, familyMarker, fillTemplate, inputValue, occurrences, optionalLabels, optionalOpen, optionalClose, repeatLabels, repeatMark,
@@ -103,6 +103,32 @@ export function FormatMaker({ request, villages, places, existing, categories, t
   const [testValues, setTestValues] = useState<Record<string, string>>({});
   const [hint, setHint] = useState('');
   const letterView = useRef<HTMLDivElement>(null);
+  // Gemini suggests more blanks for a new format; each is shown like the app's own and confirmed the same way.
+  const [geminiNote, setGeminiNote] = useState(editing ? '' : t('Gemini is looking for more blanks…', 'Gemini ଅଧିକ ଖାଲି ଖୋଜୁଛି…'));
+  useEffect(() => {
+    if (editing) return;
+    let live = true;
+    void import('../../services/incomingLetters').then(({ suggestBlanksWithGemini }) => suggestBlanksWithGemini(text)).then(found => {
+      if (!live) return;
+      let added = 0;
+      setBlanks(current => {
+        const taken = current.flatMap(blank => blank.spans);
+        const extra: Blank[] = [];
+        for (const item of found) {
+          const spans = occurrences(text, item.text).filter(([from, to]) => !taken.some(([a, b]) => from < b && to > a));
+          if (!spans.length || /^\s*⟦/u.test(item.text)) continue;
+          taken.push(...spans);
+          extra.push({ label: item.label, kind: item.kind, calendar: '', text: item.text, spans, keep: true, source: guessSource(item.label, item.kind) });
+        }
+        added = extra.length;
+        return extra.length ? uniqueLabels([...current, ...extra]) : current;
+      });
+      setTimeout(() => live && setGeminiNote(added ? t(`Gemini suggested ${added} more blank(s): check each one.`, `Gemini ଆଉ ${added}ଟି ଖାଲି ସୁପାରିଶ କଲା: ପ୍ରତ୍ୟେକ ଯାଞ୍ଚ କରନ୍ତୁ।`)
+        : t('Gemini found nothing more to blank.', 'Gemini ଆଉ କିଛି ଖାଲି ପାଇଲା ନାହିଁ।')), 0);
+    }, error => live && setGeminiNote(`${error instanceof Error ? error.message : String(error)} ${t('The app’s own suggestions are shown.', 'ଆପ୍‌ର ନିଜ ସୁପାରିଶ ଦେଖାଯାଉଛି।')}`));
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const allPlaces = useMemo(() => [...villages, ...places], [villages, places]);
   const suspects = useMemo(() => fixedSuspects(text, blanks, allPlaces), [text, blanks, allPlaces]);
   // Words looked at and kept as they are; a refined format's were all decided when it was made.
@@ -276,6 +302,7 @@ export function FormatMaker({ request, villages, places, existing, categories, t
             <button type="button" className={small} onClick={() => setKeptFixed(current => new Set([...current, item.text]))}>{t('Keep fixed', 'ସ୍ଥିର ରଖନ୍ତୁ')}</button>
           </li>)}</ul>
         </section>}
+        {geminiNote && <p role="status" className="text-xs text-slate-700" data-gemini-blanks>{geminiNote}</p>}
         <h3 className="font-semibold">{t(`Blanks (${fields.length}) · confirm each`, `ଖାଲି (${fields.length}) · ପ୍ରତ୍ୟେକ ଯାଞ୍ଚ କରନ୍ତୁ`)}</h3>
         {!blanks.length && <p className="text-sm text-slate-600">{t('No blanks yet. Select words in the letter to add one.', 'ଖାଲି ନାହିଁ। ପତ୍ରରେ ଶବ୍ଦ ବାଛି ଯୋଡ଼ନ୍ତୁ।')}</p>}
         <ul className="space-y-2">{blanks.map((blank, index) => <li key={`${blank.spans[0]?.[0]}-${index}`} data-blank={blank.label}

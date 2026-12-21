@@ -147,6 +147,10 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
   const [familyFor, setFamilyFor] = useState('');
   const [showDetails, setShowDetails] = useState(false);
   const letterBox = useRef<HTMLTextAreaElement>(null);
+  // Gemini's reading of a pasted letter: To, Subject, Reference and Category (the app's own reading stays if it fails).
+  const [geminiRead, setGeminiRead] = useState<{ busy?: boolean; message?: string }>({});
+  const geminiAsk = useRef(0);
+  const pastedNow = useRef(false);
   const formatApplied = useRef(false);
   const composeDate = editing?.date ?? dispatchDate();
   const composeNumber = editing?.number ?? 0;
@@ -218,7 +222,33 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     ...(match.file && !match.inward ? { url: match.file.url } : {}), ...(match.inward ? { inward: inwardLabel(match) } : {}) } : undefined;
 
   /** A fresh, empty letter. */
+  /** Asks Gemini for To, Subject, Reference and Category; fills only what the RI has not changed since. */
+  async function readWithGemini(text: string, categories: string[]) {
+    const ask = ++geminiAsk.current;
+    const seen = { recipient: draft.recipient, subject: draft.subject, reference: draft.reference };
+    const parsed = parsePastedLetter(text);
+    const asWas = { recipient: parsed.recipient ?? seen.recipient, subject: parsed.subject ?? seen.subject, reference: parsed.reference ?? seen.reference };
+    setGeminiRead({ busy: true, message: t('Gemini is reading To, Subject and Reference…', 'Gemini ପ୍ରାପ୍ତକର୍ତ୍ତା, ବିଷୟ ଓ ସୂତ୍ର ପଢ଼ୁଛି…') });
+    try {
+      const { readOutgoingWithGemini } = await import('../../services/incomingLetters');
+      const found = await readOutgoingWithGemini(text, categories);
+      if (ask !== geminiAsk.current) return;
+      setDraft(previous => ({
+        ...previous,
+        recipient: found.recipient && previous.recipient === asWas.recipient ? found.recipient : previous.recipient,
+        subject: found.subject && previous.subject === asWas.subject ? found.subject : previous.subject,
+        reference: found.reference && previous.reference === asWas.reference && !incomingChoice?.id ? found.reference : previous.reference,
+        ...(found.category && !previous.category?.trim() ? { category: found.category } : {}),
+      }));
+      setGeminiRead({ message: t('Read by Gemini: check the details.', 'Gemini ପଢ଼ିଲା: ବିବରଣୀ ଯାଞ୍ଚ କରନ୍ତୁ।') });
+    } catch (error) {
+      if (ask === geminiAsk.current) setGeminiRead({ message: `${error instanceof Error ? error.message : String(error)} ${t('The details read by the app are kept.', 'ଆପ୍ ପଢ଼ିଥିବା ବିବରଣୀ ରହିଲା।')}` });
+    }
+  }
+
   function resetCompose() {
+    geminiAsk.current++;
+    setGeminiRead({});
     setActiveFormat(undefined);
     setFormatValues({});
     setSourced(new Set());
@@ -333,6 +363,14 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
     if (!keepTyped) setDraft(previous => ({ ...previous, type: 'Other', dates: previous.demarcation ? previous.dates : [], formatId: format.id, ...(format.category ? { category: format.category } : {}) }));
     fillFormat(format, { ...filled, ...Object.fromEntries(Object.entries(keepTyped ?? {}).filter(([label, value]) => value.trim() && !fromSources[label])) });
   }
+  // A letter pasted into the box: Gemini reads its details a moment later.
+  useEffect(() => {
+    if (!pastedNow.current || !uid || editing || mode !== 'paste' || pasted.trim().length < 150) return;
+    pastedNow.current = false;
+    const timer = setTimeout(() => void readWithGemini(pasted, categories), 600);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pasted]);
   // Start from shows the interface language's formats, or the other language's when there are none yet.
   const languageChecked = useRef(false);
   useEffect(() => {
@@ -800,8 +838,11 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
       {draft.reference.trim() && <span><span className="text-slate-600">{t('Ref', 'ସୂତ୍ର')}</span> {draft.reference.slice(0, 50)}</span>}
       <span className="rounded-lg border border-emerald-900/20 px-2 py-0.5 text-xs" data-category-chip>{draft.category?.trim() || t('No category', 'ବର୍ଗ ନାହିଁ')}
         {draft.category?.trim() && !categories.includes(draft.category.trim()) && <span className="text-slate-600"> · {t('new', 'ନୂଆ')}</span>}</span>
+      {fullText && uid && !editing && !geminiRead.busy && <button type="button" className="text-xs text-emerald-900 underline" data-gemini-read
+        onClick={() => void readWithGemini(fullText, categories)}>{t('Read with Gemini', 'Gemini ଦ୍ୱାରା ପଢ଼ନ୍ତୁ')}</button>}
       {!detailsMissing && <button type="button" className="ml-auto font-semibold text-emerald-900 underline" onClick={() => setShowDetails(!showDetails)}>{showDetails ? t('Done', 'ହେଲା') : t('Edit', 'ସମ୍ପାଦନ')}</button>}
     </div>
+    {geminiRead.message && <p role="status" className="mt-1 text-xs text-slate-700" data-gemini-status>{geminiRead.message}</p>}
     {detailsOpen && <div className="mt-3 grid gap-3 sm:grid-cols-2">
       {detailsMissing && <p role="status" className="text-sm text-amber-900 sm:col-span-2">{t('Fill in who the letter goes to and its subject: they were not found in the letter.', 'ପତ୍ରରେ ପ୍ରାପ୍ତକର୍ତ୍ତା ଓ ବିଷୟ ମିଳିଲା ନାହିଁ: ଏଠାରେ ଲେଖନ୍ତୁ।')}</p>}
       <label className="sm:col-span-2">{t('To', 'ପ୍ରାପ୍ତକର୍ତ୍ତା')}<textarea className={fieldClass} rows={2} value={draft.recipient} onChange={event => setDraft({ ...draft, recipient: event.target.value })} /></label>
@@ -898,7 +939,7 @@ export function DispatchModule({ profile, interfaceLanguage, initialEntry, onOpe
             </div>
             <label className="font-semibold">{t('Letter', 'ପତ୍ର')}
               <span className="block text-sm font-normal text-slate-600">{t('Paste your finished letter or type it here: To, Subject and Ref are read from it.', 'ପ୍ରସ୍ତୁତ ପତ୍ର ଲଗାନ୍ତୁ ବା ଏଠାରେ ଲେଖନ୍ତୁ: ପ୍ରାପ୍ତକର୍ତ୍ତା, ବିଷୟ ଓ ସୂତ୍ର ଏଥିରୁ ନିଆଯିବ।')}</span>
-              <textarea ref={letterBox} lang={draft.language} className={fieldClass + ' font-normal'} rows={fullText ? 16 : 10} value={pasted} disabled={busy} onPaste={pasteKeepingTables}
+              <textarea ref={letterBox} lang={draft.language} className={fieldClass + ' font-normal'} rows={fullText ? 16 : 10} value={pasted} disabled={busy} onPaste={event => { pastedNow.current = true; pasteKeepingTables(event); }}
                 placeholder={draft.language === 'or' ? 'ପ୍ରତି,\nମାନନୀୟ ଶ୍ରୀଯୁକ୍ତ ତହସିଲଦାର, …\n\nବିଷୟ: …\nସୂତ୍ର: …\n\nମହାଶୟ,\n…' : 'To,\nThe Tahasildar, …\n\nSub: …\nRef: …\n\nSir,\n…'}
                 onChange={event => applyFullLetter(event.target.value)} />
             </label>

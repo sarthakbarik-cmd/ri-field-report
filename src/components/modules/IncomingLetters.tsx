@@ -5,6 +5,7 @@ import {
   closePendingDriveLetter, inwardLabel, isFiled, MAX_INCOMING_TEXT, needsPaperInward, readIncomingText, readIncomingWithGemini,
   saveIncoming, updateIncomingText, watchIncoming,
 } from '../../services/incomingLetters';
+import { knownCategories, watchLetterFormats } from '../../services/letterFormats';
 import type { IncomingDetails, IncomingLetter, IncomingReading } from '../../services/incomingLetters';
 import { printIncomingText } from '../../utils/incomingPrint';
 import { displayDate } from '../../utils/reportSnapshot';
@@ -13,7 +14,7 @@ import type { LetterDate } from '../../services/dispatchRegister';
 import { LetterDatesEditor } from '../common/LetterDatesEditor';
 
 const blank = (): IncomingDetails => ({
-  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '',
+  sender: '', reference: '', subject: '', letterDate: '', received: dispatchDate(), due: '', nextStep: '', category: '',
 });
 const panel = 'space-y-4 rounded-2xl border border-emerald-900/15 bg-[#fffdf7] p-4 shadow-sm';
 const field = 'mt-1 block w-full rounded-lg border border-emerald-900/25 bg-white px-3 py-2 text-sm';
@@ -45,7 +46,7 @@ function MarkedText({ text }: { text: string }) {
   </div>;
 }
 
-export function IncomingLetters({ uid, language, onReply, replies, villages = [], demarcations, onStartDemarcation, onMakeFormat }: {
+export function IncomingLetters({ uid, language, onReply, replies, villages = [], demarcations, onStartDemarcation, onMakeFormat, extraCategories = [] }: {
   uid: string; language: 'or' | 'en';
   /** The circle's villages, to guess where a meeting or hearing is. */
   villages?: string[];
@@ -54,6 +55,8 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   onStartDemarcation?: (row: IncomingLetter) => void;
   /** Opens Compose with this letter's reference and subject. */
   onReply?: (row: IncomingLetter) => void;
+  /** Categories of outgoing letters, offered with the inward ones. */
+  extraCategories?: string[];
   /** Opens the format maker with this letter's text copy. */
   onMakeFormat?: (row: IncomingLetter) => void;
   /** Dispatch letters already issued in reply, by incoming letter id. */
@@ -77,6 +80,10 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   const readToken = useRef(0);
 
   useEffect(() => watchIncoming(uid, setRows, error => setNotice(error.message)), [uid]);
+  // Categories shared by inward letters, outgoing letters and formats; Gemini reuses them.
+  const [formatCategories, setFormatCategories] = useState<string[]>([]);
+  useEffect(() => watchLetterFormats(uid, formats => setFormatCategories(formats.flatMap(format => format.category ?? [])), () => undefined), [uid]);
+  const categories = knownCategories(rows.map(row => row.category), formatCategories, extraCategories);
   const year = details.received.slice(0, 4);
   useEffect(() => {
     if (!/^\d{4}$/.test(year)) return;
@@ -104,13 +111,13 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
       const ready = await prepareLetterForReading(selected, message => token === readToken.current && setReadState({ busy: true, message }));
       if (token !== readToken.current) return;
       setReadState({ busy: true, message: t('Reading the letter with Gemini…', 'Gemini ଦ୍ୱାରା ପତ୍ର ପଢ଼ାଯାଉଛି…') });
-      const result = await readIncomingWithGemini(ready.blob, ready.mimeType);
+      const result = await readIncomingWithGemini(ready.blob, ready.mimeType, categories);
       if (token !== readToken.current) return;
       setReading(result);
       setText(result.text);
       setDetails(previous => ({
         ...previous, sender: result.sender, reference: result.reference, subject: result.subject,
-        letterDate: result.letterDate, due: result.due, nextStep: result.nextStep,
+        letterDate: result.letterDate, due: result.due, nextStep: result.nextStep, category: previous.category?.trim() || result.category || '',
       }));
       setReadState({ message: result.unclear
         ? t('Read. Some words are marked [unclear]: check them against the paper.', 'ପଢ଼ାଗଲା। କିଛି ଶବ୍ଦ [unclear] ଚିହ୍ନିତ: କାଗଜ ସହ ମିଳାନ୍ତୁ।')
@@ -191,6 +198,11 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
           <input type={type} required={required} disabled={busy || readState.busy} className={field}
             value={details[key]} onChange={event => setDetails(previous => ({ ...previous, [key]: event.target.value }))} />
         </label>)}
+        <label>{t('Category', 'ବର୍ଗ')}
+          <input className={field} list="inward-categories" maxLength={40} disabled={busy || readState.busy} value={details.category ?? ''}
+            placeholder={t('e.g. Demarcation', 'ଯଥା ସୀମା ନିର୍ଦ୍ଧାରଣ')} onChange={event => setDetails(previous => ({ ...previous, category: event.target.value }))} />
+          <datalist id="inward-categories">{categories.map(option => <option key={option} value={option} />)}</datalist>
+        </label>
         {dateWarnings(details).length > 0 && <p role="alert" className="rounded-lg bg-amber-50 p-2 text-sm text-amber-950 sm:col-span-2">
           {t('Check the dates against the paper letter:', 'କାଗଜ ପତ୍ର ସହ ତାରିଖ ମିଳାନ୍ତୁ:')} {dateWarnings(details).join(' ')}
         </p>}
@@ -226,7 +238,7 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 break-words">
               <strong>{row.inward ? `${t('Inward', 'ଆଗମ')} ${inwardLabel(row)} · ` : ''}{row.subject}</strong>
-              <p className="text-sm text-slate-600">{[row.sender, row.reference, displayDate(row.received)].filter(Boolean).join(' · ')}
+              <p className="text-sm text-slate-600">{row.category && <span className="mr-1 rounded border border-emerald-900/20 px-1 text-xs text-emerald-950">{row.category}</span>}{[row.sender, row.reference, displayDate(row.received)].filter(Boolean).join(' · ')}
                 {row.unclear ? ` · ${t('has [unclear] parts', '[unclear] ଅଂଶ ଅଛି')}` : ''}
                 {replies?.get(row.id) ? ` · ${t('Replied', 'ଉତ୍ତର ଦିଆଗଲା')}: ${t('Dispatch No.', 'ପ୍ରେରଣ ସଂଖ୍ୟା')} ${replies.get(row.id)!.number}` : ''}</p>
             </div>

@@ -12,6 +12,8 @@ export type IncomingDetails = {
   received: string;
   due: string;
   nextStep: string;
+  /** What the letter is about, for filing (shared with outgoing letters and formats). */
+  category?: string;
 };
 
 /** What Gemini read from a letter: register fields plus a transcription. */
@@ -147,25 +149,52 @@ export function closePendingDriveLetter(uid: string, row: IncomingLetter, lastPa
   });
 }
 
-const readLetter = httpsCallable<{ mimeType: string; base64: string }, IncomingReading>(
+type ReadRequest = { mimeType: string; base64: string; categories?: string[] }
+  | { kind: 'outgoing' | 'format'; text: string; categories?: string[] };
+const readLetter = httpsCallable<ReadRequest, unknown>(
   getFunctions(app, 'asia-south1'), 'readIncomingLetter', { timeout: 130_000 },
 );
 
+/** Gemini's message as a plain error; a function not deployed yet or a server fault says reading is unavailable. */
+function readingError(error: unknown) {
+  const code = String((error as { code?: string }).code ?? '');
+  const message = error instanceof Error ? error.message : String(error);
+  if (code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test(message))) {
+    return new Error('Letter reading is not available yet. Fill in the details by hand.');
+  }
+  return new Error(message || 'The letter could not be read. Fill in the details by hand.');
+}
+
+/** What Gemini read from a letter the RI pasted to send: To, Subject, Reference and a category. */
+export type OutgoingReading = { recipient: string; subject: string; reference: string; category: string; language: 'or' | 'en' | 'mixed' };
+/** Words Gemini thinks change from letter to letter, for making a format. */
+export type BlankSuggestion = { text: string; label: string; kind: 'text' | 'date' | 'time' };
+
+export async function readOutgoingWithGemini(text: string, categories: string[]) {
+  try {
+    return (await readLetter({ kind: 'outgoing', text: text.slice(0, 40_000), categories: categories.slice(0, 60) })).data as OutgoingReading;
+  } catch (error) {
+    throw readingError(error);
+  }
+}
+
+export async function suggestBlanksWithGemini(text: string) {
+  try {
+    return ((await readLetter({ kind: 'format', text: text.slice(0, 40_000) })).data as { blanks: BlankSuggestion[] }).blanks ?? [];
+  } catch (error) {
+    throw readingError(error);
+  }
+}
+
 /** Asks Gemini (through the app's Cloud Function) to read a letter. The file is not stored. */
-export async function readIncomingWithGemini(file: Blob, mimeType: string) {
+export async function readIncomingWithGemini(file: Blob, mimeType: string, categories: string[] = []) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = '';
   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   try {
-    return (await readLetter({ mimeType, base64: btoa(binary) })).data;
+    return (await readLetter({ mimeType, base64: btoa(binary), categories: categories.slice(0, 60) })).data as IncomingReading & { category?: string };
   } catch (error) {
-    const code = String((error as { code?: string }).code ?? '');
-    const message = error instanceof Error ? error.message : String(error);
-    // A missing function (not deployed yet) or a server fault: the form still works by hand.
-    if (code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test(message))) {
-      throw new Error('Letter reading is not available yet. Fill in the details by hand.');
-    }
-    throw new Error(message || 'The letter could not be read. Fill in the details by hand.');
+    throw readingError(error);
   }
 }
 
