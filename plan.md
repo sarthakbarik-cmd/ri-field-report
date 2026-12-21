@@ -78,7 +78,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     > ଆପଣମାନଙ୍କ ଜମି ଉକ୍ତ ଜମି ସହ ଲାଗିଥିବାରୁ, ନିଜ ଖତିୟାନ ବା କାଗଜପତ୍ର ସହ ଉପସ୍ଥିତ ରହି ଆପଣଙ୍କ ସମ୍ମୁଖରେ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଇବାକୁ ଅନୁରୋଧ। ଅନୁପସ୍ଥିତ ରହିଲେ ମଧ୍ୟ ସୀମା ନିର୍ଦ୍ଧାରଣ କରାଯିବ ଏବଂ ଅନୁପସ୍ଥିତି ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀରେ ଲିପିବଦ୍ଧ କରାଯିବ।
     > ନୋଟିସ ପ୍ରାପ୍ତି: କ୍ର.ନଂ | ଦିଗ (ପୂର୍ବ/ପଶ୍ଚିମ/ଉତ୍ତର/ଦକ୍ଷିଣ) | ଚୌହଦୀ ପ୍ରଜାଙ୍କ ନାମ | ଦସ୍ତଖତ / ଟିପଚିହ୍ନ | ପ୍ରାପ୍ତି ତାରିଖ
 
-- [~] **Part C: Bhulekh** (revised 21 Dec; drawing approved and built 21 Dec, not yet pushed):
+- [x] **Part C: Bhulekh** (revised 21 Dec; live 21 Dec):
   - **Land check:** one button on the case page reads the khata from Bhulekh and compares it with the application: the plot is on that khata, the area, the kisam, and the recorded tenant against the applicant. Each shows ✓ or ⚠ in the "Before issuing the notices" box; when all match, "Checked with the record" is ticked with the date. If Bhulekh can't be reached, the case page says so and you tick it by hand as now.
   - **Map for reference only:** an "Open on map" button shows the case plot on the village map (the Land Search map the app already has), so you can see the plots around it. Boundary tenants are still typed by hand into the four direction boxes.
   - Dropped 21 Dec: finding boundary tenants automatically from the map and Bhulekh.
