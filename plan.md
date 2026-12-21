@@ -132,7 +132,7 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - [x] Each scan is shrunk (about 300 to 500 KB) and saved to "RI Office / Incoming letters / <year>", named like "Inward 45-2026 · Tahasildar 4878.pdf".
 - [x] "View scan" opens without sign-in (anyone with the link); "Stop link" turns a letter's link off, "New link" makes a fresh one.
 - [x] If Drive is unreachable or full, the letter is saved at once and the scan waits on the device, retried automatically ("Scan waiting for Drive"). Nothing is lost.
-- [ ] Gemini's text copy is kept alongside, for search and reading.
+- ~~Gemini's text copy is kept alongside~~ — replaced by 3f (no text copy).
 - [x] Outgoing letters stay as saved pages in the app (no Drive copy).
 - [x] Letters filed since 12 Dec stay text-only; a scan can be attached by hand.
 - Code built and committed 2026-12-21 (e5b0f8a), tested with made-up data; not live yet.
