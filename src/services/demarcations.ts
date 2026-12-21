@@ -1,6 +1,7 @@
 import { collection, deleteDoc, doc, onSnapshot, runTransaction } from 'firebase/firestore';
 import type { Transaction } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
+import type { LandCheckItem } from '../utils/demarcationLandCheck';
 
 /** A Dispatch letter that did one step of the case (number 0: sent without a Dispatch number from the app). */
 export type StepLetter = { year: string; number: number; date: string };
@@ -11,7 +12,7 @@ export const letterSteps: LetterStep[] = ['police', 'notice', 'tenants'];
 export const letterField = (step: LetterStep) => `${step}Letter` as 'policeLetter' | 'noticeLetter' | 'tenantsLetter';
 
 export type HistoryEvent = 'started' | 'date-kept' | 'date-changed' | 'adjourned' | 'letter' | 'letter-cancelled' | 'sent-outside'
-  | 'done' | 'not-possible' | 'uploaded' | 'reopened' | 'edited' | 'land-checked' | 'stop-check';
+  | 'done' | 'not-possible' | 'uploaded' | 'reopened' | 'edited' | 'land-checked' | 'stop-check' | 'bhulekh-check';
 
 /** Where a boundary tenant's land lies (SOP Annexure-2, item 4). */
 export type Direction = 'east' | 'west' | 'north' | 'south';
@@ -67,6 +68,8 @@ export interface Demarcation {
   /** Why the case came, and a few words (court case no., requisition no.). */
   ground?: Ground;
   groundNote?: string;
+  /** The last land check against the khata's RoR on Bhulekh. */
+  bhulekhCheck?: { at: string; khata: string; source: string; items: LandCheckItem[] };
   /** The police station the intimation goes to. */
   policeStation?: string;
   /** SOP rule 4: a court prohibitory / injunction order in force, or a police report of breach of peace. */
@@ -279,6 +282,8 @@ export function updateDemarcationDetails(uid: string, item: Demarcation, details
     checkUser(uid);
     const next: Demarcation = { ...item, ...trimmed, history: log(item, { event: 'edited' }), updatedAt: new Date().toISOString() };
     if (!next.village) throw new Error('Enter the village.');
+    // A land check against Bhulekh no longer holds once the land or the applicant changes.
+    if ((['village', 'khata', 'plot', 'area', 'kisam', 'applicant'] as const).some(key => next[key] !== item[key])) delete next.bhulekhCheck;
     transaction.set(doc(cases(uid), item.id), next);
     writeCaseRows(transaction, uid, next);
   });
@@ -300,6 +305,23 @@ export function setLandChecked(uid: string, item: Demarcation, on: string | null
     checkUser(uid);
     const next: Demarcation = { ...item, updatedAt: new Date().toISOString() };
     if (on) { next.landChecked = on; next.history = log(item, { event: 'land-checked', detail: on }); } else delete next.landChecked;
+    transaction.set(doc(cases(uid), item.id), next);
+  });
+}
+
+/** Saves a Bhulekh land check; when every item matched, the land schedule counts as checked with the record that day. */
+export function saveBhulekhCheck(uid: string, item: Demarcation, check: NonNullable<Demarcation['bhulekhCheck']>, today: string) {
+  return runTransaction(db, async transaction => {
+    checkUser(uid);
+    const allMatch = check.items.every(entry => entry.ok !== false) && check.items.some(entry => entry.ok);
+    const mismatched = check.items.filter(entry => entry.ok === false).map(entry => entry.key).join(', ');
+    let history = log(item, { event: 'bhulekh-check', detail: allMatch ? `khata ${check.khata}: all match` : `khata ${check.khata}: ${mismatched || 'nothing to compare'}` });
+    const next: Demarcation = { ...item, bhulekhCheck: check, updatedAt: new Date().toISOString() };
+    if (allMatch && !item.landChecked) {
+      next.landChecked = today;
+      history = [...history, { at: new Date().toISOString(), event: 'land-checked', detail: today }];
+    }
+    next.history = history;
     transaction.set(doc(cases(uid), item.id), next);
   });
 }

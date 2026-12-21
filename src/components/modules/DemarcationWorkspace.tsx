@@ -12,12 +12,16 @@ import { inwardLabel, readIncomingText, watchIncoming } from '../../services/inc
 import {
   assignMissingSerials, clearStepLetter, deleteDemarcation, demarcationStopped, directedTenants, directionEnglish, directionOdia, directions,
   fixDemarcationDate, groundEnglish, groundOdia, grounds, letterField, letterSteps, markDemarcationDone,
-  markDemarcationUploaded, markStepSentOutside, missingLetters, reopenDemarcationStep, setLandChecked, setStopCheck, slLabel, stage,
+  markDemarcationUploaded, markStepSentOutside, missingLetters, reopenDemarcationStep, saveBhulekhCheck, setLandChecked, setStopCheck, slLabel, stage,
   startDemarcation, stopChecks, tenantList, updateDemarcationDetails, watchDemarcations,
 } from '../../services/demarcations';
 import type { Demarcation, DemarcationDetails, Direction, EditableDetails, Ground, HistoryEntry, LetterStep, Stage, StepLetter } from '../../services/demarcations';
 import { DemarcationPrints } from './DemarcationPrints';
 import { odiaProfileLabels } from '../../utils/profileOdia';
+import { compareLand } from '../../utils/demarcationLandCheck';
+import type { LandCheckItem } from '../../utils/demarcationLandCheck';
+import { fetchRoR } from '../../lib/landSearch/bhulekhIndex';
+import { landMapHref } from '../../lib/landSearch/links';
 import { chooseDemarcationFormat, watchDemarcationFormats, watchLetterFormats } from '../../services/letterFormats';
 import type { DemarcationFormats, LetterFormat } from '../../services/letterFormats';
 import type { DemarcationPrint } from './DemarcationPrints';
@@ -106,11 +110,12 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   const [printing, setPrinting] = useState<DemarcationPrint>();
   const [formats, setFormats] = useState<LetterFormat[]>([]);
   const [formatChoice, setFormatChoice] = useState<DemarcationFormats>({});
+  const [bhulekh, setBhulekh] = useState<{ caseId: string; busy: boolean; message: string }>();
 
   useNavKey('demarcation.view', view, next => { setView(next); resetForms(); });
   const go = (next: View) => guardedLeave(() => { setView(next); resetForms(); setNotice(''); setError(''); window.scrollTo({ top: 0 }); });
   function resetForms() {
-    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false); setPrinting(undefined);
+    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false); setPrinting(undefined); setBhulekh(undefined);
     setUpload({ date: dispatchDate(), ref: '' });
   }
 
@@ -406,6 +411,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       'not-possible': t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ'), uploaded: t('Report uploaded on portal', 'ପୋର୍ଟାଲରେ ପ୍ରତିବେଦନ ଅପଲୋଡ'),
       reopened: t('Reopened', 'ପୁଣି ଖୋଲାଗଲା'), edited: t('Details edited', 'ବିବରଣୀ ସମ୍ପାଦିତ'), 'land-checked': t('Land schedule checked', 'ଜମି ବିବରଣୀ ଯାଞ୍ଚ ହେଲା'),
       'stop-check': t('SOP rule 4 check', 'SOP ନିୟମ ୪ ଯାଞ୍ଚ'),
+      'bhulekh-check': t('Checked with Bhulekh', 'ଭୂଲେଖ ସହ ଯାଞ୍ଚ'),
     };
     const detail = (entry.detail ?? '').replace(/\d{4}-\d{2}-\d{2}/g, value => displayDate(value));
     return `${labels[entry.event] ?? entry.event}${detail ? ` · ${detail}` : ''}`;
@@ -436,6 +442,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       [Boolean(item.applicant && (item.applicantAddress || item.village)), item.applicant ? t(`Party: ${item.applicant}${item.applicantAddress ? `, ${item.applicantAddress}` : ''}`, `ପକ୍ଷ: ${item.applicant}${item.applicantAddress ? `, ${item.applicantAddress}` : ''}`)
         : t("Party's name missing", 'ପକ୍ଷଙ୍କ ନାମ ନାହିଁ')],
     ];
+    const mismatches = item.bhulekhCheck?.items.filter(entry => entry.ok === false) ?? [];
+    if (mismatches.length) checks.unshift([false, `${t('Bhulekh', 'ଭୂଲେଖ')}: ${mismatches.map(entry => checkLine(entry)).join('; ')}`]);
     const missingChecks = checks.filter(([ok]) => !ok).map(([, text]) => text);
     const write = (step: LetterStep) => {
       if (step !== 'police' && missingChecks.length && confirmWrite !== step) { setConfirmWrite(step); return; }
@@ -490,19 +498,21 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
         {section(t('Land schedule', 'ଜମି ବିବରଣୀ'), <>
           {row(t('Village', 'ଗ୍ରାମ'), item.village)}{row(t('Khata no.', 'ଖାତା ନଂ'), item.khata)}{row(t('Plot no.', 'ପ୍ଲଟ ନଂ'), item.plot)}
           {row(t('Area', 'ରକବା'), item.area)}{row(t('Kisam', 'କିସମ'), item.kisam)}
+          {bhulekhBox(item)}
           <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={Boolean(item.landChecked)} disabled={busy}
             onChange={event => void run(() => setLandChecked(uid!, item, event.target.checked ? today : null))} />
-            <span>{t('Checked with the record (RoR)', 'ରେକର୍ଡ (ଖତିୟାନ) ସହ ଯାଞ୍ଚ ହେଲା')}<span className="block text-xs text-slate-600">{t('A check with Bhulekh comes in a later update.', 'ଭୂଲେଖ ସହ ଯାଞ୍ଚ ପରବର୍ତ୍ତୀ ଅଦ୍ୟତନରେ ଆସିବ।')}</span></span></label>
+            <span>{t('Checked with the record (RoR)', 'ରେକର୍ଡ (ଖତିୟାନ) ସହ ଯାଞ୍ଚ ହେଲା')}
+              {!item.landChecked && mismatches.length > 0 && <span className="block text-xs text-slate-600">{t("Not ticked by itself: something doesn't match. Tick it once you've looked.", 'ନିଜେ ଟିକ୍ ହୋଇନାହିଁ: କିଛି ମେଳ ଖାଉନାହିଁ। ଦେଖିସାରିବା ପରେ ଟିକ୍ କରନ୍ତୁ।')}</span>}</span></label>
         </>, 'land')}
         {section(t('Party', 'ପକ୍ଷ'), <>{row(t('Applicant', 'ଆବେଦକ'), item.applicant)}{row(t('Father / husband', 'ପିତା / ସ୍ୱାମୀ'), item.applicantFather)}
           {row(t('Caste', 'ଜାତି'), item.applicantCaste)}{row(t('Address', 'ଠିକଣା'), item.applicantAddress)}
           {row(t('Why the case came', 'ମାମଲାର କାରଣ'), item.ground ? `${t(groundEnglish[item.ground], groundOdia[item.ground])}${item.groundNote ? ` · ${item.groundNote}` : ''}` : '')}
           {row(t('Police station', 'ଥାନା'), item.policeStation)}
           {!item.applicant && <p className="text-sm text-slate-600">{t('Not entered.', 'ଲେଖାଯାଇନାହିଁ।')}</p>}</>, 'party')}
-        {section(`${t('Boundary tenants', 'ଚୌହଦୀ ପ୍ରଜା')} · ${tenants.length}`, tenants.length
+        {section(`${t('Boundary tenants', 'ଚୌହଦୀ ପ୍ରଜା')} · ${tenants.length}`, <>{mapButton(item)}{tenants.length
           ? <ol className="list-decimal pl-5 text-sm">{directedTenants(item).map((tenant, index) => <li key={index}>{tenant.name}
             <span className={`ml-1 text-xs ${tenant.direction ? 'text-slate-600' : 'text-amber-900'}`}>({tenant.direction ? t(directionEnglish[tenant.direction], directionOdia[tenant.direction]) : t('direction not set', 'ଦିଗ ଦିଆଯାଇନାହିଁ')})</span></li>)}</ol>
-          : <p className="text-sm text-slate-600">{t('None listed yet. They all get one notice with one Dispatch number.', 'ଏପର୍ଯ୍ୟନ୍ତ ନାହିଁ। ସମସ୍ତଙ୍କୁ ଗୋଟିଏ ପ୍ରେରଣ ସଂଖ୍ୟାରେ ଗୋଟିଏ ନୋଟିସ।')}</p>, 'tenants')}
+          : <p className="text-sm text-slate-600">{t('None listed yet. They all get one notice with one Dispatch number.', 'ଏପର୍ଯ୍ୟନ୍ତ ନାହିଁ। ସମସ୍ତଙ୍କୁ ଗୋଟିଏ ପ୍ରେରଣ ସଂଖ୍ୟାରେ ଗୋଟିଏ ନୋଟିସ।')}</p>}</>, 'tenants')}
         <div className="lg:col-span-3"><button type="button" className={outline} disabled={busy} onClick={() => setDetails(detailsOf(item))}>{t('Edit details', 'ବିବରଣୀ ସମ୍ପାଦନ')}</button></div>
       </div>}
 
@@ -703,5 +713,72 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       {unsorted.trim() && <label className="text-sm sm:col-span-4" data-direction="unset">{t('Direction not set: move each name to its box', 'ଦିଗ ଦିଆଯାଇନାହିଁ: ପ୍ରତ୍ୟେକ ନାମକୁ ତା’ ଦିଗ ଘରକୁ ନିଅନ୍ତୁ')}
         <textarea className={field + ' min-h-16'} maxLength={3000} value={unsorted} onChange={event => change(byDirection, event.target.value)} /></label>}
     </fieldset>;
+  }
+
+  /** One Bhulekh check line in words. */
+  function checkLine(entry: LandCheckItem) {
+    if (entry.key === 'plot') return entry.ok === false ? t(`Plot ${entry.record} is not on khata`, `ପ୍ଲଟ ${entry.record} ଏହି ଖାତାରେ ନାହିଁ`)
+      : entry.ok ? t(`Plot ${entry.record} is on the khata`, `ପ୍ଲଟ ${entry.record} ଖାତାରେ ଅଛି`) : t('No plot no. in the application', 'ଆବେଦନରେ ପ୍ଲଟ ନଂ ନାହିଁ');
+    if (entry.key === 'area') return entry.ok === null ? t(`Area: ${entry.record ? `${entry.record} on record; ` : ''}nothing to compare`, `ରକବା: ${entry.record ? `ରେକର୍ଡରେ ${entry.record}; ` : ''}ତୁଳନା ହେଲା ନାହିଁ`)
+      : entry.ok ? t(`Area: ${entry.record}`, `ରକବା: ${entry.record}`) : t(`Area: application ${entry.application}, Bhulekh ${entry.record}`, `ରକବା: ଆବେଦନ ${entry.application}, ଭୂଲେଖ ${entry.record}`);
+    if (entry.key === 'kisam') return entry.ok === null ? t(`Kisam: ${entry.record || '—'} on record${entry.application ? '' : ' (none in the application)'}`, `କିସମ: ରେକର୍ଡରେ ${entry.record || '—'}`)
+      : entry.ok ? t(`Kisam: ${entry.record}`, `କିସମ: ${entry.record}`) : t(`Kisam: application ${entry.application}, Bhulekh ${entry.record}`, `କିସମ: ଆବେଦନ ${entry.application}, ଭୂଲେଖ ${entry.record}`);
+    return entry.ok === null ? t('Applicant: nothing to compare', 'ଆବେଦକ: ତୁଳନା ହେଲା ନାହିଁ')
+      : entry.ok ? t('Applicant is a recorded tenant', 'ଆବେଦକ ରେକର୍ଡରେ ପ୍ରଜା') : t(`Applicant not found among the recorded tenants (${entry.record})`, `ଆବେଦକ ରେକର୍ଡ ପ୍ରଜାଙ୍କ ମଧ୍ୟରେ ନାହାନ୍ତି (${entry.record})`);
+  }
+
+  /** The case's village in the RI circle's list, as Bhulekh knows it. */
+  function villageRef(item: Demarcation) {
+    const jurisdiction = profile.jurisdiction;
+    const name = item.village.trim();
+    const found = jurisdiction?.villages.find(village => village.name.trim() === name);
+    return jurisdiction && found ? { district: jurisdiction.districtCode, tahasil: jurisdiction.tahasilCode, village: found.code, villageName: found.name } : null;
+  }
+
+  /** Reads the khata's RoR from Bhulekh and compares it with the application. */
+  async function checkWithBhulekh(item: Demarcation) {
+    const ref = villageRef(item);
+    if (!ref) {
+      setBhulekh({ caseId: item.id, busy: false, message: profile.jurisdiction
+        ? t(`"${item.village}" is not in your RI circle's village list: choose the village from the list in Edit details.`, `"${item.village}" ଆପଣଙ୍କ ମଣ୍ଡଳର ଗ୍ରାମ ତାଲିକାରେ ନାହିଁ: ବିବରଣୀ ସମ୍ପାଦନରେ ତାଲିକାରୁ ଗ୍ରାମ ବାଛନ୍ତୁ।`)
+        : t('Set your RI circle in Profile Settings first.', 'ପ୍ରଥମେ ପ୍ରୋଫାଇଲରେ ରାଜସ୍ୱ ମଣ୍ଡଳ ବାଛନ୍ତୁ।') });
+      return;
+    }
+    if (!item.khata.trim()) { setBhulekh({ caseId: item.id, busy: false, message: t('Enter the khata no. first.', 'ପ୍ରଥମେ ଖାତା ନଂ ଲେଖନ୍ତୁ।') }); return; }
+    setBhulekh({ caseId: item.id, busy: true, message: t('Reading the RoR from Bhulekh…', 'ଭୂଲେଖରୁ ଖତିୟାନ ପଢ଼ାଯାଉଛି…') });
+    try {
+      const record = await fetchRoR(ref, item.khata, new AbortController().signal, false);
+      const items = compareLand(item, record, ref.villageName);
+      await saveBhulekhCheck(uid!, item, { at: new Date().toISOString(), khata: record.khata, source: record.source, items }, today);
+      setBhulekh(undefined);
+    } catch (failure) {
+      const reason = (failure as Error)?.name === 'TimeoutError' ? t('Bhulekh took too long to answer.', 'ଭୂଲେଖ ଉତ୍ତର ଦେବାରେ ବିଳମ୍ବ କଲା।')
+        : failure instanceof Error ? failure.message : t('Could not read the RoR.', 'ଖତିୟାନ ପଢ଼ିହେଲା ନାହିଁ।');
+      setBhulekh({ caseId: item.id, busy: false, message: `${reason} ${t('Try again in a moment, or tick the box by hand.', 'କିଛି ସମୟ ପରେ ପୁଣି ଚେଷ୍ଟା କରନ୍ତୁ, କିମ୍ବା ହାତରେ ଟିକ୍ କରନ୍ତୁ।')}` });
+    }
+  }
+
+  function bhulekhBox(item: Demarcation) {
+    const state = bhulekh?.caseId === item.id ? bhulekh : undefined;
+    const check = item.bhulekhCheck;
+    const when = check ? `${displayDate(check.at.slice(0, 10))}, ${new Date(check.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' })}` : '';
+    return <div className="space-y-1" data-bhulekh-check>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={outline} disabled={busy || state?.busy} onClick={() => void checkWithBhulekh(item)}>{t('Check with Bhulekh', 'ଭୂଲେଖ ସହ ଯାଞ୍ଚ')}</button>
+        {check && <span className="text-xs text-slate-600">{t(`Checked ${when}`, `ଯାଞ୍ଚ ${when}`)}</span>}
+      </div>
+      {state?.message && <p className={`text-sm ${state.busy ? 'text-slate-700' : 'text-rose-800'}`} role="status">{state.message}</p>}
+      {check && <ul className="divide-y divide-emerald-900/10 text-sm">{check.items.map(entry => <li key={entry.key} data-check-item={entry.key} data-ok={String(entry.ok)}
+        className={`py-1 ${entry.ok === false ? 'text-amber-900' : entry.ok ? 'text-emerald-900' : 'text-slate-600'}`}>{entry.ok === false ? '⚠' : entry.ok ? '✓' : '–'} {checkLine(entry)}</li>)}</ul>}
+    </div>;
+  }
+
+  /** Opens the Land Search map at the case plot, in a new tab, for the RI to look at the plots around it. */
+  function mapButton(item: Demarcation) {
+    const ref = villageRef(item);
+    if (!ref) return null;
+    const plot = item.plot.split(/[,;\s]+/u).find(Boolean);
+    return <a className={outline + ' mb-2 inline-block'} href={landMapHref({ district: ref.district, tahasil: ref.tahasil, village: ref.village, ...(plot ? { plot } : {}) })}
+      target="_blank" rel="noopener" data-open-map>{t('Open on map', 'ମାନଚିତ୍ରରେ ଦେଖନ୍ତୁ')}</a>;
   }
 }
