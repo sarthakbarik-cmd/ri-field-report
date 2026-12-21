@@ -84,7 +84,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
   - Dropped 21 Dec: finding boundary tenants automatically from the map and Bhulekh.
 
 - [ ] **Polish after your check** (started 21 Dec; you are checking the whole section and sending notes):
-  - [x] Land schedule in the police letter and both notices as the Tahasildar's "Schedule of Lands" table: Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T. (built 21 Dec, not yet pushed)
+  - [x] Land schedule in the police letter and both notices as the Tahasildar's "Schedule of Lands" table: Sl. No. | Mouza | Khata No. | Plot No. | Kissam | Area (in acres) | Name of R.T. (live 21 Dec)
 
 ## 3. Legal heir and Column 2 fixes (one batch)
 - [ ] Aadhaar optional
