@@ -39,6 +39,8 @@ export type IncomingLetter = IncomingDetails & {
   account?: string;
   driveFileId?: string;
   file?: { id: string; name: string; url: string; driveId: string; account: string; provider?: 'google-drive' };
+  /** The scan in the RI's Google Drive (3e): opens with its link, without sign-in, while shared. */
+  scan?: { fileId: string; url: string; name: string; mimeType: string; size: number; shared: boolean; savedAt: string };
 };
 
 export const MAX_INCOMING_TEXT = 60_000;

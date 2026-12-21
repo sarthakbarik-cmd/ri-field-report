@@ -6,6 +6,8 @@ import {
   saveIncoming, updateIncomingText, watchIncoming,
 } from '../../services/incomingLetters';
 import { knownCategories, watchLetterFormats } from '../../services/letterFormats';
+import { changeScanLink, connectDrive, disconnectDrive, keepScan, onScansChanged, sendWaitingScans, waitingScans, watchDriveStatus } from '../../services/driveScans';
+import type { DriveStatus, WaitingScan } from '../../services/driveScans';
 import type { IncomingDetails, IncomingLetter, IncomingReading } from '../../services/incomingLetters';
 import { printIncomingText } from '../../utils/incomingPrint';
 import { displayDate } from '../../utils/reportSnapshot';
@@ -84,6 +86,46 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
   const [formatCategories, setFormatCategories] = useState<string[]>([]);
   useEffect(() => watchLetterFormats(uid, formats => setFormatCategories(formats.flatMap(format => format.category ?? [])), () => undefined), [uid]);
   const categories = knownCategories(rows.map(row => row.category), formatCategories, extraCategories);
+  // Scans in Google Drive: the connection, and scans still waiting on this device.
+  const [drive, setDrive] = useState<DriveStatus>();
+  const [waiting, setWaiting] = useState<WaitingScan[]>([]);
+  const [driveNote, setDriveNote] = useState('');
+  const [driveBusy, setDriveBusy] = useState(false);
+  const [attachFor, setAttachFor] = useState('');
+  useEffect(() => watchDriveStatus(uid, setDrive, () => setDrive({ connected: false })), [uid]);
+  useEffect(() => {
+    const refresh = () => void waitingScans(uid).then(setWaiting, () => setWaiting([]));
+    refresh();
+    const stop = onScansChanged(refresh);
+    const retry = () => void sendWaitingScans(uid).catch(() => undefined);
+    window.addEventListener('online', retry);
+    return () => { stop(); window.removeEventListener('online', retry); };
+  }, [uid]);
+  // Once connected (and whenever the screen opens), waiting scans are sent.
+  useEffect(() => {
+    if (drive?.connected) void sendWaitingScans(uid).then(result => result.sent && setDriveNote(t(`${result.sent} scan(s) saved to Google Drive.`, `${result.sent}ଟି ସ୍କାନ Google Driveରେ ସଂରକ୍ଷିତ।`)), () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid, drive?.connected]);
+  async function driveAction(task: () => Promise<unknown>, done?: string) {
+    if (driveBusy) return;
+    setDriveBusy(true);
+    setDriveNote('');
+    try {
+      await task();
+      if (done) setDriveNote(done);
+    } catch (error) {
+      setDriveNote(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDriveBusy(false);
+    }
+  }
+  /** Keeps a letter's scan on this device and sends it to Drive. */
+  async function attachScan(letterId: string, label: string, selected: File) {
+    const result = await keepScan(uid, letterId, selected, label);
+    setDriveNote(result.sent ? t('Scan saved to Google Drive.', 'ସ୍କାନ Google Driveରେ ସଂରକ୍ଷିତ।')
+      : `${t('Scan kept on this device; it is sent to Drive when it can be.', 'ସ୍କାନ ଏହି ଡିଭାଇସରେ ରଖାଗଲା; ସମ୍ଭବ ହେଲେ Driveକୁ ଯିବ।')}${result.error ? ` (${result.error})` : ''}`);
+  }
+  const waitingFor = (letterId: string) => waiting.find(item => item.letterId === letterId);
   const year = details.received.slice(0, 4);
   useEffect(() => {
     if (!/^\d{4}$/.test(year)) return;
@@ -138,7 +180,11 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
         needsPaper ? parseDispatchStart(paper) : null, dates);
       setSaved(record);
       setPaper('');
+      const scanFile = file;
       reset();
+      // The scan goes to Google Drive (or waits on this device); the letter is already saved either way.
+      if (scanFile) void attachScan(record.id, `${t('Inward', 'ଆଗମ')} ${inwardLabel(record)}`, scanFile)
+        .catch(error => setDriveNote(`${t('The scan could not be kept:', 'ସ୍କାନ ରଖାଗଲା ନାହିଁ:')} ${error instanceof Error ? error.message : String(error)}`));
     } catch (error) {
       setNotice(error instanceof Error ? error.message : String(error));
     } finally { setBusy(false); }
@@ -163,11 +209,30 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
     ['nextStep', t('Next action', 'ପରବର୍ତ୍ତୀ ପଦକ୍ଷେପ'), 'text', false],
   ] as const;
 
+  const driveCard = drive && <section className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-emerald-900/15 bg-white p-3 text-sm" data-drive-card>
+    {drive.connected ? <span>✓ {t('Scans are saved to Google Drive', 'ସ୍କାନ Google Driveରେ ସଂରକ୍ଷିତ ହୁଏ')}{drive.email ? ` · ${drive.email}` : ''}
+      <span className="block text-xs text-slate-600">{t('Folder: RI Office / Incoming letters / year', 'ଫୋଲ୍ଡର: RI Office / Incoming letters / ବର୍ଷ')}</span></span>
+      : <span>{drive.problem === 'reconnect' ? t('Google Drive needs to be connected again.', 'Google Drive ପୁଣି ସଂଯୋଗ କରିବା ଆବଶ୍ୟକ।')
+        : t('Keep each letter’s scan in your Google Drive: connect once.', 'ପ୍ରତି ପତ୍ରର ସ୍କାନ ଆପଣଙ୍କ Google Driveରେ ରଖନ୍ତୁ: ଥରେ ସଂଯୋଗ କରନ୍ତୁ।')}
+        <span className="block text-xs text-slate-600">{t('The app can see only the files it makes there.', 'ଆପ୍ କେବଳ ନିଜେ ତିଆରି କରିଥିବା ଫାଇଲ ଦେଖିପାରେ।')}</span></span>}
+    {!drive.connected && <button type="button" className={button} disabled={driveBusy} data-connect-drive
+      onClick={() => void driveAction(() => connectDrive(), t('Google Drive connected.', 'Google Drive ସଂଯୋଗ ହେଲା।'))}>{t('Connect Google Drive', 'Google Drive ସଂଯୋଗ କରନ୍ତୁ')}</button>}
+    {waiting.length > 0 && <span className="text-amber-900" data-scans-waiting>{t(`${waiting.length} scan(s) waiting for Drive`, `${waiting.length}ଟି ସ୍କାନ Drive ପାଇଁ ଅପେକ୍ଷାରେ`)}
+      {waiting.at(-1)?.lastError ? <span className="block text-xs">{waiting.at(-1)!.lastError}</span> : null}</span>}
+    {waiting.length > 0 && drive.connected && <button type="button" className={plain} disabled={driveBusy}
+      onClick={() => void driveAction(async () => { const result = await sendWaitingScans(uid); if (result.error) throw new Error(result.error); })}>{t('Retry now', 'ପୁଣି ଚେଷ୍ଟା')}</button>}
+    {drive.connected && <button type="button" className="ml-auto text-xs text-slate-700 underline" disabled={driveBusy}
+      onClick={() => window.confirm(t('Disconnect Google Drive? Scans already saved stay in your Drive.', 'Google Drive ବିଚ୍ଛିନ୍ନ କରିବେ? ସଂରକ୍ଷିତ ସ୍କାନ Driveରେ ରହିବ।'))
+        && void driveAction(disconnectDrive, t('Google Drive disconnected.', 'Google Drive ବିଚ୍ଛିନ୍ନ ହେଲା।'))}>{t('Disconnect', 'ବିଚ୍ଛିନ୍ନ')}</button>}
+    {driveNote && <p role="status" className="w-full text-xs text-slate-700">{driveNote}</p>}
+  </section>;
+
   return <div className="space-y-4">
+    {driveCard}
     <section className={panel}>
       <h2 className="text-xl font-bold">{t('File an incoming letter', 'ପ୍ରାପ୍ତ ପତ୍ର ସଂରକ୍ଷଣ')}</h2>
-      <p className="text-sm text-slate-700">{t('Choose a PDF or photo. Gemini reads the details and a text copy; only the text is kept, not the file. Each letter gets an inward number to write on the paper letter.',
-        'PDF ବା ଫଟୋ ବାଛନ୍ତୁ। Gemini ବିବରଣୀ ଓ ପାଠ୍ୟ ପଢ଼ିବ; କେବଳ ପାଠ୍ୟ ରଖାଯିବ, ଫାଇଲ୍ ନୁହେଁ। ପ୍ରତି ପତ୍ରକୁ ଏକ ଆଗମ ସଂଖ୍ୟା ମିଳିବ, ତାହା କାଗଜ ପତ୍ରରେ ଲେଖନ୍ତୁ।')}</p>
+      <p className="text-sm text-slate-700">{t('Choose a PDF or photo. Gemini reads the details and a text copy; the scan goes to your Google Drive when it is connected. Each letter gets an inward number to write on the paper letter.',
+        'PDF ବା ଫଟୋ ବାଛନ୍ତୁ। Gemini ବିବରଣୀ ଓ ପାଠ୍ୟ ପଢ଼ିବ; Google Drive ସଂଯୋଗ ଥିଲେ ସ୍କାନ ଆପଣଙ୍କ Driveକୁ ଯିବ। ପ୍ରତି ପତ୍ରକୁ ଏକ ଆଗମ ସଂଖ୍ୟା ମିଳିବ, ତାହା କାଗଜ ପତ୍ରରେ ଲେଖନ୍ତୁ।')}</p>
       {saved?.inward && <p role="status" className="rounded-lg bg-emerald-50 p-3 font-semibold text-emerald-950">
         {t(`Saved as Inward No. ${inwardLabel(saved)}. Write this number on the paper letter and file it.`,
           `ଆଗମ ସଂଖ୍ୟା ${inwardLabel(saved)} ରେ ସଂରକ୍ଷିତ। ଏହି ସଂଖ୍ୟା କାଗଜ ପତ୍ରରେ ଲେଖି ଫାଇଲ କରନ୍ତୁ।`)}
@@ -258,6 +323,22 @@ export function IncomingLetters({ uid, language, onReply, replies, villages = []
                 onClick={() => void run(() => printIncomingText(uid, row, open?.id === row.id ? open.text : undefined))}>
                 {t('Print text copy', 'ପାଠ୍ୟ ପ୍ରତି ପ୍ରିଣ୍ଟ')}
               </button>}
+              {row.scan?.shared && <a href={row.scan.url} target="_blank" rel="noreferrer" className={plain} data-view-scan>{t('View scan', 'ସ୍କାନ ଦେଖନ୍ତୁ')}</a>}
+              {row.scan && <button type="button" className="text-xs text-slate-700 underline" disabled={driveBusy}
+                onClick={() => void driveAction(() => changeScanLink(row.id, row.scan!.shared ? 'stop' : 'new'),
+                  row.scan!.shared ? t('Link stopped: the old link no longer opens the scan.', 'ଲିଙ୍କ ବନ୍ଦ: ପୁରୁଣା ଲିଙ୍କ ଆଉ ଖୋଲିବ ନାହିଁ।') : t('New link made.', 'ନୂଆ ଲିଙ୍କ ତିଆରି ହେଲା।'))}>
+                {row.scan.shared ? t('Stop link', 'ଲିଙ୍କ ବନ୍ଦ') : t('Make a new link', 'ନୂଆ ଲିଙ୍କ')}</button>}
+              {row.scan?.shared && <button type="button" className="text-xs text-slate-700 underline" disabled={driveBusy}
+                onClick={() => window.confirm(t('Make a new link? The old link will stop opening the scan.', 'ନୂଆ ଲିଙ୍କ କରିବେ? ପୁରୁଣା ଲିଙ୍କ ଆଉ ଖୋଲିବ ନାହିଁ।'))
+                  && void driveAction(() => changeScanLink(row.id, 'new'), t('New link made.', 'ନୂଆ ଲିଙ୍କ ତିଆରି ହେଲା।'))}>{t('New link', 'ନୂଆ ଲିଙ୍କ')}</button>}
+              {!row.scan && waitingFor(row.id) && <span className="self-center text-xs text-amber-900">{t('Scan waiting for Drive', 'ସ୍କାନ Drive ପାଇଁ ଅପେକ୍ଷାରେ')}</span>}
+              {row.inward && !row.scan && !waitingFor(row.id) && <label className={plain + ' cursor-pointer'}>{t('Attach scan', 'ସ୍କାନ ଯୋଡ଼ନ୍ତୁ')}
+                <input key={attachFor} type="file" className="sr-only" accept=".pdf,application/pdf,image/jpeg,image/png,image/webp" disabled={driveBusy}
+                  onChange={event => {
+                    const selected = event.target.files?.[0];
+                    setAttachFor(String(Date.now()));
+                    if (selected) void driveAction(() => attachScan(row.id, `${t('Inward', 'ଆଗମ')} ${inwardLabel(row)}`, selected));
+                  }} /></label>}
               {!row.inward && row.file && <a href={row.file.url} target="_blank" rel="noreferrer" className="text-emerald-900 underline">
                 {t('Open in Google Drive', 'Google Drive ରେ ଖୋଲନ୍ତୁ')}
               </a>}

@@ -72,3 +72,34 @@ export const readIncomingLetter = onCall({
     throw new HttpsError('internal', 'The letter could not be read. Fill in the details by hand.');
   }
 });
+
+const driveSecret = defineSecret('DRIVE_CLIENT_SECRET');
+
+/** Incoming-letter scans in the RI's Google Drive: connect once, save scans, stop or renew their view links. */
+export const driveScans = onCall({
+  region: 'asia-south1',
+  cors: ['https://revenue.shopodisha.in', 'https://osrfoa-b23ae.web.app'],
+  secrets: [driveSecret],
+  memory: '512MiB',
+  concurrency: 4,
+  maxInstances: 2,
+  timeoutSeconds: 120,
+}, async ({ auth, data }) => {
+  if (!auth) throw new HttpsError('unauthenticated', 'Sign in to use Google Drive.');
+  const drive = await import('./drive-scans.js');
+  const { DRIVE_CLIENT_ID } = await import('./drive-config.js');
+  const { usageDb } = await import('./usage-db.js');
+  const db = usageDb();
+  const context = { uid: auth.uid, data, clientId: DRIVE_CLIENT_ID, clientSecret: driveSecret.value(), db, appDb: db };
+  try {
+    if (data?.action === 'connect') return await drive.connect({ ...context, code: data.code });
+    if (data?.action === 'disconnect') return await drive.disconnect(context);
+    if (data?.action === 'save') return await drive.saveScan(context);
+    if (data?.action === 'link') return await drive.changeLink(context);
+    throw new drive.DriveError('invalid-argument', 'Unknown request.');
+  } catch (error) {
+    if (error instanceof drive.DriveError) throw new HttpsError(error.code, error.message);
+    console.error('Drive request failed', { uid: auth.uid, action: data?.action, reason: error?.message });
+    throw new HttpsError('internal', 'Google Drive could not be reached. The scan will be retried.');
+  }
+});
