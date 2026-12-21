@@ -24,7 +24,15 @@ const letterRef = (appDb, uid, id) => appDb.doc(`users/${uid}/incomingLetters/${
 async function googleJson(response, what) {
   const body = await response.json().catch(() => ({}));
   if (response.ok) return body;
-  if (response.status === 400 && body?.error === 'invalid_grant') throw new DriveError('failed-precondition', 'reconnect');
+  // Google's short error name only (e.g. invalid_client, invalid_grant); never tokens or secrets.
+  const reason = typeof body?.error === 'string' ? body.error : String(body?.error?.status ?? body?.error?.code ?? '');
+  console.warn('Google refused a Drive request', { what, status: response.status, reason: reason.slice(0, 60),
+    detail: String(body?.error_description ?? body?.error?.message ?? '').slice(0, 160) });
+  if (reason === 'invalid_client' || reason === 'unauthorized_client') {
+    throw new DriveError('failed-precondition', `The app's Google Drive key on the server is not accepted by Google (${reason}). The key needs to be set again.`);
+  }
+  if (reason === 'redirect_uri_mismatch') throw new DriveError('failed-precondition', 'Google refused this website for Drive (redirect_uri_mismatch).');
+  if (response.status === 400 && reason === 'invalid_grant') throw new DriveError('failed-precondition', 'reconnect');
   if (response.status === 401) throw new DriveError('failed-precondition', 'reconnect');
   if (response.status === 403 && /storageQuota|quotaExceeded/i.test(JSON.stringify(body))) throw new DriveError('resource-exhausted', 'Your Google Drive is full. Free some space, then retry.');
   if (response.status === 404) throw new DriveError('not-found', `${what}: not found in Drive.`);
@@ -32,13 +40,14 @@ async function googleJson(response, what) {
 }
 
 /** Exchanges the one-time code from "Connect Google Drive" for a lasting connection. */
-export async function connect({ uid, code, clientId, clientSecret, db, appDb, fetchImpl = fetch }) {
+export async function connect({ uid, code, clientId, clientSecret: rawSecret, db, appDb, fetchImpl = fetch }) {
+  const clientSecret = String(rawSecret ?? '').trim();
   if (typeof code !== 'string' || !code || code.length > 2048) throw new DriveError('invalid-argument', 'The Drive permission was not received. Try Connect again.');
   const tokens = await googleJson(await fetchImpl('https://oauth2.googleapis.com/token', {
     method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: 'postmessage', grant_type: 'authorization_code' }),
   }), 'connect').catch(error => {
-    throw error instanceof DriveError && error.message === 'reconnect' ? new DriveError('invalid-argument', 'The Drive permission expired. Try Connect again.') : error;
+    throw error instanceof DriveError && error.message === 'reconnect' ? new DriveError('invalid-argument', 'Google did not accept the Drive permission (invalid_grant). Try Connect again.') : error;
   });
   if (!String(tokens.scope ?? '').split(' ').includes(SCOPE)) throw new DriveError('permission-denied', 'Drive permission was not given. Tick the Google Drive box when connecting.');
   if (!tokens.refresh_token) {
@@ -73,7 +82,8 @@ export async function disconnect({ uid, db, appDb, fetchImpl = fetch }) {
 }
 
 /** A short-lived Drive key from the kept connection; a connection Google no longer accepts asks the RI to reconnect. */
-async function session({ uid, clientId, clientSecret, db, appDb, fetchImpl }) {
+async function session({ uid, clientId, clientSecret: rawSecret, db, appDb, fetchImpl }) {
+  const clientSecret = String(rawSecret ?? '').trim();
   const stored = await connectionRef(db, uid).get();
   if (!stored.exists || !stored.get('refreshToken')) throw new DriveError('failed-precondition', 'Connect Google Drive first. The scan is kept on this device until then.');
   try {
