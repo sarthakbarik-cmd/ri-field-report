@@ -119,10 +119,13 @@ export type BoundaryCheck = {
  * Lays each side's length (the chain reading, or the GPS distance where there is none) along the GPS direction of that side,
  * starting at corner 1. When the boundary is closed, the gap between where it ends and corner 1 is spread over the corners in
  * proportion to the distance walked (Bowditch's rule), and the area is worked out from the adjusted corners.
+ * Until then it is an open line through the corners read so far.
  */
-export function checkBoundary(points: FieldPoint[], diagonal?: ChainReading): BoundaryCheck | undefined {
-  const located = points.filter(point => point.gps);
-  if (located.length < 2 || located.length !== points.length) return undefined;
+export function checkBoundary(allPoints: FieldPoint[], diagonal?: ChainReading): BoundaryCheck | undefined {
+  // Drawn as the boundary is walked: corners from point 1 up to the first one not read yet (empty boxes are skipped).
+  const firstGap = allPoints.findIndex(point => !point.gps);
+  const points = firstGap === -1 ? allPoints : allPoints.slice(0, firstGap);
+  if (points.length < 2) return undefined;
   const origin = points[0].gps!;
   const closed = points.length >= 4 && Boolean(points[points.length - 1].closing);
   const raw = points.map(point => project(origin, point.gps!));
