@@ -29,6 +29,19 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     then the declaration, signatures of applicant, boundary tenants and witnesses, map attached, officer's name and designation (RI), department officer / police, and Tahasildar.
   - ~~Field-day slip~~ dropped 21 Dec: the field-day paper is Annexure-2 only.
   - [x] **Portal entry sheet** (agreed 22 Dec, built 22 Dec): printed after Annexure-2 in the same field-day PDF, in the order of the portal's Demarcation Field Visit screen. Filled from the case: LI case no. (= portal case no.), name, father/husband, contact no., present and permanent address, slot date and no., district, tahasil, village, khata, plot, acres and hectares (worked out), boundary tenants by direction with address, mobile and email where entered. Blank to fill at the field: status (done / not possible + reason), reference point lat/long, 6 plot points (lat, long, distance, closing point), remarks/order sheet, and checks: geotagged photos taken (number), trace map, Annexure-2 signed, boundary marks shown. Note: each upload a PDF of at most 200 KB. New case boxes: contact no., permanent address, slot date, slot no., tenants' address/mobile/email per direction.
+  - [x] **Field visit on the phone** (approved and built 22 Dec): the portal entry sheet becomes a screen on the case that the RI fills on the phone at the field, then copies into the portal.
+    - Opens from the case as **Field visit**; same order as the portal: status, reference point, points, remarks, checks.
+    - **Use my location** for the reference point and each corner: reads the phone's GPS (high accuracy) and shows it in **degrees, minutes, seconds** (seconds to 2 decimals, about 0.3 m), with the accuracy in metres; warns if worse than 10 m and offers to try again. Can be typed or corrected by hand.
+    - Points: as many as needed; adding stops when **Closing point** is ticked (the last side then runs back to point 1).
+    - **Chain reading per side**: chains and links (Gunter's chain, 66 ft = 20.1168 m, 100 links); the app converts it to metres for the portal, and cross-checks it against the GPS distance (flags a big difference).
+    - **Area check (not for the portal)**: area worked out from the corners, using the chain lengths for the sides and the GPS for the directions; shown in acres and hectares next to the recorded area, with the gap in %, and the closing error (how far the measured boundary misses point 1).
+    - **Plot sketch**: the boundary drawn on screen automatically, corners numbered, each side labelled in chains-links and metres, north arrow, closing gap shown dotted. Helps explain to the parties.
+    - Status: Done / Not possible + reason. Remarks / order sheet: a text box.
+    - Before leaving: geotagged photos taken (and how many), trace map, Annexure-2 signed, marks shown.
+    - **Copy** beside every value (each coordinate, each side in metres, remarks), plus **Copy all** as plain text.
+    - Saved to the case; also kept on the phone as a draft while there is no signal, and sent when the signal is back.
+    - The printed portal sheet shows whatever has been filled, with the sketch and area check, so a filled copy can be kept.
+    - Not in this step: photos, the sketch on a satellite map, uploading to the portal (stays manual).
   - **Choose letter formats:** pick which saved format each of the 3 letters uses, remembered.
   - Dropped: print pack button, receipt sheet, printing all slips for a day.
   - Added from the SOP (agreed 21 Dec):

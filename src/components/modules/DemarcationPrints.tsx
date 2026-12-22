@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import { areaSummary, PlotSketch } from './DemarcationFieldVisit';
+import { chainLabel, chainMetres, checkBoundary, dmsLabel, metresLabel } from '../../utils/fieldSurvey';
 import type { Demarcation, Direction } from '../../services/demarcations';
 import { cleanContacts, directedTenants, directionEnglish, directionOdia, directions, groundOdia } from '../../services/demarcations';
 import { displayDate } from '../../utils/reportSnapshot';
@@ -111,7 +113,12 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
   const contacts = cleanContacts(item.tenantContacts);
   const cell = 'border border-black px-2 py-0.5 align-top';
   const data = cell + ' [overflow-wrap:anywhere]';
-  const box = <span className="mr-2 inline-block h-3.5 w-3.5 border border-black align-[-2px]" />;
+  const visit = item.fieldVisit;
+  const box = (on?: boolean) => <span className="mr-2 inline-flex h-3.5 w-3.5 items-center justify-center border border-black align-[-2px] text-[11px] leading-none">{on ? '✓' : ''}</span>;
+  const points = visit?.points ?? [];
+  const rows = points.at(-1)?.closing ? points.length : Math.max(6, points.length);
+  const check = visit ? checkBoundary(points, visit.diagonal) : undefined;
+  const summary = areaSummary(check, item.area);
   const heading = (text: string) => <h2 className="mb-1 mt-1.5 border-b border-black pb-0.5 text-[13px] font-semibold">{text}</h2>;
   const field = (label: string, value?: string) => <div><div className="text-[11px] text-slate-700">{label}</div>
     <div className="min-h-5 border-b border-dotted border-black">{value?.trim() || '\u00a0'}</div></div>;
@@ -143,23 +150,36 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
         <td className={data}>{contacts[direction].email}</td>
       </tr>)}</tbody></table>
     {heading('4. Demarcation status')}
-    <p>{box}Demarcation done<span className="ml-8">{box}Demarcation not possible — reason:</span> {fill('', 'min-w-56')}</p>
+    <p>{box(visit?.status === 'done')}Demarcation done<span className="ml-8">{box(visit?.status === 'not-possible')}Demarcation not possible — reason:</span> {fill(visit?.status === 'not-possible' ? visit.reason ?? '' : '', 'min-w-56')}</p>
     {heading('5. Reference point (bi-junction / tri-junction)')}
-    <div className="grid grid-cols-2 gap-x-4">{field('Reference latitude')}{field('Reference longitude')}</div>
+    <div className="grid grid-cols-2 gap-x-4">{field('Reference latitude', dmsLabel(visit?.reference?.lat, 'lat'))}{field('Reference longitude', dmsLabel(visit?.reference?.lng, 'lng'))}</div>
     {heading('6. Points of the plot')}
     <table className="w-full table-fixed border-collapse"><thead><tr>
       {[['No.', 'w-[8%]'], ['Latitude', ''], ['Longitude', ''], ['Distance from previous point (m)', 'w-[24%]'], ['Closing point', 'w-[13%]']].map(([text, width]) =>
         <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
-      <tbody>{Array.from({ length: 6 }, (_, index) => <tr key={index} className="h-6"><td className={cell}>{index + 1}</td><td className={cell} /><td className={cell} /><td className={cell} />
-        <td className={cell}>{box}</td></tr>)}</tbody></table>
+      <tbody>{Array.from({ length: rows }, (_, index) => {
+        const point = points[index];
+        const metres = chainMetres(point?.distance);
+        return <tr key={index} className={rows > 6 ? 'h-5' : 'h-6'} data-portal-point={index + 1}><td className={cell}>{index + 1}</td>
+          <td className={cell}>{dmsLabel(point?.gps?.lat, 'lat')}</td><td className={cell}>{dmsLabel(point?.gps?.lng, 'lng')}</td>
+          <td className={cell}>{metres !== undefined ? `${metresLabel(metres)} (${chainLabel(point?.distance)} ch)` : ''}</td>
+          <td className={cell}>{box(point?.closing)}</td></tr>;
+      })}</tbody></table>
     {heading('7. Remarks / order sheet')}
-    <div className="min-h-5 grow border border-black" />
+    <div className="flex min-h-5 grow gap-2">
+      <div className="min-w-0 grow basis-0 whitespace-pre-wrap border border-black px-2 py-0.5 [overflow-wrap:anywhere]" data-portal-remarks>{visit?.remarks?.trim() ?? ''}</div>
+      {check?.closed && <div className="flex w-[230px] shrink-0 flex-col items-center border border-black p-1" data-portal-sketch>
+        <PlotSketch check={check} width={220} height={118} />
+        <p className="text-center text-[10px] leading-tight">{summary}</p>
+        <p className="text-center text-[10px] leading-tight text-slate-700">Area check only — not for the portal</p>
+      </div>}
+    </div>
     {heading('8. Before leaving the field')}
     <div className="grid grid-cols-2 gap-x-4 gap-y-1" data-portal-checks>
-      <p>{box}Geotagged photos taken — number: {fill('', 'min-w-12')}</p>
-      <p>{box}Trace map marked on the spot</p>
-      <p>{box}Annexure-2 signed: applicant, tenants, witnesses</p>
-      <p>{box}Boundary pillars / marks shown to parties</p>
+      <p>{box(visit?.photosTaken)}Geotagged photos taken — number: {fill(visit?.photoCount ? String(visit.photoCount) : '', 'min-w-12')}</p>
+      <p>{box(visit?.traceMap)}Trace map marked on the spot</p>
+      <p>{box(visit?.annexureSigned)}Annexure-2 signed: applicant, tenants, witnesses</p>
+      <p>{box(visit?.marksShown)}Boundary pillars / marks shown to parties</p>
     </div>
     <p className="mt-1 text-[11px] text-slate-700">Portal upload: geotagged photo, trace map and Annexure-2, each as a PDF of at most 200 KB.</p>
   </article>;

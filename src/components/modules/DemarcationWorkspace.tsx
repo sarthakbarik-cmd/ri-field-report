@@ -17,6 +17,8 @@ import {
 } from '../../services/demarcations';
 import type { Demarcation, DemarcationDetails, Direction, EditableDetails, Ground, HistoryEntry, LetterStep, Stage, StepLetter } from '../../services/demarcations';
 import { DemarcationPrints } from './DemarcationPrints';
+import { DemarcationFieldVisit } from './DemarcationFieldVisit';
+import { fieldVisitStarted } from '../../services/fieldVisit';
 import { odiaProfileLabels } from '../../utils/profileOdia';
 import { compareLand } from '../../utils/demarcationLandCheck';
 import type { LandCheckItem } from '../../utils/demarcationLandCheck';
@@ -111,6 +113,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   const [confirmWrite, setConfirmWrite] = useState<LetterStep>();
   const [deleting, setDeleting] = useState(false);
   const [printing, setPrinting] = useState<DemarcationPrint>();
+  const [visiting, setVisiting] = useState(false);
   const [formats, setFormats] = useState<LetterFormat[]>([]);
   const [formatChoice, setFormatChoice] = useState<DemarcationFormats>({});
   const [bhulekh, setBhulekh] = useState<{ caseId: string; busy: boolean; message: string }>();
@@ -118,7 +121,7 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
   useNavKey('demarcation.view', view, next => { setView(next); resetForms(); });
   const go = (next: View) => guardedLeave(() => { setView(next); resetForms(); setNotice(''); setError(''); window.scrollTo({ top: 0 }); });
   function resetForms() {
-    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false); setPrinting(undefined); setBhulekh(undefined);
+    setDetails(undefined); setDateForm(undefined); setResultForm(undefined); setOutside(undefined); setConfirmWrite(undefined); setDeleting(false); setPrinting(undefined); setVisiting(false); setBhulekh(undefined);
     setUpload({ date: dispatchDate(), ref: '' });
   }
 
@@ -592,10 +595,14 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       <div className="grid gap-4 lg:grid-cols-2">
         {section(t('Field day', 'ସୀମା ନିର୍ଦ୍ଧାରଣ ଦିନ'), item.doneOn ? <>
           <p className="text-sm"><strong>{item.result === 'not-possible' ? t('Could not be done', 'କରାଯାଇପାରିଲା ନାହିଁ') : t('Done', 'ସମ୍ପୂର୍ଣ୍ଣ')}</strong> · {displayDate(item.doneOn)}{item.resultNote ? ` · ${item.resultNote}` : ''}</p>
-          {!item.uploadedOn && <button type="button" className={link} disabled={busy} onClick={() => void run(() => reopenDemarcationStep(uid!, item, 5))}>{t('Undo', 'ପୂର୍ବାବସ୍ଥା')}</button>}
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" className={outline} onClick={() => setVisiting(!visiting)} aria-pressed={visiting}>{t('Field visit', 'ଫିଲ୍ଡ ଭିଜିଟ')}{fieldVisitStarted(item.fieldVisit) ? ' ✓' : ''}</button>
+            {!item.uploadedOn && <button type="button" className={link} disabled={busy} onClick={() => void run(() => reopenDemarcationStep(uid!, item, 5))}>{t('Undo', 'ପୂର୍ବାବସ୍ଥା')}</button>}
+          </div>
         </> : !item.dateFixed ? <p className="text-sm text-slate-600">{t('After the date is fixed.', 'ତାରିଖ ସ୍ଥିର ପରେ।')}</p> : <>
           <div className="flex flex-wrap items-center gap-2" data-prints>
             <button type="button" className={outline} onClick={() => setPrinting(printing === 'report' ? undefined : 'report')} aria-pressed={printing === 'report'}>{t('Field-day report (Annexure-2)', 'ତଦନ୍ତ ବିବରଣୀ (Annexure-2)')}</button>
+            <button type="button" className={outline} onClick={() => setVisiting(!visiting)} aria-pressed={visiting} data-open-field-visit>{t('Field visit', 'ଫିଲ୍ଡ ଭିଜିଟ')}{fieldVisitStarted(item.fieldVisit) ? ' ✓' : ''}</button>
           </div>
           <p className="text-sm text-slate-700">{t('Annexure-2 is signed on the spot. Then enter what happened:', 'Annexure-2 ଘଟଣାସ୍ଥଳରେ ସ୍ୱାକ୍ଷରିତ ହୁଏ। ତା’ପରେ କ’ଣ ହେଲା ଲେଖନ୍ତୁ:')}</p>
           {missingLetters(item).length > 0 && <p className="text-xs text-amber-900">⚠ {t('Not sent yet:', 'ଏପର୍ଯ୍ୟନ୍ତ ପଠାଯାଇନାହିଁ:')} {missingLetters(item).map(stepName).join(', ')}</p>}
@@ -630,6 +637,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
           <span className={`text-xs ${due.upload < today ? 'font-semibold text-rose-800' : 'text-slate-600'}`}>{t(`Due ${displayDate(due.upload)}`, `${displayDate(due.upload)} ସୁଦ୍ଧା`)}</span>
         </div>, 'upload')}
       </div>
+
+      {visiting && uid && <DemarcationFieldVisit uid={uid} item={item} language={language} onClose={() => setVisiting(false)} />}
 
       {printing && <DemarcationPrints kind={printing} item={item} language={language} onClose={() => setPrinting(undefined)}
         office={{ district: odiaProfileLabels(profile).district || profile.district || '', tahasil: odiaProfileLabels(profile).tahasil || profile.tahasil || '', circle: profile.riCircle || '' }} />}

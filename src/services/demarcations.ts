@@ -2,6 +2,7 @@ import { collection, deleteDoc, doc, onSnapshot, runTransaction } from 'firebase
 import type { Transaction } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import type { LandCheckItem } from '../utils/demarcationLandCheck';
+import type { FieldVisit } from './fieldVisit';
 
 /** A Dispatch letter that did one step of the case (number 0: sent without a Dispatch number from the app). */
 export type StepLetter = { year: string; number: number; date: string };
@@ -105,6 +106,8 @@ export interface Demarcation {
   resultNote?: string;
   uploadedOn?: string;
   portalRef?: string;
+  /** What the RI recorded at the field for the portal (GPS corners, chain distances, remarks, checks). */
+  fieldVisit?: FieldVisit;
   history?: HistoryEntry[];
   createdAt: string;
   updatedAt: string;
