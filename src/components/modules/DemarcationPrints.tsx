@@ -52,42 +52,42 @@ function Annexure2({ item }: { item: Demarcation }) {
   const caseNo = [item.liCaseNo && `LI ${item.liCaseNo}`, item.sl && `(ଆମ କ୍ର.ନଂ ${item.sl}/${item.slYear ?? ''})`].filter(Boolean).join(' ');
   const numbered = (number: string, children: ReactNode, className = '') => <div className={`flex gap-6 ${className}`}><span className="w-6 shrink-0">{number}।</span><div className="min-w-0 flex-1">{children}</div></div>;
   const unsorted = directedTenants(item).filter(tenant => !tenant.direction).map(tenant => tenant.name).join(', ');
-  return <article data-paper lang="or" className="mx-auto w-[700px] bg-white p-2 text-[15px] leading-relaxed text-black">
+  return <article data-paper lang="or" className="mx-auto w-[700px] bg-white p-2 text-[14px] leading-snug text-black">
     <p className="text-right font-semibold underline" lang="en">Annexure-2</p>
-    <h1 className="mb-4 text-center text-base font-semibold">ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ</h1>
-    <div className="space-y-3">
+    <h1 className="mb-2 text-center text-base font-semibold">ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ</h1>
+    <div className="space-y-1.5">
       {numbered('୧', <>ମୋକଦ୍ଦମା ନଂ: {fill(caseNo)}</>)}
       {numbered('୨', <>ଆବେଦନକାରୀ ଙ୍କ ନାମ, ପିତା/ସ୍ୱାମୀ ଙ୍କ ନାମ, ଜାତି ଓ ଠିକଣା :- {fill(applicant, 'min-w-64')}</>)}
       {numbered('୩', <>ବିଷୟ / ସୂଚନା (ଯଦି ଥାଏ) {fill(subject, 'min-w-56')}</>)}
       {numbered('୪', <>ଉପସ୍ଥିତ ଚଉହଦି ପ୍ରଜା ଙ୍କ ନାମ ଓ ସ୍ୱାକ୍ଷର</>)}
-      <div className="grid grid-cols-2 gap-x-8 gap-y-5 pt-1" data-annexure-tenants>
+      <div className="grid grid-cols-2 gap-x-8 gap-y-2" data-annexure-tenants>
         {(['east', 'west', 'north', 'south'] as Direction[]).map(direction => <div key={direction} className="flex items-end gap-2">
           <span className="shrink-0">{directionOdia[direction]} :</span>
-          <span className="flex min-h-12 flex-1 items-end border-b border-dotted border-black px-1">{tenantsIn(item, direction) || '\u00a0'}</span>
+          <span className="flex min-h-9 flex-1 items-end border-b border-dotted border-black px-1">{tenantsIn(item, direction) || '\u00a0'}</span>
         </div>)}
       </div>
       {unsorted && <p className="text-sm">ଦିଗ ଦିଆଯାଇନାହିଁ: {unsorted}</p>}
-      {numbered('୫', <>ଭୂମି ଅନୁସୂଚି :-</>, 'pt-4')}
+      {numbered('୫', <>ଭୂମି ଅନୁସୂଚି :-</>, 'pt-1')}
       <table className="w-full border-collapse border-2 border-black text-left">
         <thead><tr>{['ମୌଜା ର ନାମ', 'ପ୍ରଜାଙ୍କ ନାମ', 'ଖାତା ନଂ', 'ପ୍ଲଟ ନଂ', 'ରକବା', 'କିସମ', 'ମନ୍ତବ୍ୟ'].map(heading =>
           <th key={heading} className="border border-black px-2 py-1 font-normal">{heading}</th>)}</tr></thead>
-        <tbody><tr className="h-12 align-top">{[item.village, item.applicant, item.khata, item.plot, item.area ?? '', item.kisam ?? '', ''].map((value, index) =>
+        <tbody><tr className="h-10 align-top">{[item.village, item.applicant, item.khata, item.plot, item.area ?? '', item.kisam ?? '', ''].map((value, index) =>
           <td key={index} className="border border-black px-2 py-1">{value}</td>)}</tr></tbody>
       </table>
-      {numbered('୬', <>ତଦନ୍ତ କରିବା ତାରିଖ :- {fill(item.date ? odiaDigits(displayDate(item.date)) : '', 'min-w-28')}</>, 'pt-6')}
+      {numbered('୬', <>ତଦନ୍ତ କରିବା ତାରିଖ :- {fill(item.date ? odiaDigits(displayDate(item.date)) : '', 'min-w-28')}</>, 'pt-1')}
       {numbered('୭', <>ସୀମା ନିର୍ଦ୍ଧାରଣ ର ସମ୍ପୂର୍ଣ୍ଣ ତଦନ୍ତ ବିବରଣୀ :-</>)}
-      <div className="h-36 border-2 border-black" data-annexure-box />
+      <div className="h-40 border-2 border-black" data-annexure-box />
       <p>ଘୋଷଣାନାମା</p>
       <p className="text-justify">ମୁଁ/ଆମ୍ଭେ ଏତଦ୍ବାରା ସ୍ୱୀକାର କରୁଅଛୁ କି ଯେ ଉପୋରକ୍ତ ପ୍ଲଟର ଚୌହଦି କୁ ସରଜମିନ ରେ ମ୍ୟାପ ଅନୁଯାୟୀ ସଠିକ୍ ଭାବେ ମାପ କରାଯାଇଛି।ମାପ ସମୟରେ ବ୍ୟବହୃତ ସର୍ଭେ ଯନ୍ତ୍ରପାତିର ସଠିକତା, ନକ୍ସା ଓ ପଦ୍ଧତି ଉପରେ ପୂର୍ଣ୍ଣ ସହମତି ପ୍ରକାଶ କରୁଅଛି/କରୁଅଛୁ।</p>
       <p>ଆବେଦନକାରୀ , ଚୌହଦୀ ପ୍ରଜା ଓ ଉପସ୍ଥିତ ସାକ୍ଷୀ ମାନଙ୍କର ସ୍ୱାକ୍ଷର :-</p>
-      <div className="space-y-8 pl-16 pt-2"><p>୧.</p><p>୨.</p></div>
-      {numbered('୮', <>ମାନଚିତ୍ର ସଲଗ୍ନ :-</>, 'pt-4')}
-      <p className="pt-6">୧ {fill('', 'min-w-48')}</p>
-      <div className="ml-auto w-fit pt-6 text-center" data-ri-signoff>
+      <div className="space-y-5 pl-16 pt-1"><p>୧.</p><p>୨.</p></div>
+      {numbered('୮', <>ମାନଚିତ୍ର ସଲଗ୍ନ :-</>, 'pt-1')}
+      <p className="pt-2">୧ {fill('', 'min-w-48')}</p>
+      <div className="ml-auto w-fit pt-4 text-center" data-ri-signoff>
         <p>ତଦନ୍ତକାରୀଙ୍କ ନାମ ଓ ପଦବୀ</p>
         <p>ଲାଇସେନ୍ସପ୍ରାପ୍ତ ସର୍ଭେୟର/ ଅମିନ/ ସହକାରୀ ରାଜସ୍ୱ ନିରୀକ୍ଷକ/ ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>
       </div>
-      <div className="flex justify-between pt-14"><p>ବିଭାଗୀୟ ଅଫିସର୍ /ପୋଲିସ ଅଧିକାରୀ</p><p className="pr-16">ତହସିଲଦାର/ଅତିରିକ୍ତ ତହସିଲଦାର</p></div>
+      <div className="flex justify-between pt-10"><p>ବିଭାଗୀୟ ଅଫିସର୍ /ପୋଲିସ ଅଧିକାରୀ</p><p className="pr-16">ତହସିଲଦାର/ଅତିରିକ୍ତ ତହସିଲଦାର</p></div>
     </div>
   </article>;
 }
@@ -103,7 +103,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
   const contacts = cleanContacts(item.tenantContacts);
   const cell = 'border border-black px-2 py-0.5 align-top';
   const box = <span className="mr-2 inline-block h-3.5 w-3.5 border border-black align-[-2px]" />;
-  const heading = (text: string) => <h2 className="mb-1 mt-2 border-b border-black pb-0.5 text-[13px] font-semibold">{text}</h2>;
+  const heading = (text: string) => <h2 className="mb-1 mt-1.5 border-b border-black pb-0.5 text-[13px] font-semibold">{text}</h2>;
   const field = (label: string, value?: string) => <div><div className="text-[11px] text-slate-700">{label}</div>
     <div className="min-h-5 border-b border-dotted border-black">{value?.trim() || '\u00a0'}</div></div>;
   const caseNo = item.liCaseNo?.trim() ?? '';
@@ -115,7 +115,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
     {heading('1. Uploaded data (check against the portal)')}
     <div className="grid grid-cols-3 gap-x-4 gap-y-1">
       {field('Name', item.applicant)}{field('Father / husband name', item.applicantFather)}{field('Contact number', item.applicantMobile)}
-      {field('Present address', item.applicantAddress)}{field('Permanent address', item.applicantPermanentAddress || item.applicantAddress)}
+      {field('Present address', item.applicantAddress)}{field('Permanent address', !item.applicantPermanentAddress?.trim() || item.applicantPermanentAddress.trim() === item.applicantAddress?.trim() ? (item.applicantAddress?.trim() ? 'Same as present address' : '') : item.applicantPermanentAddress)}
       {field('Slot date and number', [item.slotDate && displayDate(item.slotDate), item.slotNo && `Slot ${item.slotNo}`].filter(Boolean).join(' · '))}
       {field('District', office.district)}{field('Tahasil', office.tahasil)}{field('Village', item.village)}
     </div>
@@ -125,7 +125,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
       <tbody><tr className="h-7">{[item.khata, item.plot, item.area ?? '', hectares(item.area)].map((value, index) => <td key={index} className={cell}>{value}</td>)}</tr></tbody></table>
     {heading('3. Boundary tenant details')}
     <table className="w-full table-fixed border-collapse"><thead><tr>
-      {[['Boundary', 'w-[13%]'], ['Name', 'w-[25%]'], ['Address', 'w-[25%]'], ['Mobile no.', 'w-[16%]'], ['Email id', '']].map(([text, width]) =>
+      {[['Boundary', 'w-[11%]'], ['Name', 'w-[33%]'], ['Address', 'w-[22%]'], ['Mobile no.', 'w-[14%]'], ['Email id', '']].map(([text, width]) =>
         <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
       <tbody>{directions.map(direction => <tr key={direction} className="h-6" data-portal-tenant={direction}>
         <td className={cell}>{directionEnglish[direction]}</td>
@@ -141,7 +141,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
     <table className="w-full table-fixed border-collapse"><thead><tr>
       {[['No.', 'w-[8%]'], ['Latitude', ''], ['Longitude', ''], ['Distance from previous point (m)', 'w-[24%]'], ['Closing point', 'w-[13%]']].map(([text, width]) =>
         <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
-      <tbody>{Array.from({ length: 8 }, (_, index) => <tr key={index} className="h-6"><td className={cell}>{index + 1}</td><td className={cell} /><td className={cell} /><td className={cell} />
+      <tbody>{Array.from({ length: 6 }, (_, index) => <tr key={index} className="h-6"><td className={cell}>{index + 1}</td><td className={cell} /><td className={cell} /><td className={cell} />
         <td className={cell}>{box}</td></tr>)}</tbody></table>
     {heading('7. Remarks / order sheet')}
     <div className="h-12 border border-black" />

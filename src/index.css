@@ -416,6 +416,18 @@
   }
 }
 
+/* Demarcation field-day report (Annexure-2 + portal sheet): one A4 page each. The panels around it drop their
+   padding and frame, so the paper sits at the page edge and nothing is cut off on the right. */
+@media print {
+  body:has(#demarcation-annexure2[data-print-target]) :has(> #demarcation-annexure2, #demarcation-annexure2) {
+    margin: 0 !important; padding: 0 !important; border: 0 !important; box-shadow: none !important;
+    background: none !important; overflow: visible !important; max-width: none !important; width: auto !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  #demarcation-annexure2[data-print-target] > article { width: 100% !important; margin: 0 !important; padding: 0 !important; }
+  #demarcation-annexure2[data-print-target] > article + article { margin-top: 0 !important; }
+}
+
 /* Dispatch letters: a full A4 page, 12 pt text at 1.5 line spacing, the footer at the foot of the page. */
 @media print {
   .dispatch-letter-paper[data-print-target] {
