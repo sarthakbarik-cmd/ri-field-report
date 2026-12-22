@@ -52,18 +52,18 @@ function Annexure2({ item }: { item: Demarcation }) {
   const caseNo = [item.liCaseNo && `LI ${item.liCaseNo}`, item.sl && `(ଆମ କ୍ର.ନଂ ${item.sl}/${item.slYear ?? ''})`].filter(Boolean).join(' ');
   const numbered = (number: string, children: ReactNode, className = '') => <div className={`flex gap-6 ${className}`}><span className="w-6 shrink-0">{number}।</span><div className="min-w-0 flex-1">{children}</div></div>;
   const unsorted = directedTenants(item).filter(tenant => !tenant.direction).map(tenant => tenant.name).join(', ');
-  return <article data-paper lang="or" className="mx-auto w-[700px] bg-white p-2 text-[14px] leading-snug text-black">
+  return <article data-paper lang="or" className="mx-auto flex w-[700px] flex-col bg-white p-2 text-[14px] leading-snug text-black print:min-h-[272mm] print:break-inside-avoid">
     <p className="text-right font-semibold underline" lang="en">Annexure-2</p>
     <h1 className="mb-2 text-center text-base font-semibold">ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ</h1>
-    <div className="space-y-1.5">
+    <div className="flex grow flex-col space-y-1.5">
       {numbered('୧', <>ମୋକଦ୍ଦମା ନଂ: {fill(caseNo)}</>)}
       {numbered('୨', <>ଆବେଦନକାରୀ ଙ୍କ ନାମ, ପିତା/ସ୍ୱାମୀ ଙ୍କ ନାମ, ଜାତି ଓ ଠିକଣା :- {fill(applicant, 'min-w-64')}</>)}
       {numbered('୩', <>ବିଷୟ / ସୂଚନା (ଯଦି ଥାଏ) {fill(subject, 'min-w-56')}</>)}
       {numbered('୪', <>ଉପସ୍ଥିତ ଚଉହଦି ପ୍ରଜା ଙ୍କ ନାମ ଓ ସ୍ୱାକ୍ଷର</>)}
-      <div className="grid grid-cols-2 gap-x-8 gap-y-2" data-annexure-tenants>
+      <div className="grid grid-cols-2 gap-x-8 gap-y-3" data-annexure-tenants>
         {(['east', 'west', 'north', 'south'] as Direction[]).map(direction => <div key={direction} className="flex items-end gap-2">
           <span className="shrink-0">{directionOdia[direction]} :</span>
-          <span className="flex min-h-9 flex-1 items-end border-b border-dotted border-black px-1">{tenantsIn(item, direction) || '\u00a0'}</span>
+          <span className="flex min-h-10 min-w-0 grow basis-0 items-end border-b border-dotted border-black px-1">{tenantsIn(item, direction) || '\u00a0'}</span>
         </div>)}
       </div>
       {unsorted && <p className="text-sm">ଦିଗ ଦିଆଯାଇନାହିଁ: {unsorted}</p>}
@@ -76,18 +76,18 @@ function Annexure2({ item }: { item: Demarcation }) {
       </table>
       {numbered('୬', <>ତଦନ୍ତ କରିବା ତାରିଖ :- {fill(item.date ? odiaDigits(displayDate(item.date)) : '', 'min-w-28')}</>, 'pt-1')}
       {numbered('୭', <>ସୀମା ନିର୍ଦ୍ଧାରଣ ର ସମ୍ପୂର୍ଣ୍ଣ ତଦନ୍ତ ବିବରଣୀ :-</>)}
-      <div className="h-40 border-2 border-black" data-annexure-box />
+      <div className="min-h-24 grow border-2 border-black" data-annexure-box />
       <p>ଘୋଷଣାନାମା</p>
       <p className="text-justify">ମୁଁ/ଆମ୍ଭେ ଏତଦ୍ବାରା ସ୍ୱୀକାର କରୁଅଛୁ କି ଯେ ଉପୋରକ୍ତ ପ୍ଲଟର ଚୌହଦି କୁ ସରଜମିନ ରେ ମ୍ୟାପ ଅନୁଯାୟୀ ସଠିକ୍ ଭାବେ ମାପ କରାଯାଇଛି।ମାପ ସମୟରେ ବ୍ୟବହୃତ ସର୍ଭେ ଯନ୍ତ୍ରପାତିର ସଠିକତା, ନକ୍ସା ଓ ପଦ୍ଧତି ଉପରେ ପୂର୍ଣ୍ଣ ସହମତି ପ୍ରକାଶ କରୁଅଛି/କରୁଅଛୁ।</p>
       <p>ଆବେଦନକାରୀ , ଚୌହଦୀ ପ୍ରଜା ଓ ଉପସ୍ଥିତ ସାକ୍ଷୀ ମାନଙ୍କର ସ୍ୱାକ୍ଷର :-</p>
-      <div className="space-y-5 pl-16 pt-1"><p>୧.</p><p>୨.</p></div>
+      <div className="flex flex-col gap-6 pl-16 pt-1"><p>୧.</p><p>୨.</p></div>
       {numbered('୮', <>ମାନଚିତ୍ର ସଲଗ୍ନ :-</>, 'pt-1')}
       <p className="pt-2">୧ {fill('', 'min-w-48')}</p>
-      <div className="ml-auto w-fit pt-4 text-center" data-ri-signoff>
+      <div className="ml-auto w-fit pt-5 text-center" data-ri-signoff>
         <p>ତଦନ୍ତକାରୀଙ୍କ ନାମ ଓ ପଦବୀ</p>
         <p>ଲାଇସେନ୍ସପ୍ରାପ୍ତ ସର୍ଭେୟର/ ଅମିନ/ ସହକାରୀ ରାଜସ୍ୱ ନିରୀକ୍ଷକ/ ରାଜସ୍ୱ ନିରୀକ୍ଷକ</p>
       </div>
-      <div className="flex justify-between pt-10"><p>ବିଭାଗୀୟ ଅଫିସର୍ /ପୋଲିସ ଅଧିକାରୀ</p><p className="pr-16">ତହସିଲଦାର/ଅତିରିକ୍ତ ତହସିଲଦାର</p></div>
+      <div className="flex justify-between pt-12"><p>ବିଭାଗୀୟ ଅଫିସର୍ /ପୋଲିସ ଅଧିକାରୀ</p><p className="pr-16">ତହସିଲଦାର/ଅତିରିକ୍ତ ତହସିଲଦାର</p></div>
     </div>
   </article>;
 }
@@ -102,12 +102,13 @@ export function hectares(area?: string) {
 function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice }) {
   const contacts = cleanContacts(item.tenantContacts);
   const cell = 'border border-black px-2 py-0.5 align-top';
+  const data = cell + ' [overflow-wrap:anywhere]';
   const box = <span className="mr-2 inline-block h-3.5 w-3.5 border border-black align-[-2px]" />;
   const heading = (text: string) => <h2 className="mb-1 mt-1.5 border-b border-black pb-0.5 text-[13px] font-semibold">{text}</h2>;
   const field = (label: string, value?: string) => <div><div className="text-[11px] text-slate-700">{label}</div>
     <div className="min-h-5 border-b border-dotted border-black">{value?.trim() || '\u00a0'}</div></div>;
   const caseNo = item.liCaseNo?.trim() ?? '';
-  return <article data-paper data-portal-sheet lang="en" className="mx-auto w-[700px] break-before-page bg-white p-2 text-[13px] leading-snug text-black">
+  return <article data-paper data-portal-sheet lang="en" className="mx-auto flex w-[700px] break-before-page flex-col bg-white p-2 text-[13px] leading-snug text-black print:min-h-[272mm] print:break-inside-avoid">
     <div className="flex items-baseline justify-between">
       <h1 className="text-base font-semibold">Portal entry sheet — Demarcation field visit</h1>
       <p>Case No. {fill(caseNo, 'min-w-24')}{item.sl ? <span className="ml-2">SL {item.sl}/{item.slYear ?? ''}</span> : null}</p>
@@ -122,16 +123,16 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
     {heading('2. Land schedule')}
     <table className="w-full table-fixed border-collapse"><thead><tr>{['Khata no.', 'Plot no.', 'Total area (acres)', 'Total area (hectares)'].map(text =>
       <th key={text} className={cell + ' text-left font-semibold'}>{text}</th>)}</tr></thead>
-      <tbody><tr className="h-7">{[item.khata, item.plot, item.area ?? '', hectares(item.area)].map((value, index) => <td key={index} className={cell}>{value}</td>)}</tr></tbody></table>
+      <tbody><tr className="h-7">{[item.khata, item.plot, item.area ?? '', hectares(item.area)].map((value, index) => <td key={index} className={data}>{value}</td>)}</tr></tbody></table>
     {heading('3. Boundary tenant details')}
     <table className="w-full table-fixed border-collapse"><thead><tr>
-      {[['Boundary', 'w-[11%]'], ['Name', 'w-[33%]'], ['Address', 'w-[22%]'], ['Mobile no.', 'w-[14%]'], ['Email id', '']].map(([text, width]) =>
+      {[['Boundary', 'w-[13%]'], ['Name', 'w-[31%]'], ['Address', 'w-[22%]'], ['Mobile no.', 'w-[14%]'], ['Email id', '']].map(([text, width]) =>
         <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
       <tbody>{directions.map(direction => <tr key={direction} className="h-6" data-portal-tenant={direction}>
         <td className={cell}>{directionEnglish[direction]}</td>
-        <td className={cell}>{tenantsIn(item, direction)}</td>
-        <td className={cell}>{contacts[direction].address}</td><td className={cell}>{contacts[direction].mobile}</td>
-        <td className={cell + ' break-all'}>{contacts[direction].email}</td>
+        <td className={data}>{tenantsIn(item, direction)}</td>
+        <td className={data}>{contacts[direction].address}</td><td className={cell}>{contacts[direction].mobile}</td>
+        <td className={data}>{contacts[direction].email}</td>
       </tr>)}</tbody></table>
     {heading('4. Demarcation status')}
     <p>{box}Demarcation done<span className="ml-8">{box}Demarcation not possible — reason:</span> {fill('', 'min-w-56')}</p>
@@ -144,7 +145,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
       <tbody>{Array.from({ length: 6 }, (_, index) => <tr key={index} className="h-6"><td className={cell}>{index + 1}</td><td className={cell} /><td className={cell} /><td className={cell} />
         <td className={cell}>{box}</td></tr>)}</tbody></table>
     {heading('7. Remarks / order sheet')}
-    <div className="h-12 border border-black" />
+    <div className="min-h-5 grow border border-black" />
     {heading('8. Before leaving the field')}
     <div className="grid grid-cols-2 gap-x-4 gap-y-1" data-portal-checks>
       <p>{box}Geotagged photos taken — number: {fill('', 'min-w-12')}</p>
@@ -153,7 +154,7 @@ function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice 
       <p>{box}Boundary pillars / marks shown to parties</p>
     </div>
     <p className="mt-1 text-[11px] text-slate-700">Portal upload: geotagged photo, trace map and Annexure-2, each as a PDF of at most 200 KB.</p>
-    <div className="mt-4 flex items-end justify-between"><p>Date: {fill('', 'min-w-28')}</p>
+    <div className="mt-3 flex items-end justify-between"><p>Date: {fill('', 'min-w-28')}</p>
       <div className="text-center"><div className="mb-1 w-56 border-b border-black" />Revenue Inspector{office.circle ? `, ${office.circle}` : ''}</div></div>
   </article>;
 }
