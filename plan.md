@@ -40,7 +40,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     - Before leaving: geotagged photos taken (and how many), trace map, Annexure-2 signed, marks shown.
     - **Copy** beside every value (each coordinate, each side in metres, remarks), plus **Copy all** as plain text.
     - Saved to the case; also kept on the phone as a draft while there is no signal, and sent when the signal is back.
-    - The printed portal sheet shows whatever has been filled, with the sketch and area check, so a filled copy can be kept.
+    - Print (changed 22 Dec): the Field-day report prints Annexure-2 only. A tick box, off each time, adds the portal entry sheet for no-network areas; it stays the blank hand-fill version (case details in sections 1–3, sections 4–8 blank, no sketch or area check).
     - Not in this step: photos, the sketch on a satellite map, uploading to the portal (stays manual).
   - **Choose letter formats:** pick which saved format each of the 3 letters uses, remembered.
   - Dropped: print pack button, receipt sheet, printing all slips for a day.
