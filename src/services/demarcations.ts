@@ -16,6 +16,7 @@ export type HistoryEvent = 'started' | 'date-kept' | 'date-changed' | 'adjourned
 
 /** Where a boundary tenant's land lies (SOP Annexure-2, item 4). */
 export type Direction = 'east' | 'west' | 'north' | 'south';
+export type TenantContact = { address: string; mobile: string; email: string };
 export const directions: Direction[] = ['east', 'west', 'north', 'south'];
 export const directionOdia: Record<Direction, string> = { east: 'ପୂର୍ବ', west: 'ପଶ୍ଚିମ', north: 'ଉତ୍ତର', south: 'ଦକ୍ଷିଣ' };
 export const directionEnglish: Record<Direction, string> = { east: 'East', west: 'West', north: 'North', south: 'South' };
@@ -65,6 +66,13 @@ export interface Demarcation {
   /** The applicant's father's or husband's name and caste (SOP Annexure-2, item 2). */
   applicantFather?: string;
   applicantCaste?: string;
+  /** For the portal entry sheet: the party's mobile, permanent address (the address above is the present one) and booked slot. */
+  applicantMobile?: string;
+  applicantPermanentAddress?: string;
+  slotDate?: string;
+  slotNo?: string;
+  /** Boundary tenants' address, mobile and email by direction, as the portal asks (blank for government land). */
+  tenantContacts?: Partial<Record<Direction, TenantContact>>;
   /** Why the case came, and a few words (court case no., requisition no.). */
   ground?: Ground;
   groundNote?: string;
@@ -102,7 +110,8 @@ export interface Demarcation {
   updatedAt: string;
 }
 
-type ExtraDetails = 'liCaseNo' | 'applicantAddress' | 'area' | 'kisam' | 'boundaryTenants' | 'tenantsByDirection' | 'applicantFather' | 'applicantCaste' | 'ground' | 'groundNote' | 'policeStation';
+type ExtraDetails = 'liCaseNo' | 'applicantAddress' | 'area' | 'kisam' | 'boundaryTenants' | 'tenantsByDirection' | 'applicantFather' | 'applicantCaste' | 'ground' | 'groundNote' | 'policeStation'
+  | 'applicantMobile' | 'applicantPermanentAddress' | 'slotDate' | 'slotNo' | 'tenantContacts';
 export type DemarcationDetails = Pick<Demarcation, 'incomingLetterId' | 'reference' | 'received' | 'applicant' | 'village' | 'khata' | 'plot' | 'tahasildarDate' | 'time'>
   & Partial<Pick<Demarcation, ExtraDetails>>;
 /** What "Edit details" can change. */
@@ -135,6 +144,11 @@ export const directedTenants = (item: Pick<Demarcation, 'boundaryTenants' | 'ten
 export const tenantList = (item: Pick<Demarcation, 'boundaryTenants' | 'tenantsByDirection'>) => directedTenants(item).map(tenant => tenant.name);
 /** True when SOP rule 4 stops the demarcation. */
 export const demarcationStopped = (item: Pick<Demarcation, 'injunction' | 'breachOfPeace'>) => item.injunction === 'yes' || item.breachOfPeace === 'yes';
+export const cleanContacts = (value?: Partial<Record<Direction, Partial<TenantContact>>>) =>
+  Object.fromEntries(directions.map(direction => [direction, {
+    address: String(value?.[direction]?.address ?? '').trim().slice(0, 200), mobile: String(value?.[direction]?.mobile ?? '').trim().slice(0, 40),
+    email: String(value?.[direction]?.email ?? '').trim().slice(0, 120),
+  }])) as Record<Direction, TenantContact>;
 const cleanDirections = (value?: Partial<Record<Direction, string>>) =>
   Object.fromEntries(directions.map(direction => [direction, lines(value?.[direction]).join('\n')])) as Record<Direction, string>;
 
@@ -217,6 +231,8 @@ const clean = (details: DemarcationDetails): DemarcationDetails => ({
   tenantsByDirection: cleanDirections(details.tenantsByDirection), applicantFather: details.applicantFather?.trim() ?? '',
   applicantCaste: details.applicantCaste?.trim() ?? '', ground: details.ground && grounds.includes(details.ground) ? details.ground : 'application',
   groundNote: details.groundNote?.trim() ?? '', policeStation: details.policeStation?.trim() ?? '',
+  applicantMobile: details.applicantMobile?.trim() ?? '', applicantPermanentAddress: details.applicantPermanentAddress?.trim() ?? '',
+  slotDate: validDate(details.slotDate ?? '') ? details.slotDate : '', slotNo: details.slotNo?.trim() ?? '', tenantContacts: cleanContacts(details.tenantContacts),
 });
 
 /**
@@ -277,6 +293,8 @@ export function assignMissingSerials(uid: string, rows: Demarcation[]) {
 export function updateDemarcationDetails(uid: string, item: Demarcation, details: EditableDetails) {
   const trimmed = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, key === 'boundaryTenants' ? lines(value as string).join('\n')
     : key === 'tenantsByDirection' ? cleanDirections(value as Partial<Record<Direction, string>>)
+      : key === 'tenantContacts' ? cleanContacts(value as Partial<Record<Direction, TenantContact>>)
+      : key === 'slotDate' ? (validDate(String(value ?? '')) ? value : '')
       : key === 'ground' ? (grounds.includes(value as Ground) ? value : 'application') : String(value ?? '').trim()]));
   return runTransaction(db, async transaction => {
     checkUser(uid);

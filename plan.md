@@ -28,6 +28,7 @@ Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and comm
     7. full description box (left blank to write on the spot);
     then the declaration, signatures of applicant, boundary tenants and witnesses, map attached, officer's name and designation (RI), department officer / police, and Tahasildar.
   - ~~Field-day slip~~ dropped 21 Dec: the field-day paper is Annexure-2 only.
+  - [x] **Portal entry sheet** (agreed 22 Dec, built 22 Dec): printed after Annexure-2 in the same field-day PDF, in the order of the portal's Demarcation Field Visit screen. Filled from the case: LI case no. (= portal case no.), name, father/husband, contact no., present and permanent address, slot date and no., district, tahasil, village, khata, plot, acres and hectares (worked out), boundary tenants by direction with address, mobile and email where entered. Blank to fill at the field: status (done / not possible + reason), reference point lat/long, 8 plot points (lat, long, distance, closing point), remarks/order sheet, and checks: geotagged photos taken (number), trace map, Annexure-2 signed, boundary marks shown. Note: each upload a PDF of at most 200 KB. New case boxes: contact no., permanent address, slot date, slot no., tenants' address/mobile/email per direction.
   - **Choose letter formats:** pick which saved format each of the 3 letters uses, remembered.
   - Dropped: print pack button, receipt sheet, printing all slips for a day.
   - Added from the SOP (agreed 21 Dec):

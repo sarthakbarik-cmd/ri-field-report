@@ -10,7 +10,7 @@ import type { RIProfile } from '../../types';
 import type { IncomingLetter } from '../../services/incomingLetters';
 import { inwardLabel, readIncomingText, watchIncoming } from '../../services/incomingLetters';
 import {
-  assignMissingSerials, clearStepLetter, deleteDemarcation, demarcationStopped, directedTenants, directionEnglish, directionOdia, directions,
+  assignMissingSerials, cleanContacts, clearStepLetter, deleteDemarcation, demarcationStopped, directedTenants, directionEnglish, directionOdia, directions,
   fixDemarcationDate, groundEnglish, groundOdia, grounds, letterField, letterSteps, markDemarcationDone,
   markDemarcationUploaded, markStepSentOutside, missingLetters, reopenDemarcationStep, saveBhulekhCheck, setLandChecked, setStopCheck, slLabel, stage,
   startDemarcation, stopChecks, tenantList, updateDemarcationDetails, watchDemarcations,
@@ -48,7 +48,8 @@ type StageFilter = 'active' | Stage | 'all';
 
 const emptyStart = (): StartForm => ({ id: crypto.randomUUID(), sl: '', reference: '', received: dispatchDate(), applicant: '', village: '', khata: '', plot: '',
   tahasildarDate: '', time: '', liCaseNo: '', applicantAddress: '', area: '', kisam: '', boundaryTenants: '', tenantsByDirection: {},
-  applicantFather: '', applicantCaste: '', ground: 'application', groundNote: '', policeStation: '' });
+  applicantFather: '', applicantCaste: '', ground: 'application', groundNote: '', policeStation: '',
+  applicantMobile: '', applicantPermanentAddress: '', slotDate: '', slotNo: '', tenantContacts: {} });
 
 /** The Edit details form, filled from the case. */
 const detailsOf = (item: Demarcation): DetailsForm => ({
@@ -56,6 +57,8 @@ const detailsOf = (item: Demarcation): DetailsForm => ({
   khata: item.khata, plot: item.plot, area: item.area ?? '', kisam: item.kisam ?? '', boundaryTenants: item.boundaryTenants ?? '',
   tenantsByDirection: { ...item.tenantsByDirection }, applicantFather: item.applicantFather ?? '', applicantCaste: item.applicantCaste ?? '',
   ground: item.ground ?? 'application', groundNote: item.groundNote ?? '', policeStation: item.policeStation ?? '',
+  applicantMobile: item.applicantMobile ?? '', applicantPermanentAddress: item.applicantPermanentAddress ?? '', slotDate: item.slotDate ?? '',
+  slotNo: item.slotNo ?? '', tenantContacts: cleanContacts(item.tenantContacts),
 });
 
 /** When each step is due (the same rules as its Office Desk task). */
@@ -506,6 +509,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
         </>, 'land')}
         {section(t('Party', 'ପକ୍ଷ'), <>{row(t('Applicant', 'ଆବେଦକ'), item.applicant)}{row(t('Father / husband', 'ପିତା / ସ୍ୱାମୀ'), item.applicantFather)}
           {row(t('Caste', 'ଜାତି'), item.applicantCaste)}{row(t('Address', 'ଠିକଣା'), item.applicantAddress)}
+          {row(t('Permanent address', 'ସ୍ଥାୟୀ ଠିକଣା'), item.applicantPermanentAddress)}{row(t('Contact number', 'ମୋବାଇଲ ନଂ'), item.applicantMobile)}
+          {row(t('Portal slot', 'ପୋର୍ଟାଲ ସ୍ଲଟ'), [item.slotDate && displayDate(item.slotDate), item.slotNo && `${t('Slot', 'ସ୍ଲଟ')} ${item.slotNo}`].filter(Boolean).join(' · '))}
           {row(t('Why the case came', 'ମାମଲାର କାରଣ'), item.ground ? `${t(groundEnglish[item.ground], groundOdia[item.ground])}${item.groundNote ? ` · ${item.groundNote}` : ''}` : '')}
           {row(t('Police station', 'ଥାନା'), item.policeStation)}
           {!item.applicant && <p className="text-sm text-slate-600">{t('Not entered.', 'ଲେଖାଯାଇନାହିଁ।')}</p>}</>, 'party')}
@@ -626,7 +631,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
         </div>, 'upload')}
       </div>
 
-      {printing && <DemarcationPrints kind={printing} item={item} language={language} onClose={() => setPrinting(undefined)} />}
+      {printing && <DemarcationPrints kind={printing} item={item} language={language} onClose={() => setPrinting(undefined)}
+        office={{ district: odiaProfileLabels(profile).district || profile.district || '', tahasil: odiaProfileLabels(profile).tahasil || profile.tahasil || '', circle: profile.riCircle || '' }} />}
 
       {section(t('History', 'ଇତିହାସ'), item.history?.length ? <ol className="space-y-1 text-sm">{[...item.history].reverse().map((entry, index) =>
         <li key={index}><span className="text-slate-600">{displayDate(entry.at.slice(0, 10))}</span> · {historyText(entry)}</li>)}</ol>
@@ -666,8 +672,8 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
 
   function detailsBox(item: Demarcation) {
     const form = details!;
-    const input = (key: keyof DetailsForm, label: string, props: Record<string, unknown> = {}) => <label className="text-sm">{label}
-      <input className={field} value={form[key]} onChange={event => setDetails({ ...form, [key]: event.target.value })} {...props} /></label>;
+    const input = (key: Exclude<keyof DetailsForm, 'tenantsByDirection' | 'tenantContacts'>, label: string, props: Record<string, unknown> = {}) => <label className="text-sm">{label}
+      <input className={field} value={form[key] ?? ''} onChange={event => setDetails({ ...form, [key]: event.target.value })} {...props} /></label>;
     return <form className={panel + ' grid gap-3 sm:grid-cols-4'} data-section="edit" onSubmit={event => {
       event.preventDefault();
       void run(async () => { await updateDemarcationDetails(uid!, item, form); setDetails(undefined); }, t('Details saved.', 'ବିବରଣୀ ସଂରକ୍ଷିତ।'));
@@ -679,6 +685,10 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       {input('applicantFather', t("Father's / husband's name", 'ପିତା / ସ୍ୱାମୀଙ୍କ ନାମ'), { maxLength: 80 })}
       {input('applicantCaste', t('Caste', 'ଜାତି'), { maxLength: 40 })}
       {input('applicantAddress', t('Address (At/Po)', 'ଠିକଣା'), { maxLength: 120 })}
+      {input('applicantPermanentAddress', t('Permanent address (if different)', 'ସ୍ଥାୟୀ ଠିକଣା (ଅଲଗା ହେଲେ)'), { maxLength: 120 })}
+      {input('applicantMobile', t('Contact number', 'ମୋବାଇଲ ନଂ'), { maxLength: 40, inputMode: 'tel' })}
+      {input('slotDate', t('Portal slot date', 'ପୋର୍ଟାଲ ସ୍ଲଟ ତାରିଖ'), { type: 'date' })}
+      {input('slotNo', t('Slot no.', 'ସ୍ଲଟ ନଂ'), { maxLength: 10 })}
       {input('village', t('Village', 'ଗ୍ରାମ'), { maxLength: 60, required: true, list: 'demarcation-villages' })}
       {input('khata', t('Khata no.', 'ଖାତା ନଂ'), { maxLength: 40 })}
       {input('plot', t('Plot no.', 'ପ୍ଲଟ ନଂ'), { maxLength: 80 })}
@@ -687,6 +697,16 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
       {input('policeStation', t('Police station', 'ଥାନା'), { maxLength: 60 })}
       {groundFields(form, next => setDetails({ ...form, ...next }))}
       {tenantBoxes(form.tenantsByDirection, form.boundaryTenants, (byDirection, unsorted) => setDetails({ ...form, tenantsByDirection: byDirection, boundaryTenants: unsorted }))}
+      <fieldset className="grid gap-2 sm:col-span-4" data-tenant-contacts>
+        <legend className="text-sm">{t("Boundary tenants' address, mobile and email, as on the portal (optional; leave blank for government land)", 'ପୋର୍ଟାଲ ପାଇଁ ଚୌହଦୀ ପ୍ରଜାଙ୍କ ଠିକଣା, ମୋବାଇଲ ଓ ଇମେଲ (ଇଚ୍ଛାଧୀନ; ସରକାରୀ ଜମି ପାଇଁ ଖାଲି ରଖନ୍ତୁ)')}</legend>
+        {directions.map(direction => <div key={direction} className="grid gap-2 sm:grid-cols-[6rem_2fr_1fr_1.5fr] sm:items-center">
+          <span className="text-sm">{t(directionEnglish[direction], directionOdia[direction])}</span>
+          {(['address', 'mobile', 'email'] as const).map(part => <input key={part} className={field + ' mt-0'} aria-label={`${directionEnglish[direction]} ${part}`}
+            maxLength={part === 'address' ? 200 : part === 'mobile' ? 40 : 120} value={form.tenantContacts[direction]?.[part] ?? ''}
+            placeholder={part === 'address' ? t('Address', 'ଠିକଣା') : part === 'mobile' ? t('Mobile', 'ମୋବାଇଲ') : t('Email', 'ଇମେଲ')}
+            onChange={event => setDetails({ ...form, tenantContacts: { ...form.tenantContacts, [direction]: { ...cleanContacts(form.tenantContacts)[direction], [part]: event.target.value } } })} />)}
+        </div>)}
+      </fieldset>
       <div className="flex gap-2 sm:col-span-4"><button type="submit" className={strong} disabled={busy}>{t('Save', 'ସଂରକ୍ଷଣ')}</button>
         <button type="button" className={outline} onClick={() => setDetails(undefined)}>{t('Cancel', 'ବାତିଲ')}</button></div>
     </form>;

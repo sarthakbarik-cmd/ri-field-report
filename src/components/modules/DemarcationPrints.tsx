@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Demarcation, Direction } from '../../services/demarcations';
-import { directedTenants, directionOdia, groundOdia } from '../../services/demarcations';
+import { cleanContacts, directedTenants, directionEnglish, directionOdia, directions, groundOdia } from '../../services/demarcations';
 import { displayDate } from '../../utils/reportSnapshot';
 import { PrintReportButton } from '../common/PrintReport';
 
@@ -11,25 +11,32 @@ const odiaDigits = (text: string) => text.replace(/[0-9]/gu, digit => '୦୧୨
 const fill = (value: string | undefined, width = 'min-w-40') =>
   <span className={`inline-block border-b border-dotted border-black px-1 align-bottom ${width}`}>{value?.trim() || '\u00a0'}</span>;
 
+/** Where the RI works, for the portal sheet's District / Tahasil boxes (in Odia, as the portal shows them). */
+export type PrintOffice = { district: string; tahasil: string; circle: string };
+
 /**
  * The field-day paper: SOP Annexure-2 (the memorandum of demarcation), an exact copy of the form in Odia, with the case's
- * details written in its blanks and the rest left to fill and sign on the spot.
+ * details written in its blanks and the rest left to fill and sign on the spot; then the portal entry sheet, in the order
+ * of the portal's Demarcation Field Visit screen, to fill at the field and copy into the portal afterwards.
  */
-export function DemarcationPrints({ item, language, onClose }: {
-  kind: DemarcationPrint; item: Demarcation; language: 'en' | 'or'; onClose: () => void;
+export function DemarcationPrints({ item, language, office, onClose }: {
+  kind: DemarcationPrint; item: Demarcation; language: 'en' | 'or'; office: PrintOffice; onClose: () => void;
 }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const id = 'demarcation-annexure2';
   return <section className="space-y-2 rounded-2xl border border-emerald-900/15 bg-white p-4" data-demarcation-print="report">
     <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-      <h2 className="font-bold text-emerald-950">{t('Field-day report (SOP Annexure-2)', 'ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ (Annexure-2)')}</h2>
+      <h2 className="font-bold text-emerald-950">{t('Field-day report (Annexure-2 + portal sheet)', 'ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ (Annexure-2 + ପୋର୍ଟାଲ ପତ୍ର)')}</h2>
       <div className="flex gap-2">
         <PrintReportButton targetId={id} language={language} />
         <button type="button" className="rounded-lg border border-emerald-900/20 bg-white px-3 py-1.5 text-sm" onClick={onClose}>{t('Close', 'ବନ୍ଦ')}</button>
       </div>
     </div>
     <p className="text-xs text-slate-600 print:hidden">{t('Only the details already in the case are written in; everything else stays blank to fill and sign on the spot.', 'ମାମଲାରେ ଥିବା ବିବରଣୀ ହିଁ ଲେଖାଯାଇଛି; ବାକି ଘଟଣାସ୍ଥଳରେ ପୂରଣ ଓ ଦସ୍ତଖତ ହେବ।')}</p>
-    <div className="overflow-x-auto"><Annexure2 id={id} item={item} /></div>
+    <div className="overflow-x-auto"><div id={id} className="space-y-6">
+      <Annexure2 item={item} />
+      <PortalSheet item={item} office={office} />
+    </div></div>
   </section>;
 }
 
@@ -38,14 +45,14 @@ function tenantsIn(item: Demarcation, direction: Direction) {
 }
 
 /** SOP Annexure-2, line for line. */
-function Annexure2({ id, item }: { id: string; item: Demarcation }) {
+function Annexure2({ item }: { item: Demarcation }) {
   const applicant = [item.applicant, item.applicantFather && `ପିତା/ସ୍ୱାମୀ ${item.applicantFather}`, item.applicantCaste && `ଜାତି ${item.applicantCaste}`,
     item.applicantAddress || (item.village && `ଗ୍ରାମ ${item.village}`)].filter(Boolean).join(', ');
   const subject = item.ground ? `${groundOdia[item.ground]}${item.groundNote ? ` (${item.groundNote})` : ''}` : '';
   const caseNo = [item.liCaseNo && `LI ${item.liCaseNo}`, item.sl && `(ଆମ କ୍ର.ନଂ ${item.sl}/${item.slYear ?? ''})`].filter(Boolean).join(' ');
   const numbered = (number: string, children: ReactNode, className = '') => <div className={`flex gap-6 ${className}`}><span className="w-6 shrink-0">{number}।</span><div className="min-w-0 flex-1">{children}</div></div>;
   const unsorted = directedTenants(item).filter(tenant => !tenant.direction).map(tenant => tenant.name).join(', ');
-  return <article id={id} data-paper lang="or" className="mx-auto w-[700px] bg-white p-2 text-[15px] leading-relaxed text-black">
+  return <article data-paper lang="or" className="mx-auto w-[700px] bg-white p-2 text-[15px] leading-relaxed text-black">
     <p className="text-right font-semibold underline" lang="en">Annexure-2</p>
     <h1 className="mb-4 text-center text-base font-semibold">ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ</h1>
     <div className="space-y-3">
@@ -82,5 +89,71 @@ function Annexure2({ id, item }: { id: string; item: Demarcation }) {
       </div>
       <div className="flex justify-between pt-14"><p>ବିଭାଗୀୟ ଅଫିସର୍ /ପୋଲିସ ଅଧିକାରୀ</p><p className="pr-16">ତହସିଲଦାର/ଅତିରିକ୍ତ ତହସିଲଦାର</p></div>
     </div>
+  </article>;
+}
+
+/** Acres as written ("0.4300", "0.43 Ac") in hectares to four places; blank if it isn't a number. */
+export function hectares(area?: string) {
+  const acres = Number((area ?? '').replace(/[୦-୯]/gu, digit => String('୦୧୨୩୪୫୬୭୮୯'.indexOf(digit))).match(/\d+(?:\.\d+)?/)?.[0] ?? NaN);
+  return Number.isFinite(acres) ? (acres * 0.40468564224).toFixed(4) : '';
+}
+
+/** The portal's Demarcation Field Visit screen as a paper sheet: what the case knows is written in, the rest is filled at the field. */
+function PortalSheet({ item, office }: { item: Demarcation; office: PrintOffice }) {
+  const contacts = cleanContacts(item.tenantContacts);
+  const cell = 'border border-black px-2 py-0.5 align-top';
+  const box = <span className="mr-2 inline-block h-3.5 w-3.5 border border-black align-[-2px]" />;
+  const heading = (text: string) => <h2 className="mb-1 mt-2 border-b border-black pb-0.5 text-[13px] font-semibold">{text}</h2>;
+  const field = (label: string, value?: string) => <div><div className="text-[11px] text-slate-700">{label}</div>
+    <div className="min-h-5 border-b border-dotted border-black">{value?.trim() || '\u00a0'}</div></div>;
+  const caseNo = item.liCaseNo?.trim() ?? '';
+  return <article data-paper data-portal-sheet lang="en" className="mx-auto w-[700px] break-before-page bg-white p-2 text-[13px] leading-snug text-black">
+    <div className="flex items-baseline justify-between">
+      <h1 className="text-base font-semibold">Portal entry sheet — Demarcation field visit</h1>
+      <p>Case No. {fill(caseNo, 'min-w-24')}{item.sl ? <span className="ml-2">SL {item.sl}/{item.slYear ?? ''}</span> : null}</p>
+    </div>
+    {heading('1. Uploaded data (check against the portal)')}
+    <div className="grid grid-cols-3 gap-x-4 gap-y-1">
+      {field('Name', item.applicant)}{field('Father / husband name', item.applicantFather)}{field('Contact number', item.applicantMobile)}
+      {field('Present address', item.applicantAddress)}{field('Permanent address', item.applicantPermanentAddress || item.applicantAddress)}
+      {field('Slot date and number', [item.slotDate && displayDate(item.slotDate), item.slotNo && `Slot ${item.slotNo}`].filter(Boolean).join(' · '))}
+      {field('District', office.district)}{field('Tahasil', office.tahasil)}{field('Village', item.village)}
+    </div>
+    {heading('2. Land schedule')}
+    <table className="w-full table-fixed border-collapse"><thead><tr>{['Khata no.', 'Plot no.', 'Total area (acres)', 'Total area (hectares)'].map(text =>
+      <th key={text} className={cell + ' text-left font-semibold'}>{text}</th>)}</tr></thead>
+      <tbody><tr className="h-7">{[item.khata, item.plot, item.area ?? '', hectares(item.area)].map((value, index) => <td key={index} className={cell}>{value}</td>)}</tr></tbody></table>
+    {heading('3. Boundary tenant details')}
+    <table className="w-full table-fixed border-collapse"><thead><tr>
+      {[['Boundary', 'w-[13%]'], ['Name', 'w-[25%]'], ['Address', 'w-[25%]'], ['Mobile no.', 'w-[16%]'], ['Email id', '']].map(([text, width]) =>
+        <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
+      <tbody>{directions.map(direction => <tr key={direction} className="h-6" data-portal-tenant={direction}>
+        <td className={cell}>{directionEnglish[direction]}</td>
+        <td className={cell}>{tenantsIn(item, direction)}</td>
+        <td className={cell}>{contacts[direction].address}</td><td className={cell}>{contacts[direction].mobile}</td>
+        <td className={cell + ' break-all'}>{contacts[direction].email}</td>
+      </tr>)}</tbody></table>
+    {heading('4. Demarcation status')}
+    <p>{box}Demarcation done<span className="ml-8">{box}Demarcation not possible — reason:</span> {fill('', 'min-w-56')}</p>
+    {heading('5. Reference point (bi-junction / tri-junction)')}
+    <div className="grid grid-cols-2 gap-x-4">{field('Reference latitude')}{field('Reference longitude')}</div>
+    {heading('6. Points of the plot')}
+    <table className="w-full table-fixed border-collapse"><thead><tr>
+      {[['No.', 'w-[8%]'], ['Latitude', ''], ['Longitude', ''], ['Distance from previous point (m)', 'w-[24%]'], ['Closing point', 'w-[13%]']].map(([text, width]) =>
+        <th key={text} className={`${cell} ${width} text-left font-semibold`}>{text}</th>)}</tr></thead>
+      <tbody>{Array.from({ length: 8 }, (_, index) => <tr key={index} className="h-6"><td className={cell}>{index + 1}</td><td className={cell} /><td className={cell} /><td className={cell} />
+        <td className={cell}>{box}</td></tr>)}</tbody></table>
+    {heading('7. Remarks / order sheet')}
+    <div className="h-12 border border-black" />
+    {heading('8. Before leaving the field')}
+    <div className="grid grid-cols-2 gap-x-4 gap-y-1" data-portal-checks>
+      <p>{box}Geotagged photos taken — number: {fill('', 'min-w-12')}</p>
+      <p>{box}Trace map marked on the spot</p>
+      <p>{box}Annexure-2 signed: applicant, tenants, witnesses</p>
+      <p>{box}Boundary pillars / marks shown to parties</p>
+    </div>
+    <p className="mt-1 text-[11px] text-slate-700">Portal upload: geotagged photo, trace map and Annexure-2, each as a PDF of at most 200 KB.</p>
+    <div className="mt-4 flex items-end justify-between"><p>Date: {fill('', 'min-w-28')}</p>
+      <div className="text-center"><div className="mb-1 w-56 border-b border-black" />Revenue Inspector{office.circle ? `, ${office.circle}` : ''}</div></div>
   </article>;
 }
