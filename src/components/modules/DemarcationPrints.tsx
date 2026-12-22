@@ -53,9 +53,8 @@ function Annexure2({ item }: { item: Demarcation }) {
   const numbered = (number: string, children: ReactNode, className = '') => <div className={`flex gap-6 ${className}`}><span className="w-6 shrink-0">{number}।</span><div className="min-w-0 flex-1">{children}</div></div>;
   const unsorted = directedTenants(item).filter(tenant => !tenant.direction).map(tenant => tenant.name).join(', ');
   /** Who signs Annexure-2: the applicant, a boundary tenant on each side, then witnesses. */
-  const signers: [string, string][] = [['ଆବେଦନକାରୀ', item.applicant?.trim() ?? ''],
-    ...(['east', 'west', 'north', 'south'] as Direction[]).map((direction): [string, string] => [`${directionOdia[direction]} ଚଉହଦି ପ୍ରଜା`, tenantsIn(item, direction)]),
-    ...Array.from({ length: 5 }, (): [string, string] => ['ସାକ୍ଷୀ', ''])];
+  const signers = ['ଆବେଦନକାରୀ', ...(['east', 'west', 'north', 'south'] as Direction[]).map(direction => `${directionOdia[direction]} ଚଉହଦି ପ୍ରଜା`),
+    ...Array.from({ length: 5 }, () => 'ସାକ୍ଷୀ')];
   return <article data-paper lang="or" className="mx-auto flex w-[700px] flex-col bg-white p-2 text-[14px] leading-snug text-black print:min-h-[272mm]">
     <p className="text-right font-semibold underline" lang="en">Annexure-2</p>
     <h1 className="mb-2 text-center text-base font-semibold">ସୀମାନିର୍ଦ୍ଧାରଣ ତଦନ୍ତ ବିବରଣୀ</h1>
@@ -85,8 +84,8 @@ function Annexure2({ item }: { item: Demarcation }) {
       <p className="text-justify">ମୁଁ/ଆମ୍ଭେ ଏତଦ୍ବାରା ସ୍ୱୀକାର କରୁଅଛୁ କି ଯେ ଉପୋରକ୍ତ ପ୍ଲଟର ଚୌହଦି କୁ ସରଜମିନ ରେ ମ୍ୟାପ ଅନୁଯାୟୀ ସଠିକ୍ ଭାବେ ମାପ କରାଯାଇଛି।ମାପ ସମୟରେ ବ୍ୟବହୃତ ସର୍ଭେ ଯନ୍ତ୍ରପାତିର ସଠିକତା, ନକ୍ସା ଓ ପଦ୍ଧତି ଉପରେ ପୂର୍ଣ୍ଣ ସହମତି ପ୍ରକାଶ କରୁଅଛି/କରୁଅଛୁ।</p>
       <p>ଆବେଦନକାରୀ , ଚୌହଦୀ ପ୍ରଜା ଓ ଉପସ୍ଥିତ ସାକ୍ଷୀ ମାନଙ୍କର ସ୍ୱାକ୍ଷର :-</p>
       <div className="grid grid-cols-2 gap-x-6 gap-y-0.5" data-annexure-signatures>
-        {signers.map(([label, name], index) => <div key={index} className="flex min-w-0 items-end gap-1">
-          <span className="max-w-[60%] shrink-0 truncate text-[12px]">{odiaDigits(String(index + 1))}. {label}{name ? `: ${name}` : ''}</span>
+        {signers.map((label, index) => <div key={index} className="flex min-w-0 items-end gap-1">
+          <span className="shrink-0 text-[12px]">{odiaDigits(String(index + 1))}. {label}</span>
           <span className="h-8 min-w-0 grow basis-0 border-b border-dotted border-black" />
         </div>)}
       </div>
