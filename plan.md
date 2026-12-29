@@ -182,7 +182,7 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - First find which public ways to check exist. No getting around any portal's sign-in or blocks.
 
 ## 6. Map
-- [ ] Trace the plot map and print the map or trace to scale from the data the app gets (built 29 Dec, not live yet)
+- [x] Trace the plot map and print the map or trace to scale from the data the app gets (live 29 Dec)
 - Builds on Demarcation Part C (same map and Bhulekh pieces).
 - **Print to scale** (agreed 29 Dec; the same print as on the public map, map.shopodisha.in, built inside the workspace):
   - Land Search, map: **Print to scale** under the chosen plot. Land Search, khata: **Print all plots of this khata**. Not on the G Form and Column 2 screens.
