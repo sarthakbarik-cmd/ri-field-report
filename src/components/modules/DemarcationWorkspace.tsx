@@ -20,10 +20,11 @@ import { DemarcationPrints } from './DemarcationPrints';
 import { DemarcationFieldVisit } from './DemarcationFieldVisit';
 import { fieldVisitStarted } from '../../services/fieldVisit';
 import { odiaProfileLabels } from '../../utils/profileOdia';
-import { compareLand } from '../../utils/demarcationLandCheck';
+import { applicationPlots, compareLand } from '../../utils/demarcationLandCheck';
 import type { LandCheckItem } from '../../utils/demarcationLandCheck';
 import { fetchRoR } from '../../lib/landSearch/bhulekhIndex';
 import { landMapHref } from '../../lib/landSearch/links';
+import { ScalePrintButton } from '../land/ScalePrintButton';
 import { chooseDemarcationFormat, watchDemarcationFormats, watchLetterFormats } from '../../services/letterFormats';
 import type { DemarcationFormats, LetterFormat } from '../../services/letterFormats';
 import type { DemarcationPrint } from './DemarcationPrints';
@@ -802,12 +803,20 @@ export function DemarcationWorkspace({ language, profile, target, onTargetHandle
     </div>;
   }
 
-  /** Opens the Land Search map at the case plot, in a new tab, for the RI to look at the plots around it. */
+  /** Opens the Land Search map at the case plot, in a new tab, for the RI to look at the plots around it; and prints the case's trace to scale. */
   function mapButton(item: Demarcation) {
     const ref = villageRef(item);
     if (!ref) return null;
     const plot = item.plot.split(/[,;\s]+/u).find(Boolean);
-    return <a className={outline + ' mb-2 inline-block'} href={landMapHref({ district: ref.district, tahasil: ref.tahasil, village: ref.village, ...(plot ? { plot } : {}) })}
-      target="_blank" rel="noopener" data-open-map>{t('Open on map', 'ମାନଚିତ୍ରରେ ଦେଖନ୍ତୁ')}</a>;
+    const plots = [...new Set(applicationPlots(item.plot))];
+    return <div className="mb-2 flex flex-wrap gap-2"><a className={outline} href={landMapHref({ district: ref.district, tahasil: ref.tahasil, village: ref.village, ...(plot ? { plot } : {}) })}
+      target="_blank" rel="noopener" data-open-map>{t('Open on map', 'ମାନଚିତ୍ରରେ ଦେଖନ୍ତୁ')}</a>
+      {plots.length > 0 && <ScalePrintButton profile={profile} language={language} village={ref} plots={plots}
+        trace={{
+          line: [item.liCaseNo && `LI ${item.liCaseNo}`, slLabel(item), item.khata && `${t('Khata', 'ଖତିୟାନ')} ${item.khata}`].filter(Boolean).join(' · '),
+          signers: [t('Applicant', 'ଆବେଦନକାରୀ'), ...(['east', 'west', 'north', 'south'] as Direction[]).map(side => t(`${directionEnglish[side]} boundary tenant`, `${directionOdia[side]} ଚଉହଦି ପ୍ରଜା`)), t('Revenue Inspector', 'ରାଜସ୍ୱ ନିରୀକ୍ଷକ')],
+        }}
+        label={t('Print trace', 'ଟ୍ରେସ୍ ପ୍ରିଣ୍ଟ')} className={outline + ' inline-flex items-center gap-1.5'} />}
+    </div>;
   }
 }

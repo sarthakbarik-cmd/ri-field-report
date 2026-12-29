@@ -14,6 +14,7 @@ import {
 } from '../../lib/landSearch/bhulekhIndex';
 import { areaAcres, bhulekhCodes, cleanVillageName, villageSheet, type PlotFeature } from '../../lib/landSearch/orsac';
 import { landMapHref } from '../../lib/landSearch/links';
+import { ScalePrintButton } from './ScalePrintButton';
 
 const LandMap = lazy(() => import('./LandMap'));
 
@@ -148,7 +149,7 @@ export function LandLookup(props: LandLookupProps) {
       {tab === 'plot' && <PlotTab current={current} language={language} initialPlot={initialPlot} autoFocus={props.focusPlot && !!village} onChoose={choose} onPending={purpose === 'verifiedPlot' ? props.onPending : undefined} />}
       {tab === 'village' && <VillageTab villages={villages} language={language} onPick={code => { setVillage(code); setChosen(null); setTab('khata'); }} />}
       {tab === 'owner' && <OwnerTab current={current} circle={villages.map(v => ref(v.code))} language={language} onChoose={choose} />}
-      {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circle={villages}
+      {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circle={villages} profile={profile}
         focusPlot={mapFocus && mapFocus.village === village ? mapFocus.plot : undefined} language={language} onChoose={choose} />}
     </div>
   </div>;
@@ -364,6 +365,9 @@ function ResultCard(props: LandLookupProps & {
       </tr>)}</tbody>
     </table></div></PlotRows>}
     {area && <p className="text-sm">{t('Total of plot rows (acres)', 'ପ୍ଲଟଗୁଡ଼ିକର ମୋଟ ରକବା (ଏକର)')} · {area}</p>}
+    {props.page && record.rows.length > 0 && <div className="flex flex-wrap gap-2">
+      <ScalePrintButton profile={profile} language={language} village={village} plots={[...new Set(record.rows.map(row => row.plot))]} khata={{ no: record.khata, record }}
+        label={t('Print all plots of this khata', 'ଏହି ଖତିୟାନର ସମସ୍ତ ପ୍ଲଟ ପ୍ରିଣ୍ଟ')} className={secondary} /></div>}
     {plotUse && !record.rows.length && <p className="text-sm text-amber-800" role="status">{t('The plot rows (kisam and area) could not be read from Bhulekh just now. Press Refresh to try again.', 'ପ୍ଲଟ ବିବରଣୀ (କିସମ ଓ ରକବା) ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଆଣନ୍ତୁ ଦବାନ୍ତୁ।')}</p>}
     {!record.complete && record.rows.length > 0 && <p className="text-sm text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
     {message && <p className="text-sm text-emerald-900" role="status">{message}</p>}
@@ -537,8 +541,8 @@ function OwnerTab({ current, circle, language, onChoose }: {
  *  when its sheet opens, so later taps only need one RoR read. */
 type PlotIndex = { plots: Map<string, string[]>; failed: string[] };
 type PlotDetail = { khata: string; record: RoRRecord; row?: Plot; rows: number };
-function MapTab({ district, tahasil, current, circle, focusPlot, language, onChoose }: {
-  district: string; tahasil: string; current: VillageRef | null; circle: { code: string; name: string }[]; focusPlot?: string; language: Lang;
+function MapTab({ district, tahasil, current, circle, profile, focusPlot, language, onChoose }: {
+  profile: RIProfile; district: string; tahasil: string; current: VillageRef | null; circle: { code: string; name: string }[]; focusPlot?: string; language: Lang;
   onChoose: (village: string, khata: string, plot: string) => void;
 }) {
   const t = useT(language);
@@ -665,6 +669,9 @@ function MapTab({ district, tahasil, current, circle, focusPlot, language, onCho
           <button type="button" className="font-semibold underline" onClick={() => setRetry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>
         : details?.items.map(item => <PlotKhataDetail key={item.khata} item={item} village={villageRef} plot={plotNo} language={language} many={details.items.length > 1}
           onOpen={() => onChoose(villageRef.village, item.khata, plotNo)} />)}
+      {villageRef && plotNo && picked && details && details.state !== 'loading' && <div className="flex flex-wrap gap-2 border-t pt-3">
+        <ScalePrintButton profile={profile} language={language} village={villageRef} plots={picked} known={details.items}
+          label={t('Print to scale', 'ସ୍କେଲରେ ପ୍ରିଣ୍ଟ')} className={primary} /></div>}
     </div>}
   </div>;
 }

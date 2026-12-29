@@ -182,8 +182,15 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 - First find which public ways to check exist. No getting around any portal's sign-in or blocks.
 
 ## 6. Map
-- [ ] Trace the plot map and print the map or trace to scale from the data the app gets
+- [ ] Trace the plot map and print the map or trace to scale from the data the app gets (built 29 Dec, not live yet)
 - Builds on Demarcation Part C (same map and Bhulekh pieces).
+- **Print to scale** (agreed 29 Dec; the same print as on the public map, map.shopodisha.in, built inside the workspace):
+  - Land Search, map: **Print to scale** under the chosen plot. Land Search, khata: **Print all plots of this khata**. Not on the G Form and Column 2 screens.
+  - Demarcation case: **Print trace** beside "Open on map", with all the case's plots chosen. The sheet adds "TRACE MAP", the LI case no., our SL and the khata, and a signature space (applicant, a boundary tenant on each side, RI; roles only, no names). A tick box takes the signature space off.
+  - Same start as the public page: 16 inch, A4 portrait, boundary details and side lengths off; up to 6 plots.
+  - Only villages of the RI circle. Neighbouring plots of other villages are drawn with their number, without khata or tenants.
+  - The trace's footer says "Drawn from the ORSAC 4K GEO map. Check with the official village map." (the public page's "not for demarcation" would not fit here).
+  - The print code is kept in two places (`src/lib/scalePrint` here, `search/` in champua-map): make later changes in both.
 
 ## 7. Dispatch
 - [ ] Phase 3: register filters, add to Google Calendar (compose, formats and scans moved to item 3)

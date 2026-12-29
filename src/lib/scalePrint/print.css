@@ -1,0 +1,74 @@
+/* Print to scale: a full page over the app, which stays as it is underneath. */
+body.scale-printing > :not(#printview) { display: none !important; }
+body.scale-printing { background: #e9ece8; }
+#printview { display: flex; gap: 1.2rem; align-items: flex-start; padding: 1rem; max-width: 1220px; margin: 0 auto; width: 100%; font: 16px/1.4 "RI Odia", "RI Sans", system-ui, sans-serif; color: #1c2420; }
+#printview b, #printview strong { font-weight: 700; }
+#printpanel { flex: 0 0 290px; position: sticky; top: 1rem; background: #fff; border: 1px solid #c9d0ca; border-radius: 8px; padding: .6rem 1rem 1rem; }
+#printpanel h2 { font-size: 1.15rem; font-weight: 700; margin: 0 0 .4rem; }
+#printpanel fieldset { border-top: 1px solid #dde2dd; margin: 0 0 .6rem; padding: .7rem 0 0; }
+#printpanel legend { font-weight: 700; font-size: .9rem; float: left; width: 100%; margin-bottom: .4rem; }
+#printpanel legend + * { clear: both; }
+#printpanel label { display: flex; gap: .6rem; align-items: center; min-height: 2rem; }
+#printpanel input:is([type=checkbox], [type=radio]) { width: 1.15rem; height: 1.15rem; flex: none; accent-color: #1f4d3a; }
+#printpanel .pick { display: block; font-weight: 700; font-size: .9rem; margin-bottom: .6rem; }
+#printpanel label.pick[for=p-add] { margin-bottom: .2rem; }
+#printpanel select, #printpanel input[type=text] { display: block; width: 100%; font-weight: 400; font-size: 1rem; padding: .45rem .6rem; border: 1px solid #6f7c74; border-radius: 6px; background: #fff; }
+#printpanel select { margin-top: .2rem; }
+#printpanel .padd { display: flex; gap: .5rem; margin-bottom: .5rem; }
+#printpanel .padd input { flex: 1; min-width: 0; width: auto; }
+#printpanel .pchosen { margin: 0 0 .4rem; }
+#printpanel .pchosen li { display: flex; justify-content: space-between; align-items: center; min-height: 2rem; font-weight: 700; }
+#printpanel :is(.main, .small) { font-weight: 700; border-radius: 6px; border: 1px solid #1f4d3a; cursor: pointer; }
+#printpanel .main { width: 100%; padding: .7rem; background: #1f4d3a; color: #fff; }
+#printpanel .main:disabled { background: #6b776f; border-color: #6b776f; cursor: not-allowed; }
+#printpanel .small { background: #fff; color: #1f4d3a; padding: .45rem .9rem; }
+#printpanel .link { font-weight: 700; padding: .4rem 0; color: #1f4d3a; text-decoration: underline; cursor: pointer; }
+#printpanel :is(button, select, input):focus-visible { outline: 3px solid #e0a100; outline-offset: 2px; }
+#printpanel .hint { font-size: .9rem; color: #4c5850; margin: .5rem 0; }
+#printpanel .warn { background: #fff3cd; border-left: 4px solid #b7791f; padding: .5rem .7rem; margin: .7rem 0; }
+#printpanel .busy { margin: .7rem 0; }
+#printpanel .busy progress { display: block; width: 100%; height: 12px; margin-top: .4rem; accent-color: #1f4d3a; }
+#printsheets { flex: 1; min-width: 0; display: grid; gap: 1rem; justify-items: center; }
+
+.psheet { zoom: var(--z, 1); background: #fff; padding: 9mm 12mm 7mm; display: flex; flex-direction: column; box-shadow: 0 1px 5px #0003; font-size: 9.5pt; line-height: 1.35; color: #111; overflow: hidden; }
+.phead { display: flex; justify-content: space-between; gap: 6mm; margin-bottom: 1.5mm; }
+.phead strong { font-size: 15pt; line-height: 1.25; }
+.pscale { text-align: right; flex: none; }
+.pscale strong { font-size: 13pt; }
+.pbody { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.pmap, .pbars { display: block; }
+.pbars { margin-top: 2mm; }
+.psheet h3 { font-size: 1.1em; font-weight: 700; margin: 1.8mm 0 .6mm; }
+.psheet p { margin: 2mm 0; }
+.pmine { display: flex; justify-content: space-between; gap: 5mm; }
+.pmine > div:first-child { flex: 1; }
+.psheet .pown { margin: 1mm 0; }
+.pfacts { display: flex; gap: 9mm; margin-bottom: 1mm; }
+.pfacts small { display: block; color: #4c5850; }
+.psides { flex: none; margin-top: 2.5mm; }
+.ptable { flex: 1; }
+.psheet table { width: 100%; border-collapse: collapse; }
+.psheet :is(th, td) { text-align: left; padding: .7mm 3mm .7mm 0; vertical-align: top; border-top: .15mm solid #c9d0ca; }
+.psheet th { font-weight: 700; border: 0; border-bottom: .3mm solid #111; white-space: nowrap; }
+.pmaps { display: flex; gap: 4mm; }
+.psheet .pmaps h3 { margin-top: 2mm; }
+.pguide { flex: none !important; }
+.pguide svg { margin-top: 1mm; }
+.psigns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8mm; width: 100%; }
+.psigns > div { margin-top: 9mm; border-top: .2mm solid #111; padding-top: .5mm; text-align: center; font-size: 8.5pt; line-height: 1.3; }
+.psigns.tall > div { margin-top: 14mm; } /* room for a thumb impression */
+.signed .psigns { position: absolute; bottom: 0; left: 0; }
+.pfoot { display: flex; justify-content: space-between; align-items: flex-end; gap: 5mm; font-size: 7.5pt; padding-top: 2mm; }
+.pcheck { flex: none; width: 50mm; text-align: center; border: solid #111; border-width: 0 .3mm .3mm; line-height: 1.5; }
+
+@media (max-width: 900px) {
+  #printview { flex-direction: column; }
+  #printpanel { position: static; flex: none; width: 100%; }
+  #printsheets { width: 100%; }
+}
+@media print {
+  #printpanel { display: none; }
+  #printview, #printsheets { display: block; padding: 0; margin: 0; max-width: none; width: auto; }
+  .psheet { zoom: 1; box-shadow: none; break-after: page; break-inside: avoid; }
+  .psheet:last-child { break-after: auto; }
+}
