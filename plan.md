@@ -176,11 +176,11 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
 - [x] Column 2: "death without heir" option
 - [x] Column 2: update only some tenants of a khata, tagged "Partial"
 - [x] Column 2: Annexure 2 plot details folded by default
-- Legal heir print touch-ups (agreed and built 30 Dec):
-  - [~] Aadhaar of the applicant and heirs is not printed unless ticked under "Details shown here"; the witnesses' Aadhaar column stays.
-  - [~] The Remark counts living heirs only, also when the deceased's name is typed after the heirs.
-  - [~] Up to 9 heirs with a family tree and 3 witnesses fit on one page (without printed Aadhaar).
-  - [~] Relationship words in the report's family tree are all in Odia.
+- Legal heir print touch-ups (agreed 30 Dec, live 30 Dec):
+  - [x] Aadhaar of the applicant and heirs is not printed unless ticked under "Details shown here"; the witnesses' Aadhaar column stays.
+  - [x] The Remark counts living heirs only, also when the deceased's name is typed after the heirs.
+  - [x] Up to 9 heirs with a family tree and 3 witnesses fit on one page (without printed Aadhaar).
+  - [x] Relationship words in the report's family tree are all in Odia.
 
 ## 5. Checks
 - [x] Death certificate check for legal heir cases (live since 14 Dec: certificate QR to the official CRS record, or a manual check with a note)
