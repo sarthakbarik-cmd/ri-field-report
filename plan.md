@@ -1,6 +1,6 @@
 # RI Field Report: plan
 
-Last updated: 21 Dec 2026. Items are in the order we plan to build them.
+Last updated: 30 Dec 2026. Items are in the order we plan to build them.
 We go one item at a time: finish one, then plan the next. Every plan lives in this file.
 Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and committed, not yet live.
 
@@ -168,16 +168,22 @@ Make composing smooth, formats your own, and keep every incoming scan. Each part
 **Order:** 3a → 3c → 3d (no cloud changes), then 3b (Gemini function update), then 3e (Drive setup).
 
 ## 4. Legal heir and Column 2 fixes (one batch)
-- [ ] Aadhaar optional
-- [ ] Report fits on one page / clean page break
-- [ ] Heir classes
-- [ ] Add father / mother / wife / son / daughter buttons that fill in sex and relationship
-- [ ] Column 2: "death without heir" option
-- [ ] Column 2: update only some tenants of a khata, tagged "Partial"
-- [ ] Column 2: Annexure 2 plot details folded by default
+Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, ddd27ce, 278f227).
+- [x] Aadhaar optional. Column 2 keeps its Mobile & Aadhaar reminder, because Annexure-III needs one heir's Aadhaar (decided 30 Dec).
+- [x] Report fits on one page / clean page break
+- [x] Heir classes: Legal heir only; never printed on Annexure-II (decided 30 Dec)
+- [x] Add father / mother / wife / son / daughter buttons that fill in sex and relationship
+- [x] Column 2: "death without heir" option
+- [x] Column 2: update only some tenants of a khata, tagged "Partial"
+- [x] Column 2: Annexure 2 plot details folded by default
+- Legal heir print touch-ups (agreed and built 30 Dec):
+  - [~] Aadhaar of the applicant and heirs is not printed unless ticked under "Details shown here"; the witnesses' Aadhaar column stays.
+  - [~] The Remark counts living heirs only, also when the deceased's name is typed after the heirs.
+  - [~] Up to 9 heirs with a family tree and 3 witnesses fit on one page (without printed Aadhaar).
+  - [~] Relationship words in the report's family tree are all in Odia.
 
 ## 5. Checks
-- [ ] Death certificate check for legal heir cases
+- [x] Death certificate check for legal heir cases (live since 14 Dec: certificate QR to the official CRS record, or a manual check with a note)
 - [ ] Aadhaar or voter ID verification
 - First find which public ways to check exist. No getting around any portal's sign-in or blocks.
 

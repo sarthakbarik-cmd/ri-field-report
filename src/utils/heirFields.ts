@@ -1,7 +1,7 @@
 /**
  * Which heir details each heir screen shows, and the optional extras on its prints. Every detail is still
  * kept and shared through the RT Vault when hidden; this only changes what the screen and print show.
- * The defaults are the layout each screen had before the setting existed. Official print columns are fixed.
+ * The defaults are the layout each screen had before the setting existed, except Legal Heir's printed Aadhaar (off). Official print columns are fixed.
  */
 export type HeirScreen = 'legalHeir' | 'column2' | 'khana2' | 'ppas' | 'lrms';
 export type HeirField = 'age' | 'deathYear' | 'marital' | 'mobile' | 'address' | 'aadhaar'
@@ -18,7 +18,7 @@ export const heirFieldLabels: Record<HeirField, string> = {
   mobile: 'Mobile (ମୋବାଇଲ)',
   address: 'Address (ଠିକଣା)',
   aadhaar: 'Aadhaar (ଆଧାର)',
-  printAadhaar: 'Print: Aadhaar last 4 digits under each heir',
+  printAadhaar: 'Print: Aadhaar last 4 digits (applicant and heirs)',
   printMobile: 'Print: mobile number',
   printAge: 'Print: age',
 };
@@ -27,7 +27,7 @@ const card: HeirField[] = ['age', 'deathYear', 'marital', 'mobile', 'address', '
 
 /** The details each screen offers, with their default (true = shown). */
 export const heirFieldDefaults: Record<HeirScreen, Partial<Record<HeirField, boolean>>> = {
-  legalHeir: { ...Object.fromEntries(card.map(field => [field, true])), printAadhaar: true },
+  legalHeir: { ...Object.fromEntries(card.map(field => [field, true])), printAadhaar: false },
   column2: Object.fromEntries(card.map(field => [field, true])),
   khana2: { ...Object.fromEntries(card.map(field => [field, field !== 'aadhaar'])), printMobile: true },
   ppas: { ...Object.fromEntries(card.map(field => [field, field !== 'aadhaar'])), printAge: false, printMobile: false },

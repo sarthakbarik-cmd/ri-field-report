@@ -319,6 +319,12 @@
     padding-top: 0 !important;
   }
 
+  /* Close gaps under the headings, so 8 heirs with a family tree and 3 witnesses stay on one page. */
+  #legal-heir-issue-report > div:last-child > div > :not(:last-child),
+  #legal-heir-issue-report [data-witness-signoff] > div:first-child > :not(:last-child) {
+    margin-block: 0 2pt !important;
+  }
+
   #legal-heir-issue-report [data-death-cert-summary] {
     font-size: 9pt;
   }

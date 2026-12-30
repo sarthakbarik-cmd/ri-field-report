@@ -9,7 +9,7 @@ import { BhulekhKhataLookup } from './BhulekhKhataLookup';
 import type { CorrectionKhata } from './BhulekhKhataLookup';
 import type { CaseReportPreview } from '../common/CaseDispatchPanel';
 import { linkNamedBranches, orderHeirCards } from '../../utils/heirLineage';
-import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, type QuickHeirKind } from '../common/HeirEntryControls';
+import { HeirEntryHeader, HeirMemberCard, HeirTreePreview, HeirVaultActions, letterRelationship, type QuickHeirKind } from '../common/HeirEntryControls';
 import { linkFields, saveCaseFamilies, vaultBehindMessage } from '../../services/saveCaseFamilies';
 import React, { useState, useMemo, useEffect } from 'react';
 import { maskedAadhaar, storedAadhaar } from '../../utils/aadhaar';
@@ -83,6 +83,10 @@ const ENQUIRY_HEIR_RELATIONSHIPS = [
   // Same order as the shared HEIR_RELATIONSHIPS; Legal Heir keeps saving Odia values.
   'ସ୍ତ୍ରୀ', 'ବିଧବା ପତ୍ନୀ', 'ସ୍ୱାମୀ', 'ପୁଅ', 'ଝିଅ', 'ବାପା', 'ମା', 'ବୋହୂ', 'ନାତି', 'ନାତୁଣୀ', 'ଭାଇ', 'ଭଉଣୀ', 'ଅନ୍ୟାନ୍ୟ',
 ] as const;
+
+/** The remark counts living heirs only; a deceased branch is in the list but is not an heir. */
+const livingHeirCount = (heirs: LegalHeirMember[]) =>
+  heirs.filter(heir => !heir.isDeceased && heir.livingStatus !== 'Deceased').length;
 
 interface LegalHeirEnquiryModuleProps {
   initialReport?: LegalHeirEnquiryCase;
@@ -524,7 +528,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
       updatedAt: savedAt,
       statutoryRemark:
         caseData.statutoryRemark ||
-        generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length),
+        generateLegalHeirStatutoryRemark(caseData.deceasedName, livingHeirCount(caseData.legalHeirs)),
     };
 
     // Every save also saves the family to the RT Vault, and records the Vault version the case now matches.
@@ -1282,7 +1286,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                         setCaseData((prev) => ({
                           ...prev,
                           deceasedName: val,
-                          statutoryRemark: generateLegalHeirStatutoryRemark(val, prev.legalHeirs.length),
+                          statutoryRemark: generateLegalHeirStatutoryRemark(val, livingHeirCount(prev.legalHeirs)),
                         }));
                       }}
                       placeholder="e.g. ସତ୍ୟଭାମା ମହାନ୍ତ"
@@ -1612,7 +1616,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     rows={3}
                     value={
                       caseData.statutoryRemark ||
-                      generateLegalHeirStatutoryRemark(caseData.deceasedName, caseData.legalHeirs.length)
+                      generateLegalHeirStatutoryRemark(caseData.deceasedName, livingHeirCount(caseData.legalHeirs))
                     }
                     onChange={(e) => setCaseData({ ...caseData, statutoryRemark: e.target.value })}
                     placeholder="ମନ୍ତବ୍ୟ ଲେଖନ୍ତୁ..."
@@ -1784,7 +1788,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           <span className="font-normal font-mono">{reportData.applicantPhone}</span>
                         </p>
                       )}
-                      {(reportData.applicantAadhaar || reportData.applicantAadhaarLast4) && (
+                      {heirFields.on('printAadhaar') && (reportData.applicantAadhaar || reportData.applicantAadhaarLast4) && (
                         <p>
                           <span className="font-semibold">Aadhaar: </span>
                           <span className="font-normal font-mono">{maskedAadhaar(reportData.applicantAadhaar || reportData.applicantAadhaarLast4)}</span>
@@ -1854,7 +1858,8 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                           nodes={reportData.genealogyTree.map((g) => ({
                             id: g.id,
                             name: g.name,
-                            relationship: g.relationship === 'Son' ? 'ପୁଅ' : g.relationship === 'Daughter' ? 'ଝିଅ' : g.relationship,
+                            // The table row keeps the RI's own Odia word; the tree node may hold only its English form.
+                            relationship: letterRelationship(reportData.legalHeirs.find(heir => heir.id === g.id)?.relationship || g.relationship, true),
                             isDeceased: g.isDeceased,
                             parentHeirId: g.parentHeirId,
                             fatherOrHusbandName: g.fatherOrHusbandName,
@@ -1935,7 +1940,7 @@ export const LegalHeirEnquiryModule: React.FC<LegalHeirEnquiryModuleProps> = ({
                     <h3 className="font-bold underline text-sm sm:text-base">Remark:</h3>
                     <p className="leading-relaxed pl-1">
                       {reportData.statutoryRemark ||
-                        generateLegalHeirStatutoryRemark(reportData.deceasedName, reportData.legalHeirs.length)}
+                        generateLegalHeirStatutoryRemark(reportData.deceasedName, livingHeirCount(reportData.legalHeirs))}
                     </p>
                   </div>
 
