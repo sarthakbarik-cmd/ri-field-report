@@ -217,7 +217,16 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
     - Order: overdue, pending, done; newest first in each.
     - Letters already saved: Done if replied to or their due date is marked done; one button marks the other older ones done.
     - The same colours in Office diary and Calendar. Sent letters: only "Waiting for reply" where an answer is due by a date.
-  - Proposed, to settle with the drawing: search and filters on Received; adding or changing dates after filing; "Read with Gemini" or "I'll type the details" for each received letter.
+  - **Add received letter, final (RI, 31 Dec):** one page, letter preview beside the form (above it on a phone, with a hide button).
+    - Choose a PDF or photo: the preview opens on the device, with zoom, rotate and pages. Nothing is sent just to show it. A file is optional.
+    - "Read with Gemini" fills the form, or type while looking at the letter. If reading fails, the same form stays open for typing and the file is kept.
+    - Three dates only: letter date (optional), received date (today by default), due date. No separate meetings and hearings box here.
+    - Due date: the one in the letter, otherwise 7 working days from the day after receipt, skipping Sundays, 2nd and 4th Saturdays and government holidays (optional holidays count as working days). It says when it was set automatically and can be changed.
+    - "For information only": no due date, straight to Done.
+    - Only the due date shows as work on the calendar; the daily received and sent counts stay.
+    - Gemini: one fixed stable Flash model (3.8 Flash suggested), a second stable one if it is busy, then typing. Compare them on made-up Odia letters first. No Pro model for now (preview, paid only).
+    - The holiday list covers 2026 and 2027 only: add 2028 when it is notified.
+  - Proposed, not yet confirmed: search and filters on both lists; changing dates after filing; Sent list with cases waiting for a number and "Reserve a number"; Drive connection in settings, scan link buttons under "More".
 - [ ] **2. Write a letter** (ପତ୍ର ଲେଖନ୍ତୁ): blank letter, sample and prefilled letters, drafts, print and issue; no registers here.
   - Takes over: Compose and Formats. Reply in Letters opens it with the reference filled in.
 - [ ] **3. Office diary** (କାର୍ଯ୍ୟାଳୟ ଡାଏରୀ): grievances, visitors, manual work done outside the workspaces.
