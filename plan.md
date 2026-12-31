@@ -203,16 +203,24 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - the printed trace shows the marked points and boundary, to scale.
   - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
 
-## 7. Office Desk (Dispatch)
-RI's idea, 31 Dec: declutter into four sections, then draw, agree and build them one at a time. Nothing is built yet.
-- [ ] **Letters**: received and sent registers only; sent letters fill in by themselves. Includes dates on letters already filed, and search and filters on received letters.
-- [ ] **Write a letter**: composing only, with blank, sample and prefilled letters (Compose + Formats).
-- [ ] **Office diary**: grievances, visitors and manual work done outside the workspaces (replaces Tasks).
-- [ ] **Calendar**: view only; keep the present calendar and count the work done in every workspace each day; today's and overdue work on top (the Today tab goes).
-  - Counted now: Column 2, Column 2 camp, Legal Heir, G Form, disaster damage; Demarcation through its dates.
-  - Not needed (RI, 31 Dec): pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: to decide.
-  - Google Calendar: later (RI, 31 Dec).
+## 7. Office Desk replaced by four sections
+**Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, in an "Office" row above the other workspaces. Draw, agree and build them one at a time. Nothing is built yet.
+
+- [ ] **1. Letters** (ପତ୍ର ପଞ୍ଜି): register of received and sent letters; no writing here.
+  - Takes over: Inward, the Outward register, and the list of finished cases waiting for a dispatch number (top of Sent).
+  - Sent letters fill in by themselves. A received paper letter is added once.
+  - Proposed, to settle with the drawing: search and filters on Received; adding or changing dates after filing; "Read with Gemini" or "I'll type the details" for each received letter.
+- [ ] **2. Write a letter** (ପତ୍ର ଲେଖନ୍ତୁ): blank letter, sample and prefilled letters, drafts, print and issue; no registers here.
+  - Takes over: Compose and Formats. Reply in Letters opens it with the reference filled in.
+- [ ] **3. Office diary** (କାର୍ଯ୍ୟାଳୟ ଡାଏରୀ): grievances, visitors, manual work done outside the workspaces.
+  - Takes over: Tasks & grievances. To discuss: what to record for a visitor.
+- [ ] **4. Calendar** (କ୍ୟାଲେଣ୍ଡର): view only; what was done each day, what is coming, what is due.
+  - Takes over: Calendar and Today (due and overdue work on top). Keep the present calendar.
+  - Counts each day: Column 2, Column 2 camp, Demarcation, Legal Heir, G Form, disaster damage, letters, office diary.
+  - Not needed: pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: proposed to leave out.
+  - Google Calendar: later.
 - [ ] **Gemini only for received letters** (RI, 31 Dec): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
+- **Changing over:** Office Desk stays until its last section is ready; each old tab goes as its new section goes live. Old links open the matching new section. Saved letters, tasks and dates are not moved or deleted.
 
 ## 8. Later
 - [ ] Column 2 "Probable khatas" leads:
