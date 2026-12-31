@@ -209,6 +209,14 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
 - [ ] **1. Letters** (ପତ୍ର ପଞ୍ଜି): register of received and sent letters; no writing here.
   - Takes over: Inward, the Outward register, and the list of finished cases waiting for a dispatch number (top of Sent).
   - Sent letters fill in by themselves. A received paper letter is added once.
+  - **Inbox style, final (RI, 31 Dec):**
+    - Folders with counts: All, Pending, Overdue, Done.
+    - Overdue red, Pending yellow, Done plain with a green "Done"; the word always shows with the colour.
+    - Opening a letter changes nothing. It turns Done only when a reply is issued or "Mark done" is pressed; Undo brings it back.
+    - A demarcation letter stays pending until its case is finished.
+    - Order: overdue, pending, done; newest first in each.
+    - Letters already saved: Done if replied to or their due date is marked done; one button marks the other older ones done.
+    - The same colours in Office diary and Calendar. Sent letters: only "Waiting for reply" where an answer is due by a date.
   - Proposed, to settle with the drawing: search and filters on Received; adding or changing dates after filing; "Read with Gemini" or "I'll type the details" for each received letter.
 - [ ] **2. Write a letter** (ପତ୍ର ଲେଖନ୍ତୁ): blank letter, sample and prefilled letters, drafts, print and issue; no registers here.
   - Takes over: Compose and Formats. Reply in Letters opens it with the reference filled in.
