@@ -203,12 +203,16 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - the printed trace shows the marked points and boundary, to scale.
   - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
 
-## 7. Dispatch
-Checked 31 Dec: Outward already has search, year, category and date filters. Under discussion, nothing agreed yet:
-- [ ] Dates on inward letters already filed: add, change or remove the due date, meetings and hearings
-- [ ] Filters: a search and filter bar on Inward; workspace reports in Outward's Category list
-- [ ] Add to Google Calendar (suggested: a button beside each date; automatic syncing later if wanted)
-- [ ] A way to remove the Gemini key (suggested: an on/off switch in the app; deleting the key itself stays a Google Cloud step for the RI)
+## 7. Office Desk (Dispatch)
+RI's idea, 31 Dec: declutter into four sections, then draw, agree and build them one at a time. Nothing is built yet.
+- [ ] **Letters**: received and sent registers only; sent letters fill in by themselves. Includes dates on letters already filed, and search and filters on received letters.
+- [ ] **Write a letter**: composing only, with blank, sample and prefilled letters (Compose + Formats).
+- [ ] **Office diary**: grievances, visitors and manual work done outside the workspaces (replaces Tasks).
+- [ ] **Calendar**: view only; keep the present calendar and count the work done in every workspace each day; today's and overdue work on top (the Today tab goes).
+  - Counted now: Column 2, Column 2 camp, Legal Heir, G Form, disaster damage; Demarcation through its dates.
+  - Not counted: pre-settlement mutation (saved), LRMS and eDistrict forwarding, Farmer Land Share.
+  - Google Calendar: later (RI, 31 Dec).
+- [ ] **Gemini off**: under discussion. Used for received letters, pasted outgoing letters, and blanks in a new format.
 
 ## 8. Later
 - [ ] Column 2 "Probable khatas" leads:
