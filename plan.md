@@ -1,6 +1,6 @@
 # RI Field Report: plan
 
-Last updated: 30 Dec 2026. Items are in the order we plan to build them.
+Last updated: 31 Dec 2026. Items are in the order we plan to build them.
 We go one item at a time: finish one, then plan the next. Every plan lives in this file.
 Tick `[x]` when an item is live on revenue.shopodisha.in. `[~]` = built and committed, not yet live.
 
@@ -197,11 +197,18 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - Only villages of the RI circle. Neighbouring plots of other villages are drawn with their number, without khata or tenants.
   - The trace's footer says "Drawn from the ORSAC 4K GEO map. Check with the official village map." (the public page's "not for demarcation" would not fit here).
   - The print code is kept in two places (`src/lib/scalePrint` here, `search/` in champua-map): make later changes in both.
+- [ ] **Mark points on the map, get the area, print the trace** (asked 31 Dec; design to be discussed before building):
+  - mark points on the village map;
+  - the app works out the area they enclose;
+  - the printed trace shows the marked points and boundary, to scale.
+  - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
 
 ## 7. Dispatch
-- [ ] Phase 3: register filters, add to Google Calendar (compose, formats and scans moved to item 3)
-- [ ] Add dates to inward letters that are already filed
-- [ ] A way to remove the Gemini key
+Checked 31 Dec: Outward already has search, year, category and date filters. Under discussion, nothing agreed yet:
+- [ ] Dates on inward letters already filed: add, change or remove the due date, meetings and hearings
+- [ ] Filters: a search and filter bar on Inward; workspace reports in Outward's Category list
+- [ ] Add to Google Calendar (suggested: a button beside each date; automatic syncing later if wanted)
+- [ ] A way to remove the Gemini key (suggested: an on/off switch in the app; deleting the key itself stays a Google Cloud step for the RI)
 
 ## 8. Later
 - [ ] Column 2 "Probable khatas" leads:
