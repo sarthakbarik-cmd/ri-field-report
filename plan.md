@@ -236,7 +236,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - Counts each day: Column 2, Column 2 camp, Demarcation, Legal Heir, G Form, disaster damage, letters, office diary.
   - Not needed: pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: proposed to leave out.
   - Google Calendar: later.
-- [ ] **Gemini only for received letters** (RI, 31 Dec; app and server live 31 Dec: Gemini 3.8 Flash, 3.6 Flash as backup; model comparison on made-up Odia letters still to do): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
+- [ ] **Gemini only for received letters** (RI, 31 Dec; app and server live 31 Dec: Gemini 3.8 Flash, 3.6 Flash as backup; first test: 3.8 too slow, backup misread digits on a tilted photo; faster settings built, not deployed; model comparison on made-up Odia letters still to do): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
 - **Changing over:** Office Desk stays until its last section is ready; each old tab goes as its new section goes live. Old links open the matching new section. Saved letters, tasks and dates are not moved or deleted.
 
 ## 8. Later

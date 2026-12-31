@@ -107,14 +107,21 @@ export async function countReading(db, uid, day) {
  * `models` is a list of fixed stable models, so a reading does not change when Google moves its "latest" name.
  */
 export async function readLetter({ mimeType, base64, categories = [] }, { models, ...options }) {
-  const parts = [{ inlineData: { mimeType, data: base64 } }, { text: `${PROMPT}${categoryNote(categories)}` }];
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const dateNote = `\n\nToday is ${today}. Letters usually come within weeks of their date: if a date you read is more than a year away, look at its digits again (୨ or ୬?) before answering.`;
+  const parts = [{ inlineData: { mimeType, data: base64 } }, { text: `${PROMPT}${dateNote}${categoryNote(categories)}` }];
   const until = Date.now() + (options.totalMs ?? 110_000);
   for (const [index, model] of models.entries()) {
+    const last = index === models.length - 1;
+    const started = Date.now();
     try {
       // (The limit includes the model's own thinking, not only the answer.)
-      return cleanReading(await askGemini(parts, SCHEMA, 8_192, { ...options, model, timeoutMs: Math.min(options.timeoutMs ?? 70_000, until - Date.now()) }));
+      // A first model that is slow or busy gives way early, so the backup has time to answer.
+      const reading = cleanReading(await askGemini(parts, SCHEMA, 8_192, { ...options, model, attempts: last ? 2 : 1, timeoutMs: Math.min(last ? 70_000 : 40_000, until - Date.now()) }));
+      console.log('Letter reading: done', { model, seconds: Math.round((Date.now() - started) / 1000) });
+      return reading;
     } catch (error) {
-      if (!error?.tryNext || index === models.length - 1 || until - Date.now() < 15_000) throw error;
+      if (!error?.tryNext || last || until - Date.now() < 15_000) throw error;
       console.warn('Letter reading: using the backup model', { model, reason: error.message });
     }
   }
@@ -123,9 +130,9 @@ export async function readLetter({ mimeType, base64, categories = [] }, { models
 /** An error another model may not have. */
 const busy = (code, message) => Object.assign(new LetterError(code, message), { tryNext: true });
 
-async function askGemini(parts, schema, maxOutputTokens, { apiKey, model, fetchImpl = fetch, timeoutMs = 70_000, retryDelayMs = 2_000 }) {
+async function askGemini(parts, schema, maxOutputTokens, { apiKey, model, fetchImpl = fetch, timeoutMs = 70_000, retryDelayMs = 2_000, attempts = 2 }) {
   let response;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
   try {
     response = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: 'POST',
@@ -133,16 +140,18 @@ async function askGemini(parts, schema, maxOutputTokens, { apiKey, model, fetchI
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0, maxOutputTokens },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, maxOutputTokens,
+          // Copying a few fields needs little thinking (medium took over a minute); high resolution for small print.
+          thinkingConfig: { thinkingLevel: 'LOW' }, mediaResolution: 'MEDIA_RESOLUTION_HIGH' },
       }),
     });
   } catch (error) {
-    if (attempt === 0 && error?.name !== 'TimeoutError') { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
+    if (attempt < attempts - 1 && error?.name !== 'TimeoutError') { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
     throw busy('unavailable', error?.name === 'TimeoutError' ? 'Reading the letter took too long. Try again or fill in the details by hand.'
       : 'Gemini could not be reached. Try again or fill in the details by hand.');
   }
   // Gemini is briefly overloaded now and then (500/503/504): try once more.
-  if (attempt === 0 && [500, 503, 504].includes(response.status)) { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
+  if (attempt < attempts - 1 && [500, 503, 504].includes(response.status)) { await new Promise(resolve => setTimeout(resolve, retryDelayMs)); continue; }
   break;
   }
   if (!response.ok) {
