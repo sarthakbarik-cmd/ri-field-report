@@ -210,9 +210,9 @@ RI's idea, 31 Dec: declutter into four sections, then draw, agree and build them
 - [ ] **Office diary**: grievances, visitors and manual work done outside the workspaces (replaces Tasks).
 - [ ] **Calendar**: view only; keep the present calendar and count the work done in every workspace each day; today's and overdue work on top (the Today tab goes).
   - Counted now: Column 2, Column 2 camp, Legal Heir, G Form, disaster damage; Demarcation through its dates.
-  - Not counted: pre-settlement mutation (saved), LRMS and eDistrict forwarding, Farmer Land Share.
+  - Not needed (RI, 31 Dec): pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: to decide.
   - Google Calendar: later (RI, 31 Dec).
-- [ ] **Gemini off**: under discussion. Used for received letters, pasted outgoing letters, and blanks in a new format.
+- [ ] **Gemini only for received letters** (RI, 31 Dec): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
 
 ## 8. Later
 - [ ] Column 2 "Probable khatas" leads:
