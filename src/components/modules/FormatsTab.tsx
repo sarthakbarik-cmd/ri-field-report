@@ -70,8 +70,8 @@ export function FormatsTab({ uid, language, profile, request, onRequest, onUse }
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 id="formats-heading" className="text-xl font-semibold">{t('Formats', 'ନମୁନା')}{loaded ? ` · ${formats.length}` : ''}</h2>
-        <p className="text-sm text-slate-700">{t('Made from your own letters: use "Use as format" on any letter in the Outward register or the Inward list.',
-          'ଆପଣଙ୍କ ପତ୍ରରୁ ତିଆରି: ପ୍ରେରଣ ପଞ୍ଜି ବା ପ୍ରାପ୍ତ ପତ୍ରରେ "ନମୁନା ଭାବେ ବ୍ୟବହାର" ଦବାନ୍ତୁ।')}</p>
+        <p className="text-sm text-slate-700">{t('Made from your own letters: use "Use as format" on a letter in Letters › Sent, or on an older received letter that has its text.',
+          'ଆପଣଙ୍କ ପତ୍ରରୁ ତିଆରି: ପତ୍ର ପଞ୍ଜି › ପ୍ରେରିତରେ (ବା ପାଠ ଥିବା ପୁରୁଣା ପ୍ରାପ୍ତ ପତ୍ରରେ) "ନମୁନା ଭାବେ ବ୍ୟବହାର" ଦବାନ୍ତୁ।')}</p>
       </div>
       <input className="h-9 w-full rounded-lg border border-emerald-900/20 px-2 text-sm sm:w-64" type="search" value={search} aria-label={t('Search formats', 'ନମୁନା ଖୋଜନ୍ତୁ')}
         placeholder={t('Search formats', 'ନମୁନା ଖୋଜନ୍ତୁ')} onChange={event => setSearch(event.target.value)} />

@@ -204,9 +204,9 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
 
 ## 7. Office Desk replaced by four sections
-**Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, in an "Office" row above the other workspaces. Draw, agree and build them one at a time. Nothing is built yet.
+**Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, in an "Office" row above the other workspaces. Draw, agree and build them one at a time. Letters is built (31 Dec), not live yet.
 
-- [ ] **1. Letters** (ପତ୍ର ପଞ୍ଜି): register of received and sent letters; no writing here.
+- [ ] **1. Letters** (ପତ୍ର ପଞ୍ଜି) (built and tested with made-up letters 31 Dec; push and the Gemini server update still need the RI's yes): register of received and sent letters; no writing here.
   - Takes over: Inward, the Outward register, and the list of finished cases waiting for a dispatch number (top of Sent).
   - Sent letters fill in by themselves. A received paper letter is added once.
   - **Inbox style, final (RI, 31 Dec):**
@@ -226,7 +226,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
     - Only the due date shows as work on the calendar; the daily received and sent counts stay.
     - Gemini: one fixed stable Flash model (3.8 Flash suggested), a second stable one if it is busy, then typing. Compare them on made-up Odia letters first. No Pro model for now (preview, paid only).
     - The holiday list covers 2026 and 2027 only: add 2028 when it is notified.
-  - Proposed, not yet confirmed: search and filters on both lists; changing dates after filing; Sent list with cases waiting for a number and "Reserve a number"; Drive connection in settings, scan link buttons under "More".
+  - Confirmed (RI, 31 Dec) and built: one search box on both lists with year, category and dates under "Filter"; changing the due date after filing; Sent list with cases waiting for a number and "Reserve a number"; Drive connection in settings, scan link buttons under "More".
 - [ ] **2. Write a letter** (ପତ୍ର ଲେଖନ୍ତୁ): blank letter, sample and prefilled letters, drafts, print and issue; no registers here.
   - Takes over: Compose and Formats. Reply in Letters opens it with the reference filled in.
 - [ ] **3. Office diary** (କାର୍ଯ୍ୟାଳୟ ଡାଏରୀ): grievances, visitors, manual work done outside the workspaces.
@@ -236,7 +236,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - Counts each day: Column 2, Column 2 camp, Demarcation, Legal Heir, G Form, disaster damage, letters, office diary.
   - Not needed: pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: proposed to leave out.
   - Google Calendar: later.
-- [ ] **Gemini only for received letters** (RI, 31 Dec): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
+- [ ] **Gemini only for received letters** (RI, 31 Dec; built, server update not deployed: put the app live first, then the server; model comparison on made-up Odia letters still to do): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
 - **Changing over:** Office Desk stays until its last section is ready; each old tab goes as its new section goes live. Old links open the matching new section. Saved letters, tasks and dates are not moved or deleted.
 
 ## 8. Later

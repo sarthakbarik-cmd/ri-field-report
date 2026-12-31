@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, PlusCircle } from 'lucide-react';
 import type { ModuleType } from '../types';
-import { modules as defaultModules, type WorkspaceId, type WorkspaceModule } from '../modules';
+import { isOffice, modules as defaultModules, officeIds, type WorkspaceId, type WorkspaceModule } from '../modules';
 import { useWorkspaceOrder } from '../lib/workspaceOrder';
 
 /**
@@ -23,9 +23,9 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
   const [error, setError] = useState('');
   const arrowRefs = useRef(new Map<string, HTMLButtonElement>());
   const arranging = draft !== null;
-  const shown = draft ?? modules;
+  const shown = draft ?? [];
 
-  const start = () => { setError(''); setDraft([...modules]); };
+  const start = () => { setError(''); setDraft(modules.filter(module => !isOffice(module))); };
   const cancel = () => { setError(''); setDraft(null); };
 
   function move(id: WorkspaceId, step: -1 | 1) {
@@ -47,7 +47,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
     setSaving(true);
     setError('');
     try {
-      await save(draft.map(module => module.id));
+      await save([...officeIds, ...draft.map(module => module.id)]);
       setDraft(null);
     } catch (err) {
       setError((odia ? 'କ୍ରମ ସଞ୍ଚୟ ହେଲା ନାହିଁ। ' : 'The order was not saved. ') + (err instanceof Error ? err.message : String(err)));
@@ -58,7 +58,32 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
 
   const title = (module: WorkspaceModule) => odia ? module.odia : module.title;
 
-  return (
+  const cards = (list: WorkspaceModule[]) => (
+        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {list.map(({ id, icon: Icon, title: english, odia: odiaTitle, description, odiaDescription }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelectModule(id)}
+              className="jade-glass jade-workspace group flex h-full min-w-0 flex-col items-start rounded-2xl p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
+            >
+              <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
+                <Icon aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <span className="text-base font-bold leading-snug text-slate-900">{odia ? odiaTitle : english}</span>
+              {!odia && <span lang="or" className="mt-1 text-sm text-slate-600">{odiaTitle}</span>}
+              <span className="mt-3 text-sm leading-relaxed text-slate-700">{odia ? odiaDescription : description}</span>
+              <span className="mt-auto pt-4 text-sm font-semibold text-blue-800 group-hover:underline">{odia ? 'ଖୋଲନ୍ତୁ' : 'Open workspace'}</span>
+            </button>
+          ))}
+        </div>
+  );
+
+  return (<>
+    {!arranging && <section aria-labelledby="office-heading" className="space-y-4">
+      <h2 id="office-heading" className="text-xl font-bold text-slate-900">{odia ? 'କାର୍ଯ୍ୟାଳୟ' : 'Office'}</h2>
+      {cards(modules.filter(isOffice))}
+    </section>}
     <section aria-labelledby="workspace-heading" className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">{odia ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces'}</h2>
@@ -86,7 +111,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
             : 'Use ▲ ▼ to move a card up or down. The order is saved to your account and shows on all your devices.'}
         </p>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <button type="button" onClick={() => setDraft([...defaultModules])} disabled={saving}
+          <button type="button" onClick={() => setDraft(defaultModules.filter(module => !isOffice(module)))} disabled={saving}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
             {odia ? 'ମୂଳ କ୍ରମ' : 'Reset to default'}
           </button>
@@ -133,25 +158,8 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
           })}
         </ol>
       ) : (
-        <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {shown.map(({ id, icon: Icon, title: english, odia: odiaTitle, description, odiaDescription }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => onSelectModule(id)}
-              className="jade-glass jade-workspace group flex h-full min-w-0 flex-col items-start rounded-2xl p-5 text-left shadow-sm transition hover:border-blue-400 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700"
-            >
-              <span className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-blue-50 text-blue-800">
-                <Icon aria-hidden="true" className="h-5 w-5" />
-              </span>
-              <span className="text-base font-bold leading-snug text-slate-900">{odia ? odiaTitle : english}</span>
-              {!odia && <span lang="or" className="mt-1 text-sm text-slate-600">{odiaTitle}</span>}
-              <span className="mt-3 text-sm leading-relaxed text-slate-700">{odia ? odiaDescription : description}</span>
-              <span className="mt-auto pt-4 text-sm font-semibold text-blue-800 group-hover:underline">{odia ? 'ଖୋଲନ୍ତୁ' : 'Open workspace'}</span>
-            </button>
-          ))}
-        </div>
+        cards(modules.filter(module => !isOffice(module)))
       )}
     </section>
-  );
+  </>);
 }

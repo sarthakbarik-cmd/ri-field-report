@@ -1,7 +1,6 @@
-import { collection, doc, getDoc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { collection, doc, getDoc, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import { app, auth, db } from '../lib/firebase';
-import { cleanLetterDates, letterDateLabel } from './dispatchRegister';
 import type { LetterDate } from './dispatchRegister';
 
 export type IncomingDetails = {
@@ -17,11 +16,9 @@ export type IncomingDetails = {
   category?: string;
 };
 
-/** A meeting, hearing or report date Gemini found in a letter, offered for the calendar. */
-export type ReadingEvent = { date: string; time: string; kind: 'event' | 'reminder'; title: string; place: string };
 /** What Gemini read from a letter: register fields only (no transcription is kept). */
 export type IncomingReading = Omit<IncomingDetails, 'received' | 'nextStep'> & {
-  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean; events: ReadingEvent[];
+  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean;
 };
 
 export type IncomingLetter = IncomingDetails & {
@@ -34,7 +31,13 @@ export type IncomingLetter = IncomingDetails & {
   textSource?: 'gemini' | 'typed' | 'none';
   textLength?: number;
   unclear?: boolean;
-  /** Meetings, hearings and other dates the letter fixes; each is also a calendar row. */
+  /** The due date was set by the app (7 working days). On every letter saved with the Letters form; missing on older ones. */
+  dueAuto?: boolean;
+  /** For information only: no due date, done from the start. */
+  infoOnly?: boolean;
+  /** Marked done by the RI on this date (a reply or a finished case makes a letter done without this). */
+  doneOn?: string;
+  /** Older letters: meetings, hearings and other dates the letter fixes; each is also a calendar row. */
   dates?: LetterDate[];
   // Letters filed in Google Drive before text copies.
   filename?: string;
@@ -71,11 +74,12 @@ export async function needsPaperInward(uid: string, year: string) {
  * Saves a received letter with the next inward number. No text copy is kept: the scan goes to Google Drive.
  * Saving twice with the same id returns the first save.
  */
-export async function saveIncoming(uid: string, id: string, details: IncomingDetails, reading: { summary?: string; unclear?: boolean },
-  lastPaperNumber: number | null, dates: LetterDate[] = []) {
+export async function saveIncoming(uid: string, id: string, details: IncomingDetails, extra: { summary?: string; unclear?: boolean; dueAuto: boolean; infoOnly: boolean; today: string },
+  lastPaperNumber: number | null) {
   if (!details.sender.trim() || !details.subject.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(details.received)) {
     throw new Error('Enter the sender, subject and received date.');
   }
+  if (!extra.infoOnly && !/^\d{4}-\d{2}-\d{2}$/.test(details.due)) throw new Error('Enter the due date, or tick "For information only".');
   const year = details.received.slice(0, 4);
   const ref = doc(incoming(uid), id);
   const counterRef = inwardYear(uid, year);
@@ -88,25 +92,65 @@ export async function saveIncoming(uid: string, id: string, details: IncomingDet
     if (!Number.isSafeInteger(last) || last < 0) throw new Error('Enter the last number in the paper inward register, or 0 for a new series.');
     const clean = Object.fromEntries(Object.entries(details).filter(([key, value]) => key !== 'nextStep' && value !== undefined)
       .map(([key, value]) => [key, String(value).trim()])) as IncomingDetails;
+    if (extra.infoOnly) clean.due = '';
     const record: IncomingLetter = {
       ...clean, id, inward: { year, number: last + 1 }, savedAt: new Date().toISOString(),
-      summary: reading.summary?.trim() ?? '', textSource: 'none', textLength: 0, unclear: Boolean(reading.unclear),
+      summary: extra.summary?.trim() ?? '', textSource: 'none', textLength: 0, unclear: Boolean(extra.unclear),
+      dueAuto: extra.dueAuto && !extra.infoOnly, ...(extra.infoOnly ? { infoOnly: true, doneOn: extra.today } : {}),
     };
-    const fixed = cleanLetterDates(dates);
-    if (fixed.length) record.dates = fixed;
     transaction.set(counterRef, { lastNumber: last + 1 });
     transaction.set(ref, record);
-    if (clean.due) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}`), {
-      kind: 'task', title: clean.subject, citizen: '', village: '', outcome: '',
-      visit: '', scheduled: '', due: clean.due, completed: '', incomingLetterId: id,
-    });
-    // Each date in the letter is its own calendar row (and so reaches the linked calendar app).
-    for (const item of fixed) transaction.set(doc(db, 'users', uid, 'workDesk', `incoming-${id}-date-${item.id}`), {
-      kind: 'task', title: item.title, calendarTitle: letterDateLabel(item).slice(0, 100), citizen: '', village: item.place,
-      outcome: item.kind === 'reminder' ? 'Reminder' : 'Event', visit: '', scheduled: item.date, due: '', completed: '',
-      time: item.time, place: item.place, dateKind: item.kind, incomingLetterId: id, updatedAt: new Date().toISOString(),
-    });
+    if (clean.due) transaction.set(dueRow(uid, id), dueTask(record, clean.due));
     return record;
+  });
+}
+
+/** The letter's calendar row: its due date, and whether the work is done. */
+const dueRow = (uid: string, id: string) => doc(db, 'users', uid, 'workDesk', `incoming-${id}`);
+const dueTask = (letter: Pick<IncomingLetter, 'id' | 'subject'>, due: string) => ({
+  kind: 'task', title: letter.subject, citizen: '', village: '', outcome: '',
+  visit: '', scheduled: '', due, completed: '', incomingLetterId: letter.id,
+});
+
+/** Mark done (a date) or Undo (''): the letter and its calendar row change together. */
+export function setIncomingDone(uid: string, id: string, doneOn: string) {
+  return runTransaction(db, async transaction => {
+    checkAccount(uid);
+    const ref = doc(incoming(uid), id);
+    const letter = await transaction.get(ref);
+    const row = await transaction.get(dueRow(uid, id));
+    if (!letter.exists()) throw new Error('This letter is unavailable.');
+    transaction.update(ref, { doneOn, infoOnly: false });
+    if (row.exists()) transaction.update(row.ref, { completed: doneOn, completedBy: doneOn ? 'marked' : '', updatedAt: new Date().toISOString() });
+  });
+}
+
+/** Marks several older letters done together. */
+export async function markIncomingDone(uid: string, letters: { id: string; hasRow: boolean }[], doneOn: string) {
+  checkAccount(uid);
+  for (let from = 0; from < letters.length; from += 200) {
+    const batch = writeBatch(db);
+    for (const { id, hasRow } of letters.slice(from, from + 200)) {
+      batch.update(doc(incoming(uid), id), { doneOn });
+      if (hasRow) batch.update(dueRow(uid, id), { completed: doneOn, completedBy: 'marked', updatedAt: new Date().toISOString() });
+    }
+    await batch.commit();
+  }
+}
+
+/** Changes a letter's due date after filing; the calendar follows. */
+export function changeIncomingDue(uid: string, id: string, due: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) throw new Error('Enter the due date.');
+  return runTransaction(db, async transaction => {
+    checkAccount(uid);
+    const ref = doc(incoming(uid), id);
+    const letter = await transaction.get(ref);
+    const rowRef = dueRow(uid, id);
+    const row = await transaction.get(rowRef);
+    if (!letter.exists()) throw new Error('This letter is unavailable.');
+    transaction.update(ref, { due, ...(letter.get('dueAuto') ? { dueAuto: false } : {}) });
+    if (row.exists()) transaction.update(rowRef, { due, updatedAt: new Date().toISOString() });
+    else transaction.set(rowRef, dueTask({ id, subject: String(letter.get('subject') ?? '') }, due));
   });
 }
 
@@ -151,8 +195,7 @@ export function closePendingDriveLetter(uid: string, row: IncomingLetter, lastPa
   });
 }
 
-type ReadRequest = { mimeType: string; base64: string; categories?: string[] }
-  | { kind: 'outgoing' | 'format'; text: string; categories?: string[] };
+type ReadRequest = { mimeType: string; base64: string; categories?: string[] };
 const readLetter = httpsCallable<ReadRequest, unknown>(
   getFunctions(app, 'asia-south1'), 'readIncomingLetter', { timeout: 130_000 },
 );
@@ -165,27 +208,6 @@ function readingError(error: unknown) {
     return new Error('Letter reading is not available yet. Fill in the details by hand.');
   }
   return new Error(message || 'The letter could not be read. Fill in the details by hand.');
-}
-
-/** What Gemini read from a letter the RI pasted to send: To, Subject, Reference and a category. */
-export type OutgoingReading = { recipient: string; subject: string; reference: string; category: string; language: 'or' | 'en' | 'mixed' };
-/** Words Gemini thinks change from letter to letter, for making a format. */
-export type BlankSuggestion = { text: string; label: string; kind: 'text' | 'date' | 'time' };
-
-export async function readOutgoingWithGemini(text: string, categories: string[]) {
-  try {
-    return (await readLetter({ kind: 'outgoing', text: text.slice(0, 40_000), categories: categories.slice(0, 60) })).data as OutgoingReading;
-  } catch (error) {
-    throw readingError(error);
-  }
-}
-
-export async function suggestBlanksWithGemini(text: string) {
-  try {
-    return ((await readLetter({ kind: 'format', text: text.slice(0, 40_000) })).data as { blanks: BlankSuggestion[] }).blanks ?? [];
-  } catch (error) {
-    throw readingError(error);
-  }
 }
 
 /** Asks Gemini (through the app's Cloud Function) to read a letter. The file is not stored. */

@@ -45,10 +45,10 @@ export const bhunakshaLookup = onCall({
 export { revenueCalendar } from './revenue-calendar.js';
 
 const geminiKey = defineSecret('GEMINI_API_KEY');
-/** Gemini model; set GEMINI_MODEL in functions/.env to pin a specific version. */
-const geminiModel = () => process.env.GEMINI_MODEL || 'gemini-flash-latest';
+/** Fixed stable Gemini models: the second is used only when the first is busy. GEMINI_MODEL in functions/.env replaces the first. */
+const geminiModels = () => [process.env.GEMINI_MODEL || 'gemini-3.8-flash', 'gemini-3.6-flash'];
 
-/** Reads a received letter with Gemini: register fields plus a text transcription. Nothing is stored here. */
+/** Reads a received letter with Gemini: the register fields. Nothing is stored here. */
 export const readIncomingLetter = onCall({
   region: 'asia-south1',
   cors: ['https://revenue.shopodisha.in', 'https://osrfoa-b23ae.web.app'],
@@ -65,7 +65,7 @@ export const readIncomingLetter = onCall({
     const { usageDb } = await import('./usage-db.js');
     const day = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     await letter.countReading(usageDb(), auth.uid, day);
-    return await letter.readLetter(request, { apiKey: geminiKey.value(), model: geminiModel() });
+    return await letter.readLetter(request, { apiKey: geminiKey.value(), models: geminiModels() });
   } catch (error) {
     if (error instanceof letter.LetterError) throw new HttpsError(error.code, error.message);
     console.error('Letter reading failed', { uid: auth.uid, reason: error?.message });

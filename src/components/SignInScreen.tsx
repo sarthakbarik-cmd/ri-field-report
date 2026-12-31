@@ -32,7 +32,7 @@ export function SignInScreen({ language, onToggleLanguage }: { language: 'en' | 
 
   const features = [
     { icon: FileText, label: t('Column 2 Correction', 'ଖାନା-୨ ସଂଶୋଧନ') },
-    { icon: CalendarDays, label: t('Office Desk', 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି') },
+    { icon: CalendarDays, label: t('Letters & Office Desk', 'ପତ୍ର ଓ କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି') },
     { icon: TreeDeciduous, label: t('Farmer Land Share', 'କୃଷକ ଜମି ଭାଗ') },
     { icon: Users, label: t('Legal Heir Enquiry', 'ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ') },
     { icon: Search, label: t('Land Search', 'ଜମି ଖୋଜା') },

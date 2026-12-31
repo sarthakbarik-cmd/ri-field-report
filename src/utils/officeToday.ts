@@ -1,5 +1,3 @@
-import type { WorkSource } from '../services/workDeskHistory';
-
 /** A Work Desk row as stored in users/{uid}/workDesk. */
 export type DeskTask = {
   id: string;
@@ -71,8 +69,8 @@ export function addDays(date: string, days: number) {
   return value.toISOString().slice(0, 10);
 }
 
-export type TodaySource = 'inward' | 'outward' | 'grievance' | 'task' | 'case' | 'demarcation';
-export type TodayState = 'overdue' | 'due-today' | 'attention' | 'scheduled' | 'awaiting-number';
+export type TodaySource = 'inward' | 'outward' | 'grievance' | 'task' | 'demarcation';
+export type TodayState = 'overdue' | 'due-today' | 'attention' | 'scheduled';
 
 export type TodayItem = {
   key: string;
@@ -84,7 +82,6 @@ export type TodayItem = {
   task?: DeskTask;
   /** The Dispatch letter that answered this incoming letter, if one was issued. */
   reply?: { year: string; number: number };
-  caseSource?: WorkSource;
   /** Why it needs attention, for demarcation reminders. */
   note?: string;
   demarcationId?: string;
@@ -98,22 +95,12 @@ export function taskSource(task: DeskTask): TodaySource {
   return task.kind === 'grievance' ? 'grievance' : 'task';
 }
 
-function caseLabel(source: WorkSource) {
-  if (source.module === 'KHANA_2') {
-    const ror = (source.case as { rorDocument?: { mouza?: string; khataNumber?: string } }).rorDocument;
-    return `Offline correction · ${ror?.mouza ?? ''} · Khata ${ror?.khataNumber ?? ''}`;
-  }
-  const item = source.case as { caseNo?: string; id: string };
-  return `Legal heir enquiry · ${item.caseNo || item.id}`;
-}
-
 /**
- * What needs attention today: overdue and due-today deadlines, work scheduled for today,
- * and completed cases still waiting for their Dispatch number.
+ * What needs attention today: overdue and due-today deadlines, and work scheduled for today.
+ * (Finished cases waiting for a dispatch number are in Letters › Sent.)
  */
-export function todayItems({ tasks, unnumbered, replies, today }: {
+export function todayItems({ tasks, replies, today }: {
   tasks: DeskTask[];
-  unnumbered: WorkSource[];
   /** Issued Dispatch letters by the incoming letter they answer. */
   replies: Map<string, { year: string; number: number }>;
   today: string;
@@ -137,10 +124,7 @@ export function todayItems({ tasks, unnumbered, replies, today }: {
       ...(task.demarcationId ? { demarcationId: task.demarcationId } : {}),
     });
   }
-  for (const source of unnumbered) {
-    items.push({ key: `case:${source.module}:${source.case.id}`, source: 'case', state: 'awaiting-number', title: caseLabel(source), detail: '', date: '', caseSource: source });
-  }
-  const order: Record<TodayState, number> = { overdue: 0, 'due-today': 1, attention: 2, scheduled: 3, 'awaiting-number': 4 };
+  const order: Record<TodayState, number> = { overdue: 0, 'due-today': 1, attention: 2, scheduled: 3 };
   return items.sort((a, b) => order[a.state] - order[b.state] || a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
 }
 

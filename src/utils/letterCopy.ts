@@ -35,6 +35,43 @@ function blank(width: number, height: number) {
   return { canvas, context };
 }
 
+/** Opens a letter on this device to look at it: nothing is sent. Pages are drawn turned by `rotate` degrees to a width in pixels. */
+export async function openLetterFile(file: File) {
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (isPdf) {
+    const pdf = await getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+    return {
+      pages: pdf.numPages,
+      async draw(number: number, rotate: number, width: number) {
+        const page = await pdf.getPage(number);
+        const rotation = (page.rotate + rotate) % 360;
+        const viewport = page.getViewport({ scale: width / page.getViewport({ scale: 1, rotation }).width, rotation });
+        const { canvas, context } = blank(viewport.width, viewport.height);
+        await page.render({ canvas, canvasContext: context, viewport }).promise;
+        page.cleanup();
+        return canvas;
+      },
+      close: () => void pdf.destroy(),
+    };
+  }
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  return {
+    pages: 1,
+    async draw(_number: number, rotate: number, width: number) {
+      const turned = rotate % 180 !== 0;
+      const scale = width / (turned ? bitmap.height : bitmap.width);
+      const w = bitmap.width * scale;
+      const h = bitmap.height * scale;
+      const { canvas, context } = blank(turned ? h : w, turned ? w : h);
+      context.translate(canvas.width / 2, canvas.height / 2);
+      context.rotate(rotate * Math.PI / 180);
+      context.drawImage(bitmap, -w / 2, -h / 2, w, h);
+      return canvas;
+    },
+    close: () => bitmap.close(),
+  };
+}
+
 async function pdfPages(file: File, options: Options, progress?: (message: string) => void): Promise<Page[]> {
   const pdf = await getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   try {

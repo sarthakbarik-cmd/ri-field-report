@@ -18,10 +18,10 @@ export function IncomingLetterLink({ uid, id, url, className, children }: {
         // (window.open with "noopener" always returns null, so the opener is cleared by hand.)
         const tab = scan?.shared && scan.url ? window.open(scan.url, '_blank') : null;
         if (tab) { tab.opener = null; return; }
-        if (scan?.url && !scan.shared) throw new Error('This scan\'s link is stopped. Make a new link in Office Desk › Inward.');
+        if (scan?.url && !scan.shared) throw new Error('This scan\'s link is stopped. Make a new link in Letters › Received (More).');
         // Letters filed from 3f on have no text copy: the Drive scan is their only copy.
         if (snapshot.get('textSource') === 'none' && snapshot.get('inward')) {
-          throw new Error(scan?.url ? 'Allow pop-ups for this site to open the scan.' : 'The scan is not in Google Drive yet. See Office Desk › Inward.');
+          throw new Error(scan?.url ? 'Allow pop-ups for this site to open the scan.' : 'The scan is not in Google Drive yet. See Letters › Received.');
         }
         return printIncomingText(uid, id);
       }).catch(failure => setError(failure instanceof Error ? failure.message : String(failure)));

@@ -1,10 +1,11 @@
-import { CalendarDays, CloudRain, FileText, MapPin, Ruler, TreeDeciduous, UserSearch, Users } from 'lucide-react';
+import { CalendarDays, CloudRain, FileText, Mail, MapPin, Ruler, TreeDeciduous, UserSearch, Users } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { ModuleType } from './types';
 
 /** Workspaces in their default order (Home cards and the header menu). Each RI can rearrange their own. */
 export const modules = [
-  { id: 'WORK_DESK', icon: CalendarDays, title: 'Office Desk', odia: 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି', description: 'Inward letters, Dispatch, the calendar, tasks and grievances, with what is due today.', odiaDescription: 'ପ୍ରାପ୍ତ ପତ୍ର, ପ୍ରେରଣ, କ୍ୟାଲେଣ୍ଡର, କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ, ଏବଂ ଆଜିର ବାକି କାମ।' },
+  { id: 'LETTERS', icon: Mail, title: 'Letters', odia: 'ପତ୍ର ପଞ୍ଜି', description: 'Received letters by what is overdue, pending and done, and the register of sent letters.', odiaDescription: 'ପ୍ରାପ୍ତ ପତ୍ର (ବିଳମ୍ବ, ବାକି, ସମ୍ପୂର୍ଣ୍ଣ) ଓ ପ୍ରେରିତ ପତ୍ରର ପଞ୍ଜି।' },
+  { id: 'WORK_DESK', icon: CalendarDays, title: 'Office Desk', odia: 'କାର୍ଯ୍ୟାଳୟ ପଞ୍ଜି', description: 'Write letters, the calendar, tasks and grievances, with what is due today.', odiaDescription: 'ପତ୍ର ଲେଖା, କ୍ୟାଲେଣ୍ଡର, କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ, ଏବଂ ଆଜିର ବାକି କାମ।' },
   { id: 'DEMARCATION', icon: Ruler, title: 'Demarcation', odia: 'ସୀମା ନିର୍ଦ୍ଧାରଣ', description: 'Demarcation cases from the Tahasildar\'s letter to the portal upload: date, police letter, notices, field day.', odiaDescription: 'ତହସିଲଦାରଙ୍କ ପତ୍ରରୁ ପୋର୍ଟାଲ ଅପଲୋଡ ପର୍ଯ୍ୟନ୍ତ ସୀମା ନିର୍ଦ୍ଧାରଣ ମାମଲା: ତାରିଖ, ପୋଲିସ ପତ୍ର, ନୋଟିସ, ଘଟଣାସ୍ଥଳ।' },
   { id: 'LAND_SEARCH', icon: UserSearch, title: 'Land Search (Beta)', odia: 'ଜମି ଖୋଜା (ପରୀକ୍ଷାମୂଳକ)', description: 'Find land in your RI circle by khata, plot, village, owner name (English or Odia) or on the map.', odiaDescription: 'ଖତିୟାନ, ପ୍ଲଟ, ଗ୍ରାମ, ମାଲିକଙ୍କ ନାମ ବା ମାନଚିତ୍ରରୁ ନିଜ ମଣ୍ଡଳର ଜମି ଖୋଜନ୍ତୁ।' },
   { id: 'LEGAL_HEIR_ENQUIRY', icon: Users, title: 'Legal Heir Enquiry', odia: 'ଉତ୍ତରାଧିକାରୀ ପ୍ରମାଣପତ୍ର ତଦନ୍ତ', description: 'Record family details and prepare legal-heir enquiry reports.', odiaDescription: 'ପରିବାର ତଥ୍ୟ ଲେଖନ୍ତୁ ଓ ଉତ୍ତରାଧିକାରୀ ତଦନ୍ତ ରିପୋର୍ଟ ପ୍ରସ୍ତୁତ କରନ୍ତୁ।' },
@@ -26,9 +27,14 @@ export const modules = [
 export type WorkspaceModule = (typeof modules)[number];
 export type WorkspaceId = WorkspaceModule['id'];
 
+/** The office's own sections: a row of their own at the top of Home, always first. */
+export const officeIds: readonly WorkspaceId[] = ['LETTERS', 'WORK_DESK'];
+export const isOffice = (module: WorkspaceModule) => officeIds.includes(module.id);
+const officeFirst = (list: WorkspaceModule[]) => [...modules.filter(isOffice), ...list.filter(module => !isOffice(module))];
+
 /**
  * Workspaces in a saved order. Unknown ids (a workspace since removed) are ignored; a workspace the saved order
- * does not list (added in a later version) is placed at its default position.
+ * does not list (added in a later version) is placed at its default position. The office sections always come first.
  */
 export function orderModules(order?: readonly string[] | null): WorkspaceModule[] {
   if (!order?.length) return [...modules];
@@ -41,7 +47,7 @@ export function orderModules(order?: readonly string[] | null): WorkspaceModule[
   modules.forEach((module, index) => {
     if (!result.includes(module)) result.splice(Math.min(index, result.length), 0, module);
   });
-  return result;
+  return officeFirst(result);
 }
 
 /** Whether an order is the same as the default one. */

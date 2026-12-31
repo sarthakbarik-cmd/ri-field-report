@@ -6,15 +6,14 @@ import type { RIProfile } from '../../types';
 import { useAuth } from '../../lib/AuthContext';
 import { db } from '../../lib/firebase';
 import { WorkDesk } from './WorkDesk';
-import { IncomingLetters } from './IncomingLetters';
 import { DispatchModule } from './DispatchModule';
 import type { DispatchReply } from './DispatchModule';
 import { FormatsTab } from './FormatsTab';
 import type { MakerRequest } from './LetterFormats';
-import { readIncomingText } from '../../services/incomingLetters';
+import type { LettersTarget, WriteTarget } from './letters/LettersWorkspace';
 import { IncomingLetterLink } from '../common/IncomingLetterLink';
 import type { WorkSource } from '../../services/workDeskHistory';
-import { dispatchDate, watchDispatch, watchUnnumberedDispatchCases } from '../../services/dispatchRegister';
+import { dispatchDate, watchDispatch } from '../../services/dispatchRegister';
 import type { DispatchEntry } from '../../services/dispatchRegister';
 import { watchIncoming } from '../../services/incomingLetters';
 import type { IncomingLetter } from '../../services/incomingLetters';
@@ -24,7 +23,7 @@ import type { Demarcation } from '../../services/demarcations';
 import type { AgendaItem, DeskTask, TodayItem, TodaySource } from '../../utils/officeToday';
 import { displayDate } from '../../utils/reportSnapshot';
 
-export type OfficeTab = 'today' | 'calendar' | 'inward' | 'outward' | 'formats' | 'tasks';
+export type OfficeTab = 'today' | 'calendar' | 'outward' | 'formats' | 'tasks';
 /** What to open in the Demarcation workspace: a case, or a new case from an inward letter. */
 export type DemarcationTarget = { caseId?: string; startLetterId?: string };
 
@@ -33,20 +32,20 @@ const outline = 'rounded-lg border border-emerald-900/20 px-3 py-1.5 text-sm dis
 const strong = 'rounded-lg bg-emerald-900 px-3 py-1.5 text-sm font-semibold text-white disabled:opacity-50';
 
 /**
- * Office Desk: incoming letters, Dispatch, the calendar and tasks in one place, with a Today list of what
- * needs attention across them.
+ * Office Desk: writing letters, the calendar and tasks, with a Today list of what needs attention. The received
+ * and sent registers are in Letters; the rest moves to sections of its own one by one (plan.md, item 7).
  */
-export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenCaseReport, initialTab = 'today', initialEntry, onTab, onHome, onOpenDemarcation }: {
+export function OfficeDesk({ language, profile, onProfile, onOpenSource, initialTab = 'today', write, onOpenLetters, onTab, onHome, onOpenDemarcation }: {
   language: 'en' | 'or';
   profile: RIProfile;
   onProfile: () => void;
   /** Opens a completed case from the calendar history. */
   onOpenSource: (source: WorkSource) => void;
-  /** Opens a completed case's report so its Dispatch number can be assigned. */
-  onOpenCaseReport: (source: WorkSource) => void;
   initialTab?: OfficeTab;
-  /** A Dispatch letter to open in the Outward register. */
-  initialEntry?: { year: string; number: number };
+  /** Sent from Letters: a reply to write, a sent letter to revise, or a letter to make a format from. */
+  write?: WriteTarget;
+  /** Opens Letters (a sent letter, or the Sent list). */
+  onOpenLetters: (target: LettersTarget) => void;
   onTab?: (tab: OfficeTab) => void;
   /** Opens Home (breadcrumb, and Back when Office Desk was opened directly). */
   onHome?: () => void;
@@ -57,19 +56,19 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   const uid = user?.uid;
   const t = (en: string, or: string) => language === 'or' ? or : en;
   const today = dispatchDate();
-  // The Demarcations tab moved to its own workspace: an old link to it opens Today.
-  const [tab, setTabState] = useState<OfficeTab>((initialTab as string) === 'demarcation' ? 'today' : initialTab);
-  const [entry, setEntry] = useState(initialEntry);
-  const [reply, setReply] = useState<DispatchReply>();
+  // Tabs that moved to a workspace of their own (Demarcations, Inward): an old link to one opens Today.
+  const known = (value: OfficeTab) => ['today', 'calendar', 'outward', 'formats', 'tasks'].includes(value) ? value : 'today';
+  const [tab, setTabState] = useState<OfficeTab>(known(initialTab));
+  const [revise, setRevise] = useState(write?.revise);
+  const [reply, setReply] = useState<DispatchReply | undefined>(write?.reply);
   // A format to open Compose with (Use on the Formats tab), and the letter being made into a format.
   const [useFormat, setUseFormat] = useState<string>();
-  const [maker, setMaker] = useState<MakerRequest>();
+  const [maker, setMaker] = useState<MakerRequest | undefined>(write?.maker);
   const [demarcations, setDemarcations] = useState<Demarcation[]>([]);
   const [tasks, setTasks] = useState<DeskTask[]>([]);
   const [incoming, setIncoming] = useState<IncomingLetter[]>([]);
   const [outgoing, setOutgoing] = useState<DispatchEntry[]>([]);
   const [lastYear, setLastYear] = useState<DispatchEntry[]>([]);
-  const [unnumbered, setUnnumbered] = useState<WorkSource[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // Remounts the Outward tab when it is opened for a reply or a particular letter.
@@ -80,7 +79,7 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     onTab?.(next);
   };
   // Each tab is a screen in the Back history.
-  useNavKey('office.tab', tab, value => { const next = (value as string) === 'demarcation' ? 'today' : value; setTabState(next); onTab?.(next); });
+  useNavKey('office.tab', tab, value => { const next = known(value); setTabState(next); onTab?.(next); });
 
   useEffect(() => {
     if (!uid) return;
@@ -93,7 +92,6 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       watchDispatch(uid, year, rows => setOutgoing(rows), fail),
       // Replies sent in January can answer letters received in December.
       watchDispatch(uid, String(Number(year) - 1), rows => setLastYear(rows), fail),
-      watchUnnumberedDispatchCases(uid, setUnnumbered, fail),
       watchDemarcations(uid, setDemarcations, fail),
     ];
     return () => stops.forEach(stop => stop());
@@ -107,11 +105,11 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
     return map;
   }, [outgoing, lastYear]);
   const items = useMemo(() => {
-    const order = { overdue: 0, 'due-today': 1, attention: 2, scheduled: 3, 'awaiting-number': 4 };
-    return [...todayItems({ tasks, unnumbered, replies, today }), ...demarcationAlerts(demarcations, today, t)]
+    const order = { overdue: 0, 'due-today': 1, attention: 2, scheduled: 3 };
+    return [...todayItems({ tasks, replies, today }), ...demarcationAlerts(demarcations, today, t)]
       .sort((a, b) => order[a.state] - order[b.state] || a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tasks, unnumbered, replies, today, demarcations, language]);
+  }, [tasks, replies, today, demarcations, language]);
   const openDemarcations = demarcations.filter(item => nextStep(item) < 7).length;
   const weekEnd = useMemo(() => { const value = new Date(today + 'T00:00:00Z'); value.setUTCDate(value.getUTCDate() + 7); return value.toISOString().slice(0, 10); }, [today]);
   const fieldDaysSoon = demarcations.filter(item => !item.doneOn && item.date >= today && item.date <= weekEnd).length;
@@ -142,33 +140,17 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       reference: `${letter.reference}${letter.letterDate ? `, dated ${displayDate(letter.letterDate)}` : ''}`,
       subject: letter.subject,
     });
-    setEntry(undefined);
+    setRevise(undefined);
     setOutwardKey(key => key + 1);
     setTab('outward');
   };
-  const openLetter = (year: string, number: number) => {
-    setReply(undefined);
-    setUseFormat(undefined);
-    setEntry({ year, number });
-    setOutwardKey(key => key + 1);
-    setTab('outward');
-  };
+  const openLetter = (year: string, number: number) => onOpenLetters({ tab: 'sent', entry: { year, number } });
 
   const makeFormat = (request: MakerRequest) => {
     setMaker(request);
     setTab('formats');
     window.scrollTo({ top: 0 });
   };
-  /** Use as format on an inward letter: its text copy becomes the maker's letter. */
-  const makeFormatFromInward = (letter: IncomingLetter) => {
-    if (!uid) return;
-    void readIncomingText(uid, letter.id).then(text => {
-      if (!text.trim()) return setError(t('This letter has no text copy to make a format from.', 'ଏହି ପତ୍ରର ପାଠ ନାହିଁ।'));
-      const odia = (text.match(/[\u0B00-\u0B7F]/gu) ?? []).length >= (text.match(/[A-Za-z]/gu) ?? []).length;
-      makeFormat({ text, language: odia ? 'or' : 'en', madeFrom: `${t('Inward', 'ଆଗମ')} ${letter.inward ? `${letter.inward.number}/${letter.inward.year}` : letter.reference}` });
-    }, failure => setError(failure instanceof Error ? failure.message : String(failure)));
-  };
-
   async function markDone(task: DeskTask) {
     if (!uid || busy) return;
     setBusy(true);
@@ -185,20 +167,18 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
   const tabs: [OfficeTab, string][] = [
     ['today', `${t('Today', 'ଆଜି')}${items.length ? ` · ${items.length}` : ''}${overdue ? ` · ${t(`${overdue} overdue`, `${overdue} ବିଳମ୍ବ`)}` : ''}`],
     ['calendar', t('Calendar', 'କ୍ୟାଲେଣ୍ଡର')],
-    ['inward', t('Inward', 'ପ୍ରାପ୍ତ ପତ୍ର')],
-    ['outward', t('Outward · Dispatch', 'ପ୍ରେରଣ')],
+    ['outward', t('Write a letter', 'ପତ୍ର ଲେଖନ୍ତୁ')],
     ['formats', t('Formats', 'ନମୁନା')],
     ['tasks', t('Tasks & grievances', 'କାର୍ଯ୍ୟ ଓ ଅଭିଯୋଗ')],
   ];
   const sourceLabel: Record<TodaySource, string> = {
     inward: t('Inward letter', 'ପ୍ରାପ୍ତ ପତ୍ର'), outward: t('Dispatch', 'ପ୍ରେରଣ'), grievance: t('Grievance', 'ଅଭିଯୋଗ'),
-    task: t('Task', 'କାର୍ଯ୍ୟ'), case: t('Case', 'ମାମଲା'), demarcation: t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ'),
+    task: t('Task', 'କାର୍ଯ୍ୟ'), demarcation: t('Demarcation', 'ସୀମା ନିର୍ଦ୍ଧାରଣ'),
   };
   const stateLabel = (item: TodayItem) => item.state === 'overdue' ? `${t('Overdue since', 'ଶେଷ ତାରିଖ ଗତ')} ${displayDate(item.date)}${item.note ? ` · ${item.note}` : ''}`
     : item.state === 'due-today' ? t('Due today', 'ଆଜି ଶେଷ ତାରିଖ')
     : item.state === 'attention' ? `${displayDate(item.date)} · ${item.note ?? ''}`
-    : item.state === 'scheduled' ? `${t('Scheduled today', 'ଆଜି ନିର୍ଦ୍ଧାରିତ')}${item.note ? ` · ${item.note}` : ''}`
-    : t('Completed · awaiting Dispatch number', 'ସମ୍ପୂର୍ଣ୍ଣ · ପ୍ରେରଣ ସଂଖ୍ୟା ବାକି');
+    : `${t('Scheduled today', 'ଆଜି ନିର୍ଦ୍ଧାରିତ')}${item.note ? ` · ${item.note}` : ''}`;
 
   const letterFor = (item: TodayItem) => item.task?.incomingLetterId ? incoming.find(row => row.id === item.task!.incomingLetterId) : undefined;
 
@@ -258,11 +238,10 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
                 {item.source === 'outward' && item.task?.dispatchNumber && item.task.dispatchYear &&
                   <button type="button" className={outline} onClick={() => openLetter(item.task!.dispatchYear!, item.task!.dispatchNumber!)}>
                     {t('Open dispatch letter', 'ପ୍ରେରିତ ପତ୍ର ଖୋଲନ୍ତୁ')}</button>}
-                {item.task && item.source !== 'demarcation' && <button type="button" className={item.source === 'inward' && !item.reply && letter?.reference.trim() ? outline : strong} disabled={busy}
+                {/* A letter with a demarcation case is done when the case is. */}
+                {item.task && item.source !== 'demarcation' && !(item.source === 'inward' && demarcations.some(other => other.incomingLetterId === item.task!.incomingLetterId)) && <button type="button" className={item.source === 'inward' && !item.reply && letter?.reference.trim() ? outline : strong} disabled={busy}
                   onClick={() => void markDone(item.task!)}>{t('Mark done', 'ସମ୍ପୂର୍ଣ୍ଣ କରନ୍ତୁ')}</button>}
                 {item.demarcationId && <button type="button" className={strong} onClick={() => openCase(item.demarcationId)}>{t('Open case', 'ମାମଲା ଖୋଲନ୍ତୁ')}</button>}
-                {item.caseSource && <button type="button" className={strong} onClick={() => onOpenCaseReport(item.caseSource!)}>
-                  {t('Open report to issue', 'ଜାରି ପାଇଁ ପ୍ରତିବେଦନ ଖୋଲନ୍ତୁ')}</button>}
               </div>
             </div>
           </li>;
@@ -300,18 +279,13 @@ export function OfficeDesk({ language, profile, onProfile, onOpenSource, onOpenC
       </section>}
       {(tab === 'calendar' || tab === 'tasks') && <div key={tab}><WorkDesk view={tab} letters={letters} language={language} profile={profile}
         onProfile={onProfile} onOpenSource={onOpenSource} onOpenDispatch={openLetter} /></div>}
-      {tab === 'inward' && <IncomingLetters uid={uid} language={language} onReply={openReply} replies={replies} onMakeFormat={makeFormatFromInward}
-        extraCategories={[...outgoing, ...lastYear].flatMap(row => row.category ?? [])}
-        demarcations={new Set(demarcations.map(item => item.incomingLetterId ?? ''))}
-        onStartDemarcation={onOpenDemarcation ? letter => onOpenDemarcation({ startLetterId: letter.id }) : undefined}
-        villages={profile.jurisdiction?.villages.map(village => village.name) ?? []} />}
       {tab === 'outward' && <div key={outwardKey}>
-        <DispatchModule embedded profile={profile} interfaceLanguage={language} initialEntry={entry} initialReply={reply} onOpenSource={onOpenCaseReport}
-          initialFormatId={useFormat} onMakeFormat={makeFormat} />
+        <DispatchModule embedded view="compose" profile={profile} interfaceLanguage={language} initialEntry={revise} initialReply={reply}
+          onOpenRegister={entry => onOpenLetters({ tab: 'sent', ...(entry ? { entry } : { reserve: true }) })} initialFormatId={useFormat} onMakeFormat={makeFormat} />
       </div>}
       {tab === 'formats' && <FormatsTab uid={uid} language={language} profile={profile} request={maker} onRequest={setMaker} onUse={format => {
         setReply(undefined);
-        setEntry(undefined);
+        setRevise(undefined);
         setUseFormat(format.id);
         setOutwardKey(key => key + 1);
         setTab('outward');

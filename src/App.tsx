@@ -4,6 +4,8 @@ import { LrmsWorkspace } from './components/modules/LrmsWorkspace';
 import type { WorkSource } from './services/workDeskHistory';
 import { OfficeDesk } from './components/modules/OfficeDesk';
 import type { DemarcationTarget, OfficeTab } from './components/modules/OfficeDesk';
+import { LettersWorkspace } from './components/modules/letters/LettersWorkspace';
+import type { LettersTarget, WriteTarget } from './components/modules/letters/LettersWorkspace';
 import { DemarcationWorkspace } from './components/modules/DemarcationWorkspace';
 import { RtGenealogyVaultModal } from './components/common/RtGenealogyVaultModal';
 import { OfflineBanner } from './components/common/OfflineBanner';
@@ -41,13 +43,13 @@ import { guardedLeave, setNavHash, useNavKey } from './lib/navigation';
 import { LeaveDialog, PageBar } from './components/common/Navigation';
 import { LandSearch } from './components/modules/landSearch/LandSearch';
 
-/** Addresses of the workspaces (after #). Old #work-desk and #dispatch links open Office Desk. */
+/** Addresses of the workspaces (after #). An old #dispatch link opens Letters › Sent. */
 const moduleHashes: Partial<Record<ModuleType, string>> = {
-  CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', DEMARCATION: 'demarcation', ENCROACHMENT: 'g-form',
+  CERTIFICATE_FORWARDING: 'certificate-forwarding', LRMS_MUTATION: 'lrms-mutation', WORK_DESK: 'work-desk', LETTERS: 'letters', DEMARCATION: 'demarcation', ENCROACHMENT: 'g-form',
   COLUMN_2_CAMP: 'column-2', KHANA_2: 'column-2', FARMER_VERIFICATION: 'ppas', LEGAL_HEIR_ENQUIRY: 'legal-heir', DISASTER_MANAGEMENT: 'house-damage', LAND_SEARCH: 'land-search',
 };
 function moduleFromHash(hash: string): ModuleType {
-  if (hash === '#dispatch') return 'WORK_DESK';
+  if (hash === '#dispatch' || hash === '#letters-sent') return 'LETTERS';
   // Old Quick Land Lookup links, and map links that carry a village and plot (#land-search?v=…&plot=…).
   if (hash === '#land-lookup' || hash.startsWith('#land-search?')) return 'LAND_SEARCH';
   const found = (Object.entries(moduleHashes) as [ModuleType, string][]).find(([module, value]) => `#${value}` === hash && module !== 'KHANA_2');
@@ -56,7 +58,7 @@ function moduleFromHash(hash: string): ModuleType {
 setNavHash(snapshot => {
   const module = snapshot['app.module'] as ModuleType | undefined;
   if (!module) return undefined;
-  if (module === 'WORK_DESK' && snapshot['office.tab'] === 'outward') return 'dispatch';
+  if (module === 'LETTERS' && snapshot['letters.tab'] === 'sent') return 'letters-sent';
   return moduleHashes[module] ?? '';
 });
 
@@ -269,14 +271,26 @@ export default function App() {
 
   useEffect(() => { setShowVault(false); setWorkSource(undefined); }, [user?.uid]);
 
-  const [workDispatch, setWorkDispatch] = useState<{ year: string; number: number } | undefined>(() => {
+  // Where Letters opens. An old #dispatch link opens Sent, at its letter when the link names one.
+  const [lettersTarget, setLettersTarget] = useState<LettersTarget | undefined>(() => {
+    if (!['#dispatch', '#letters-sent'].includes(window.location.hash)) return undefined;
     const params = new URLSearchParams(window.location.search);
     const year = params.get('dispatchYear') ?? '';
     const number = Number(params.get('dispatchNumber'));
-    return window.location.hash === '#dispatch' && /^\d{4}$/.test(year) && Number.isSafeInteger(number) && number > 0 ? { year, number } : undefined;
+    return { tab: 'sent', ...(window.location.hash === '#dispatch' && /^\d{4}$/.test(year) && Number.isSafeInteger(number) && number > 0 ? { entry: { year, number } } : {}) };
   });
-  // Office Desk's open tab: an old #dispatch link opens the Outward (Dispatch) tab.
-  const [officeTab, setOfficeTab] = useState<OfficeTab>(() => window.location.hash === '#dispatch' ? 'outward' : 'today');
+  // Office Desk's open tab, and what Letters sent it to write.
+  const [officeTab, setOfficeTab] = useState<OfficeTab>('today');
+  const [writeTarget, setWriteTarget] = useState<WriteTarget>();
+  const openLetters = (target: LettersTarget) => guardedLeave(() => {
+    handleSelectModule('LETTERS');
+    setLettersTarget(target);
+  });
+  const openWriting = (target: WriteTarget) => guardedLeave(() => {
+    handleSelectModule('WORK_DESK');
+    setOfficeTab(target.maker ? 'formats' : 'outward');
+    setWriteTarget(target);
+  });
   // A case (or a new case from an inward letter) to open in the Demarcation workspace, sent from the Office Desk.
   const [demarcationTarget, setDemarcationTarget] = useState<DemarcationTarget>();
   const openDemarcation = (target: DemarcationTarget) => guardedLeave(() => {
@@ -290,10 +304,11 @@ export default function App() {
   }, [workSource, activeModule]);
 
   const handleSelectModule = (requested: ModuleType) => {
-    // Dispatch is the Outward tab of Office Desk.
-    const mod: ModuleType = requested === 'DISPATCH' ? 'WORK_DESK' : requested;
-    setOfficeTab(requested === 'DISPATCH' ? 'outward' : 'today');
-    setWorkDispatch(undefined);
+    // Dispatch is Letters › Sent.
+    const mod: ModuleType = requested === 'DISPATCH' ? 'LETTERS' : requested;
+    setOfficeTab('today');
+    setWriteTarget(undefined);
+    setLettersTarget(requested === 'DISPATCH' ? { tab: 'sent' } : undefined);
     setWorkSource(undefined);
     setActiveModule(mod === 'KHANA_2' ? 'COLUMN_2_CAMP' : mod);
     setCurrentView('dashboard');
@@ -493,11 +508,14 @@ export default function App() {
         {activeModule === 'CERTIFICATE_FORWARDING' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar('Certificate Forwarding')}<CertificateForwarding uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div>}
         {activeModule === 'LAND_SEARCH' && !loading && <div key={user?.uid ?? 'guest'}>{workspaceBar(language === 'or' ? 'ଜମି ଖୋଜା (ପରୀକ୍ଷାମୂଳକ)' : 'Land Search (Beta)')}<div className="mx-auto max-w-6xl px-4 py-4"><LandSearch uid={user?.uid} profile={riProfile} language={language} onProfile={() => setShowRIProfileModal(true)} /></div></div>}
         {activeModule === 'LRMS_MUTATION' && <div key={user?.uid ?? 'guest'}>{workspaceBar('LRMS')}<LrmsWorkspace language={language} /></div>}
-        {activeModule === 'WORK_DESK' && <div key={JSON.stringify([user?.uid ?? 'guest', officeTab === 'outward' ? workDispatch : null])}>
+        {activeModule === 'LETTERS' && <div key={user.uid}>
+          <LettersWorkspace language={language} profile={riProfile} target={lettersTarget} onHome={goHome}
+            onWrite={openWriting} onOpenCaseReport={openDraftNumberReview} onOpenDemarcation={openDemarcation} />
+        </div>}
+        {activeModule === 'WORK_DESK' && <div key={user.uid}>
           <OfficeDesk language={language} profile={riProfile} onProfile={() => setShowRIProfileModal(true)}
-            onOpenSource={openWorkSource} onOpenCaseReport={openDraftNumberReview}
-            initialTab={officeTab} initialEntry={workDispatch} onTab={setOfficeTab}
-            onHome={() => guardedLeave(() => handleSelectModule('HOME'))} onOpenDemarcation={openDemarcation} />
+            onOpenSource={openWorkSource} initialTab={officeTab} write={writeTarget} onOpenLetters={openLetters} onTab={setOfficeTab}
+            onHome={goHome} onOpenDemarcation={openDemarcation} />
         </div>}
         {activeModule === 'DEMARCATION' && <div key={user?.uid ?? 'guest'}>
           <DemarcationWorkspace language={language} profile={riProfile} target={demarcationTarget} onTargetHandled={() => setDemarcationTarget(undefined)}

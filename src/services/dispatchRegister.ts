@@ -1,7 +1,7 @@
 import type { WorkSource } from './workDeskHistory';
 import type { CaseData, LegalHeirEnquiryCase } from '../types';
 import type { DocumentReference, Transaction } from 'firebase/firestore';
-import { Bytes, collection, deleteDoc, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
+import { Bytes, collection, deleteDoc, doc, getDoc, onSnapshot, query, where, runTransaction, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { writeSnapshotParts } from './snapshotParts';
 import { auth, db } from '../lib/firebase';
 import { withLetter, writeCaseRows } from './demarcations';
@@ -254,6 +254,11 @@ export function caseDispatchRef(uid: string, kind: CaseDispatchKind, caseId: str
   return doc(db, 'users', uid, 'caseDispatch', `${kind}:${encodeURIComponent(caseId)}`);
 }
 
+/** The recipient has answered: the letter no longer waits for a reply. */
+export function markReplyReceived(uid: string, entry: DispatchEntry, date: string) {
+  return updateDoc(dispatchTask(uid, entry), { completed: date, updatedAt: new Date().toISOString() });
+}
+
 export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string) {
   const ref = doc(register(uid, entry.date.slice(0, 4)), 'entries', entry.id);
   return runTransaction(db, async transaction => {
@@ -268,7 +273,14 @@ export function cancelDispatch(uid: string, entry: DispatchEntry, reason: string
     const step = snapshot.get('demarcation') as LetterDraft['demarcation'];
     const caseRef = step ? doc(db, 'users', uid, 'demarcations', step.id) : undefined;
     const stored = caseRef ? await transaction.get(caseRef) : undefined;
+    // The received letter this one answered is open again (only if this letter closed it).
+    const answered = snapshot.get('incoming') as IncomingDispatchLink | null | undefined;
+    const inwardRef = answered?.id && !step ? doc(db, 'users', uid, 'workDesk', `incoming-${answered.id}`) : undefined;
+    const inward = inwardRef ? await transaction.get(inwardRef) : undefined;
     transaction.update(ref, { cancelledReason: reason });
+    if (inwardRef && inward?.exists() && inward.get('completedBy') === `dispatch-${entry.date.slice(0, 4)}-${entry.number}`) {
+      transaction.update(inwardRef, { completed: '', completedBy: '', updatedAt: new Date().toISOString() });
+    }
     if (task.exists()) transaction.update(taskRef, { dispatchCancelled: true });
     // A cancelled letter's dates leave the calendar.
     dateTasks.forEach(item => { if (item.exists()) transaction.update(item.ref, { dispatchCancelled: true }); });
