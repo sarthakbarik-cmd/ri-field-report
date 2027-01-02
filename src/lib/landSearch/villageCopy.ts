@@ -1,8 +1,8 @@
-// Our own copy of the 4K GEO plot outlines (Champua tahasil), kept with the public map and refreshed once a month by
-// champua-map/tools/copy_plots.mjs. 4K GEO itself is often down or slow. Outlines, plot numbers and village names only.
+// Our own copy of the 4K GEO plot outlines (Champua tahasil), kept with this site (public/plots) and refreshed once a month by
+// tools/copy_plots.mjs. 4K GEO itself is often down or slow. Outlines, plot numbers and village names only.
 import type { PlotFeature } from './orsac';
 
-const COPY = 'https://map.shopodisha.in/plots/';
+const COPY = `${import.meta.env.BASE_URL}plots/`;
 type Box = number[];   // [west, south, east, north]
 interface CopyIndex { layers: string[]; villages: Record<string, { n: number; d: string; b: Box }> }
 interface VillageFile { v: number; code: string; name: string; gp: string; tahasil: string; district: string; plots: [string, number[][][]][] }

@@ -1,0 +1,30 @@
+# Refreshes our copy of the 4K GEO plot outlines (public/plots) once a month, at night in India. Can also be started by hand.
+name: Refresh the village map copy
+on:
+  schedule: [{ cron: '30 18 1 * *' }]
+  workflow_dispatch:
+    inputs: { villages: { description: 'Only these village codes, e.g. 0703012 (empty: all)', required: false, default: '' } }
+permissions: { contents: write, actions: write }
+concurrency: { group: plots }
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/copy_plots.mjs $VILLAGES
+        env: { VILLAGES: '${{ inputs.villages }}' }
+      - name: Save what changed
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add public/plots
+          git diff --cached --quiet && exit 0
+          git commit -qm "Refresh the village map copy"
+          git pull -q --rebase
+          git push -q
+          # A push made by a workflow does not publish the site by itself
+          gh workflow run pages.yml --ref main
