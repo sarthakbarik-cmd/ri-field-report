@@ -700,7 +700,7 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
         </div>
         : details?.state === 'error' ? <p className="text-red-700" role="status">{details.message}{' '}
           <button type="button" className="font-semibold underline" onClick={() => setRetry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>
-        : details?.items.map(item => <PlotKhataDetail key={item.khata} item={item} village={villageRef} plot={plotNo} language={language} many={details.items.length > 1}
+        : details?.items.map(item => <PlotKhataDetail key={item.khata} item={item} profile={profile} village={villageRef} plot={plotNo} language={language} many={details.items.length > 1}
           onOpen={() => onChoose(villageRef.village, item.khata, plotNo)}
           shown={khata?.record.khata === item.khata && sameVillage(khata.village, villageRef)}
           onHighlight={() => void showKhata(villageRef, item.record)} onClear={clearKhata} />)}
@@ -744,8 +744,8 @@ function KhataOnMapCard({ khata: { village, record, features, state }, profile, 
   </div>;
 }
 
-function PlotKhataDetail({ item, village, plot, language, many, onOpen, shown, onHighlight, onClear }: {
-  item: PlotDetail; village: VillageRef; plot: string; language: Lang; many: boolean; onOpen: () => void; key?: string;
+function PlotKhataDetail({ item, profile, village, plot, language, many, onOpen, shown, onHighlight, onClear }: {
+  item: PlotDetail; profile: RIProfile; village: VillageRef; plot: string; language: Lang; many: boolean; onOpen: () => void; key?: string;
   /** This khata is the one coloured on the map. */
   shown: boolean; onHighlight: () => void; onClear: () => void;
 }) {
@@ -761,9 +761,13 @@ function PlotKhataDetail({ item, village, plot, language, many, onOpen, shown, o
         <button type="button" className={secondary} onClick={onOpen}><FileText aria-hidden="true" className="h-3.5 w-3.5" />{t(`All ${item.record.rows.length} plots of this khata`, `ଏହି ଖତିୟାନର ସମସ୍ତ ${item.record.rows.length}ଟି ପ୍ଲଟ`)}</button>
       </div>
     </div>
-    {plotNumbers(item.record).length > 1 && <button type="button" className={secondary} onClick={shown ? onClear : onHighlight}>
-      <Highlighter aria-hidden="true" className="h-3.5 w-3.5 text-blue-700" />{shown ? t('Clear highlight', 'ରଙ୍ଗ ହଟାନ୍ତୁ')
-        : t(`Highlight all plots of khata ${item.khata} on the map`, `ଖତିୟାନ ${item.khata}ର ସମସ୍ତ ପ୍ଲଟ ମାନଚିତ୍ରରେ ଦେଖାନ୍ତୁ`)}</button>}
+    {item.record.rows.length > 0 && <div className="flex flex-wrap gap-2">
+      {plotNumbers(item.record).length > 1 && <button type="button" className={secondary} onClick={shown ? onClear : onHighlight}>
+        <Highlighter aria-hidden="true" className="h-3.5 w-3.5 text-blue-700" />{shown ? t('Clear highlight', 'ରଙ୍ଗ ହଟାନ୍ତୁ')
+          : t(`Highlight all plots of khata ${item.khata} on the map`, `ଖତିୟାନ ${item.khata}ର ସମସ୍ତ ପ୍ଲଟ ମାନଚିତ୍ରରେ ଦେଖାନ୍ତୁ`)}</button>}
+      <ScalePrintButton profile={profile} language={language} village={village} plots={plotNumbers(item.record)} khata={{ no: item.khata, record: item.record }}
+        label={t('Print all plots of this khata', 'ଏହି ଖତିୟାନର ସମସ୍ତ ପ୍ଲଟ ପ୍ରିଣ୍ଟ')} className={secondary} />
+    </div>}
     <div>
       <p className="font-semibold">{t('Recorded tenant (RT)', 'ଖାତା ରୟତ')}</p>
       {tenants.length ? <>{tenants.slice(0, 3).map(owner)}

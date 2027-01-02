@@ -208,6 +208,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - tapped plot stays orange, the khata's other plots get a second colour, the map zooms out to fit them all;
   - a line with the number of plots and total area, and the plot numbers that are not on the map; "Clear" removes the colour;
   - in Land Search here first; the public map (map.shopodisha.in) has its own code, so a separate yes.
+- [x] **Print all plots of this khata** on the tapped plot too, as on the public map (built 2 Jan 2027; not live yet). One khata at a time is enough (RI, 2 Jan): no joining of an owner's several khatas.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections
