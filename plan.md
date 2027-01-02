@@ -220,7 +220,10 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - kept with the public map's files on GitHub; a monthly job refreshes it at night, one village at a time, and replaces a village only when the new copy looks complete;
   - the map shows the date of the copy and has "Check 4kGeo now"; outside the copy, 4kGeo is used as before;
   - order: test GitHub to 4kGeo, make the copy, RI workspace, then the public map.
-  - status 2 Jan: GitHub reaches 4kGeo (about 8 s a village); copy tool and monthly job written in champua-map (1st of the month, midnight; not pushed); first copy being made on the Mac; RI workspace ready (not live): village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy, 4kGeo only when the copy lacks the village or cannot be reached. Full copy about 27 MB (corners kept to 1 cm).
+  - [x] copy made and live 2 Jan: 150 villages, 201,998 of 202,008 plots, about 18 MB to download in all, 0.1-0.4 MB a village (0703198 has no plots on 4K GEO itself);
+  - [x] monthly job live (night of the 1st, India time) and proved with one village;
+  - [x] RI workspace live 2 Jan: village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy; 4kGeo only when the copy lacks the village or cannot be reached;
+  - [ ] public map (map.shopodisha.in) still reads 4kGeo directly: next.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections

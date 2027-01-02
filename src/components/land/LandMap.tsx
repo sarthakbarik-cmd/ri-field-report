@@ -62,7 +62,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     } as L.WMSOptions);
     plotsLayer.current = plots;
     // Where our own copy has the plots, it is drawn instead of asking the (often slow) map service for pictures.
-    const copy = plotTiles({ minZoom: PLOT_ZOOM, maxZoom: 21 });
+    const copy = plotTiles({ minZoom: PLOT_ZOOM, maxZoom: 21, attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha' });
     copyLayer.current = copy;
     let copied: string[] = [];
     void copiedLayers().then(names => { if (map.current !== m || !names.length) return; copied = names; copy.addTo(m); refreshLayers(); });
@@ -86,10 +86,10 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Tahasil view when nothing else is chosen.
+  // Tahasil view when nothing else is chosen. Not animated, like the village below: Leaflet drops a new view asked for during a zoom.
   useEffect(() => {
     const area = tahasilBox(district, tahasil);
-    if (map.current && area && !sheet.length && !highlight.length) map.current.fitBounds([[area[1], area[0]], [area[3], area[2]]]);
+    if (map.current && area && !sheet.length && !highlight.length) map.current.fitBounds([[area[1], area[0]], [area[3], area[2]]], { animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [district, tahasil]);
 
@@ -108,7 +108,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     }).addTo(m);
     khataLayer.current?.bringToFront();
     highlightLayer.current?.bringToFront();
-    if (!highlight.length && !khata.length) m.fitBounds(sheetLayer.current.getBounds(), { padding: [20, 20] });
+    if (!highlight.length && !khata.length) m.fitBounds(sheetLayer.current.getBounds(), { padding: [20, 20], animate: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
