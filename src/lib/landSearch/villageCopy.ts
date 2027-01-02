@@ -31,7 +31,7 @@ export function plotBox(feature: PlotFeature) {
   }
   return box;
 }
-const meets = (a: Box, b: Box) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+export const meets = (a: Box, b: Box) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
 
 // Corners are whole numbers (1 = 0.0000001 degree), each the step from the corner before it.
 function decode(file: VillageFile): PlotFeature[] {

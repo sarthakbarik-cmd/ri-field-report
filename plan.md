@@ -219,6 +219,9 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy; 4kGeo only when the copy lacks the village or cannot be reached; the map shows the copy's date and "Check 4kGeo now";
   - refreshed on the night of the 1st by `.github/workflows/plots.yml` (`tools/copy_plots.mjs`); a village is replaced only by a complete answer. Pull before working in the repo: the job commits to main.
   - All Odisha would be about 44 million plots, about 3.5 GB: too big for GitHub, not planned.
+- [x] **Land Search map, small refinements** (agreed and built 2 Jan 2027; not pushed yet):
+  - print buttons together under the tapped plot: "Print this plot" and, when the khata has more than one plot, "Print all plots (n)";
+  - only the chosen village's plots and numbers show; "Show side villages" brings back the others (lines and numbers), off again for each village. With no village chosen, all show. The print still draws the touching plots of the next village.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections

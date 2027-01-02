@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Layers } from 'lucide-react';
-import { copiedLayers } from '../../lib/landSearch/villageCopy';
+import { Crosshair, Eye, EyeOff, Layers } from 'lucide-react';
+import { copiedLayers, copiedPlotsIn, meets, plotBox } from '../../lib/landSearch/villageCopy';
 import { plotTiles } from '../../lib/landSearch/plotTiles';
 import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../../lib/landSearch/orsac';
 
@@ -31,6 +31,12 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
   const bases = useRef<{ satellite: L.TileLayer; street: L.TileLayer } | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
+  /** Plots of the villages around the chosen one: hidden until asked for, and hidden again for the next village. */
+  const [sides, setSides] = useState(false);
+  const alone = sheet.length > 0 && !sides;
+  const shown = useRef({ sheet, alone });
+  shown.current = { sheet, alone };
+  const refreshRef = useRef<() => void>(() => undefined);
   const [base, setBase] = useState<'satellite' | 'street'>('satellite');
   const [zoom, setZoom] = useState(0);
   const [status, setStatus] = useState('');
@@ -62,18 +68,23 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     } as L.WMSOptions);
     plotsLayer.current = plots;
     // Where our own copy has the plots, it is drawn instead of asking the (often slow) map service for pictures.
-    const copy = plotTiles({ minZoom: PLOT_ZOOM, maxZoom: 21, attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha' });
+    // With side villages hidden, only the chosen village's numbers are drawn (its outlines are the yellow sheet).
+    const copy = plotTiles(async area => shown.current.alone
+      ? { features: shown.current.sheet.filter(feature => meets(plotBox(feature), area)), lines: false }
+      : { features: (await copiedLayers()).length ? await copiedPlotsIn([area]) : [], lines: true }, { minZoom: PLOT_ZOOM, maxZoom: 21, attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha' });
     copyLayer.current = copy;
     let copied: string[] = [];
-    void copiedLayers().then(names => { if (map.current !== m || !names.length) return; copied = names; copy.addTo(m); refreshLayers(); });
+    void copiedLayers().then(names => { if (map.current !== m || !names.length) return; copied = names; refreshLayers(); });
+    copy.addTo(m);
     const refreshLayers = () => {
       const b = m.getBounds();
-      const names = layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).filter(l => !copied.includes(l.layer)).map(l => 'revenue:' + l.layer).join(',');
+      const names = shown.current.alone ? '' : layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).filter(l => !copied.includes(l.layer)).map(l => 'revenue:' + l.layer).join(',');
       setZoom(m.getZoom());
       if (!names) { plots.remove(); return; }
       if ((plots.wmsParams as { layers: string }).layers !== names) plots.setParams({ layers: names } as never);
       if (!m.hasLayer(plots)) plots.addTo(m);
     };
+    refreshRef.current = refreshLayers;
     m.on('moveend zoomend', refreshLayers);
     m.on('click', event => {
       if (m.getZoom() < PLOT_ZOOM) { setStatus(t('Zoom in closer to tap a plot.', 'ପ୍ଲଟ ବାଛିବାକୁ ଆହୁରି ଜୁମ୍ କରନ୍ତୁ।')); return; }
@@ -100,7 +111,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     sheetLayer.current?.remove();
     sheetLayer.current = null;
     plotsLayer.current?.setOpacity(sheet.length ? 0.45 : 1);
-    copyLayer.current?.setOpacity(sheet.length ? 0.85 : 1);
+    if (!sheet.length) setSides(false);
     if (!sheet.length) return;
     sheetLayer.current = L.geoJSON(sheet as never, {
       style: { color: '#fde047', weight: 1.2, fillOpacity: 0.04, fillColor: '#fde047' },
@@ -137,6 +148,11 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
   }, [khata]);
 
   useEffect(() => {
+    refreshRef.current();
+    copyLayer.current?.redraw();
+  }, [sheet, alone]);
+
+  useEffect(() => {
     if (!map.current || !bases.current) return;
     const { satellite, street } = bases.current;
     (base === 'satellite' ? street : satellite).remove();
@@ -167,6 +183,9 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
         className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold">
         <Layers aria-hidden="true" className="h-4 w-4" />{base === 'satellite' ? t('Street map', 'ରାସ୍ତା ମାନଚିତ୍ର') : t('Satellite', 'ଉପଗ୍ରହ ଚିତ୍ର')}
       </button>
+      {sheet.length > 0 && <button type="button" onClick={() => setSides(value => !value)} className="inline-flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-semibold">
+        {sides ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}{sides ? t('Hide side villages', 'ପାଖ ଗ୍ରାମ ଲୁଚାନ୍ତୁ') : t('Show side villages', 'ପାଖ ଗ୍ରାମ ଦେଖାନ୍ତୁ')}
+      </button>}
       <span role="status" className="text-sm text-slate-700">
         {status || (zoom < PLOT_ZOOM - 1 && !sheet.length ? t('Zoom in to see plot outlines.', 'ପ୍ଲଟ ସୀମା ଦେଖିବାକୁ ଜୁମ୍ କରନ୍ତୁ।') : t('Tap a plot to see its details.', 'ବିବରଣୀ ପାଇଁ ପ୍ଲଟ ଉପରେ ଟାପ୍ କରନ୍ତୁ।'))}
       </span>
