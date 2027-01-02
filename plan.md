@@ -225,7 +225,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections
-**Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, in an "Office" row above the other workspaces. Draw, agree and build them one at a time. Letters is live (31 Dec).
+**Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, as ordinary workspace cards that can be rearranged (RI, 2 Jan: no separate "Office" row). Draw, agree and build them one at a time. Letters is live (31 Dec).
 
 - [ ] **1. Letters** (ପତ୍ର ପଞ୍ଜି) (live 31 Dec): register of received and sent letters; no writing here.
   - Takes over: Inward, the Outward register, and the list of finished cases waiting for a dispatch number (top of Sent).

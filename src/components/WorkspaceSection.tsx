@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, ArrowUpDown, PlusCircle } from 'lucide-react';
 import type { ModuleType } from '../types';
-import { isOffice, modules as defaultModules, officeIds, type WorkspaceId, type WorkspaceModule } from '../modules';
+import { modules as defaultModules, type WorkspaceId, type WorkspaceModule } from '../modules';
 import { useWorkspaceOrder } from '../lib/workspaceOrder';
 
 /**
@@ -25,7 +25,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
   const arranging = draft !== null;
   const shown = draft ?? [];
 
-  const start = () => { setError(''); setDraft(modules.filter(module => !isOffice(module))); };
+  const start = () => { setError(''); setDraft(modules); };
   const cancel = () => { setError(''); setDraft(null); };
 
   function move(id: WorkspaceId, step: -1 | 1) {
@@ -47,7 +47,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
     setSaving(true);
     setError('');
     try {
-      await save([...officeIds, ...draft.map(module => module.id)]);
+      await save(draft.map(module => module.id));
       setDraft(null);
     } catch (err) {
       setError((odia ? 'କ୍ରମ ସଞ୍ଚୟ ହେଲା ନାହିଁ। ' : 'The order was not saved. ') + (err instanceof Error ? err.message : String(err)));
@@ -79,11 +79,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
         </div>
   );
 
-  return (<>
-    {!arranging && <section aria-labelledby="office-heading" className="space-y-4">
-      <h2 id="office-heading" className="text-xl font-bold text-slate-900">{odia ? 'କାର୍ଯ୍ୟାଳୟ' : 'Office'}</h2>
-      {cards(modules.filter(isOffice))}
-    </section>}
+  return (
     <section aria-labelledby="workspace-heading" className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="workspace-heading" className="text-xl font-bold text-slate-900">{odia ? 'କାର୍ଯ୍ୟ ବିଭାଗ' : 'Workspaces'}</h2>
@@ -111,7 +107,7 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
             : 'Use ▲ ▼ to move a card up or down. The order is saved to your account and shows on all your devices.'}
         </p>
         <div className="flex shrink-0 flex-wrap gap-2">
-          <button type="button" onClick={() => setDraft(defaultModules.filter(module => !isOffice(module)))} disabled={saving}
+          <button type="button" onClick={() => setDraft([...defaultModules])} disabled={saving}
             className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50">
             {odia ? 'ମୂଳ କ୍ରମ' : 'Reset to default'}
           </button>
@@ -158,8 +154,8 @@ export function WorkspaceSection({ language, signedIn, onNewCase, onOpenVault, o
           })}
         </ol>
       ) : (
-        cards(modules.filter(module => !isOffice(module)))
+        cards(modules)
       )}
     </section>
-  </>);
+  );
 }

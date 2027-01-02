@@ -27,14 +27,9 @@ export const modules = [
 export type WorkspaceModule = (typeof modules)[number];
 export type WorkspaceId = WorkspaceModule['id'];
 
-/** The office's own sections: a row of their own at the top of Home, always first. */
-export const officeIds: readonly WorkspaceId[] = ['LETTERS', 'WORK_DESK'];
-export const isOffice = (module: WorkspaceModule) => officeIds.includes(module.id);
-const officeFirst = (list: WorkspaceModule[]) => [...modules.filter(isOffice), ...list.filter(module => !isOffice(module))];
-
 /**
  * Workspaces in a saved order. Unknown ids (a workspace since removed) are ignored; a workspace the saved order
- * does not list (added in a later version) is placed at its default position. The office sections always come first.
+ * does not list (added in a later version) is placed at its default position.
  */
 export function orderModules(order?: readonly string[] | null): WorkspaceModule[] {
   if (!order?.length) return [...modules];
@@ -47,7 +42,7 @@ export function orderModules(order?: readonly string[] | null): WorkspaceModule[
   modules.forEach((module, index) => {
     if (!result.includes(module)) result.splice(Math.min(index, result.length), 0, module);
   });
-  return officeFirst(result);
+  return result;
 }
 
 /** Whether an order is the same as the default one. */
