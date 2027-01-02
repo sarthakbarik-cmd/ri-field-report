@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Crosshair, Layers } from 'lucide-react';
+import { copiedLayers } from '../../lib/landSearch/villageCopy';
+import { plotTiles } from '../../lib/landSearch/plotTiles';
 import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../../lib/landSearch/orsac';
 
 const PLOT_ZOOM = 15;
@@ -24,6 +26,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
   const highlightLayer = useRef<L.GeoJSON | null>(null);
   const khataLayer = useRef<L.GeoJSON | null>(null);
   const plotsLayer = useRef<L.TileLayer.WMS | null>(null);
+  const copyLayer = useRef<L.GridLayer | null>(null);
   const you = useRef<L.CircleMarker | null>(null);
   const bases = useRef<{ satellite: L.TileLayer; street: L.TileLayer } | null>(null);
   const onPickRef = useRef(onPick);
@@ -58,9 +61,14 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
       attribution: 'Cadastral map © ORSAC 4kGeo, Govt. of Odisha',
     } as L.WMSOptions);
     plotsLayer.current = plots;
+    // Where our own copy has the plots, it is drawn instead of asking the (often slow) map service for pictures.
+    const copy = plotTiles({ minZoom: PLOT_ZOOM, maxZoom: 21 });
+    copyLayer.current = copy;
+    let copied: string[] = [];
+    void copiedLayers().then(names => { if (map.current !== m || !names.length) return; copied = names; copy.addTo(m); refreshLayers(); });
     const refreshLayers = () => {
       const b = m.getBounds();
-      const names = layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).map(l => 'revenue:' + l.layer).join(',');
+      const names = layersInView([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]).filter(l => !copied.includes(l.layer)).map(l => 'revenue:' + l.layer).join(',');
       setZoom(m.getZoom());
       if (!names) { plots.remove(); return; }
       if ((plots.wmsParams as { layers: string }).layers !== names) plots.setParams({ layers: names } as never);
@@ -92,6 +100,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, khata, on
     sheetLayer.current?.remove();
     sheetLayer.current = null;
     plotsLayer.current?.setOpacity(sheet.length ? 0.45 : 1);
+    copyLayer.current?.setOpacity(sheet.length ? 0.85 : 1);
     if (!sheet.length) return;
     sheetLayer.current = L.geoJSON(sheet as never, {
       style: { color: '#fde047', weight: 1.2, fillOpacity: 0.04, fillColor: '#fde047' },

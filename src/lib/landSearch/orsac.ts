@@ -1,6 +1,7 @@
 // ORSAC 4kGeo cadastral map service (Government of Odisha), read from the browser.
 // One layer per tahasil; plot outlines with village and plot number. No owner names.
 import layers from '../../data/orsacLayers.json';
+import { copiedLayers, copiedPlotAt, copiedVillage, copyIndex } from './villageCopy';
 
 export const ORSAC = 'https://mapserver.odisha4kgeo.in/geoserver/revenue/';
 
@@ -59,7 +60,10 @@ async function getJson(url: string, signal?: AbortSignal, wait = 20000) {
 
 /** The plot under a map point, if any. */
 export async function plotAt(lat: number, lng: number, signal?: AbortSignal): Promise<PlotFeature | null> {
-  const candidates = layersInView([lng, lat, lng, lat], 4);
+  const own = await copiedPlotAt(lat, lng).catch(() => null);
+  if (own) return own;
+  const copied = await copiedLayers();
+  const candidates = layersInView([lng, lat, lng, lat], 4).filter(l => !copied.includes(l.layer));
   if (!candidates.length) return null;
   const d = 0.00005;
   const names = candidates.map(l => 'revenue:' + l.layer).join(',');
@@ -69,7 +73,7 @@ export async function plotAt(lat: number, lng: number, signal?: AbortSignal): Pr
     info_format: 'application/json', feature_count: '1',
   });
   const json = await getJson(`${ORSAC}wms?${query}`, signal);
-  return json.features?.[0] ?? null;
+  return json.features?.[0] ? wholePlot(json.features[0]) : null;
 }
 
 /** Finds a plot's outline by village and plot number. */
@@ -109,23 +113,26 @@ export function areaAcres(feature: PlotFeature) {
   return m2 / 4046.8564224;
 }
 
-const sheetCache = new Map<string, PlotFeature[]>();
-const sheetLoads = new Map<string, Promise<PlotFeature[]>>();
+/** A village sheet and where it came from: our monthly copy, or 4K GEO itself, with the date it was read there. */
+export interface VillageSheet { features: PlotFeature[]; date: string; live: boolean }
+const sheetCache = new Map<string, VillageSheet>();
+const sheetLoads = new Map<string, Promise<VillageSheet>>();
 
-// The map service is often too busy to answer for a minute or so. A village's outlines (no owner names) are therefore
-// kept in this browser once read, and used without asking again for a month; an older copy still serves if the service fails.
+// Village outlines (no owner names) are also kept in this browser once read: until our copy has a newer one, or for a
+// month where there is no copy. An older one still serves if nothing else answers.
 const SHEET_STORE = 'land-village-sheets-v1';
 const SHEET_FRESH = 30 * 24 * 60 * 60 * 1000;
 const sheetKey = (code: string) => `/village-sheet/${code}`;
+const day = (time: number) => new Date(time).toISOString().slice(0, 10);
 
-async function savedSheet(code: string): Promise<{ features: PlotFeature[]; savedAt: number } | null> {
+async function savedSheet(code: string): Promise<VillageSheet & { savedAt: number } | null> {
   try {
     const value = await (await (await caches.open(SHEET_STORE)).match(sheetKey(code)))?.json();
-    return Array.isArray(value?.features) && value.features.length && Number.isFinite(value.savedAt) ? value : null;
+    return Array.isArray(value?.features) && value.features.length && Number.isFinite(value.savedAt) ? { date: day(value.savedAt), live: true, ...value } : null;
   } catch { return null; }   // storage is off (private browsing) or full
 }
-async function saveSheet(code: string, features: PlotFeature[]) {
-  try { await (await caches.open(SHEET_STORE)).put(sheetKey(code), Response.json({ features, savedAt: Date.now() })); } catch { /* it is read again next time */ }
+async function saveSheet(code: string, sheet: VillageSheet) {
+  try { await (await caches.open(SHEET_STORE)).put(sheetKey(code), Response.json({ ...sheet, savedAt: Date.now() })); } catch { /* it is read again next time */ }
 }
 
 /** A large request to a service that is busy on and off: wait longer, and ask once more. */
@@ -136,45 +143,73 @@ async function getSheetJson(url: string) {
   }
 }
 
-async function readSheet(district: string, tahasil: string, code: string): Promise<PlotFeature[]> {
-  const saved = await savedSheet(code);
-  if (saved && Date.now() - saved.savedAt < SHEET_FRESH) return saved.features;
-  try {
-    for (const layer of searchLayers(district, tahasil)) {
-      const query = new URLSearchParams({
-        service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'revenue:' + layer.layer, outputFormat: 'application/json',
-        srsName: 'EPSG:4326', CQL_FILTER: `revenue_village_code='${code}'`,
-        propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_name,district_name,grampanchayat_name,shape_spa',
-      });
-      const features = ((await getSheetJson(`${ORSAC}wfs?${query}`)).features ?? []) as PlotFeature[];
-      if (features.length) { await saveSheet(code, features); return features; }
-    }
-  } catch (error) {
-    if (saved) return saved.features;
-    throw error;
-  }
-  return [];
+/** A few plots come as a collection of pieces: the same as one plot with several parts. */
+function wholePlot(feature: PlotFeature): PlotFeature {
+  const shape = feature.geometry as unknown as { type: string; geometries?: { type: string; coordinates: unknown }[] };
+  if (shape?.type !== 'GeometryCollection') return feature;
+  const coordinates = (shape.geometries ?? []).flatMap(g => g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates as unknown[] : []);
+  return { ...feature, geometry: { type: 'MultiPolygon', coordinates: coordinates as number[][][][] } };
 }
 
-/** Every plot outline of one village (its "village sheet"). About 1–2 MB per village. Screens asking for the same village
- *  share one request, which carries on when a screen closes so that the next one finds it ready. */
-export async function villageSheet(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<PlotFeature[]> {
+async function readLive(district: string, tahasil: string, code: string): Promise<VillageSheet> {
+  for (const layer of searchLayers(district, tahasil)) {
+    const query = new URLSearchParams({
+      service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'revenue:' + layer.layer, outputFormat: 'application/json',
+      srsName: 'EPSG:4326', CQL_FILTER: `revenue_village_code='${code}'`,
+      propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_name,district_name,grampanchayat_name,shape_spa',
+    });
+    const features = ((await getSheetJson(`${ORSAC}wfs?${query}`)).features ?? []) as PlotFeature[];
+    if (features.length) return { features: features.map(wholePlot), date: day(Date.now()), live: true };
+  }
+  return { features: [], date: day(Date.now()), live: true };
+}
+
+async function readSheet(district: string, tahasil: string, code: string): Promise<VillageSheet> {
+  const [saved, index] = await Promise.all([savedSheet(code), copyIndex()]);
+  const copy = index?.villages[code];
+  if (saved && (copy ? saved.date >= copy.d : Date.now() - saved.savedAt < SHEET_FRESH)) return saved;
+  try {
+    const own = copy ? await copiedVillage(code).catch(() => null) : null;
+    const sheet = own ? { ...own, live: false } : await readLive(district, tahasil, code);
+    if (sheet.features.length) await saveSheet(code, sheet);
+    return sheet;
+  } catch (error) {
+    if (saved) return saved;
+    throw error;
+  }
+}
+
+function shared(load: Promise<VillageSheet>, signal?: AbortSignal): Promise<VillageSheet> {
+  if (!signal) return load;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    load.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+/** Every plot outline of one village, with its date. Screens asking for the same village share one request, which carries
+ *  on when a screen closes so that the next one finds it ready. */
+export async function villageSheetInfo(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<VillageSheet> {
   signal?.throwIfAborted();
   const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
   const ready = sheetCache.get(code);
   if (ready) return ready;
   let load = sheetLoads.get(code);
   if (!load) {
-    load = readSheet(district, tahasil, code).then(features => { sheetCache.set(code, features); return features; })
-      .finally(() => sheetLoads.delete(code));
+    load = readSheet(district, tahasil, code).then(sheet => { sheetCache.set(code, sheet); return sheet; }).finally(() => sheetLoads.delete(code));
     load.catch(() => undefined);   // the screen that asked may have closed
     sheetLoads.set(code, load);
   }
-  if (!signal) return load;
-  const running = load;
-  return new Promise((resolve, reject) => {
-    const stop = () => reject(signal.reason);
-    signal.addEventListener('abort', stop, { once: true });
-    running.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
-  });
+  return shared(load, signal);
+}
+export const villageSheet = async (district: string, tahasil: string, village: string, signal?: AbortSignal) =>
+  (await villageSheetInfo(district, tahasil, village, signal)).features;
+
+/** Reads the village from 4K GEO now, past our copy (a plot divided since the copy was made). */
+export async function liveVillageSheet(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<VillageSheet> {
+  const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
+  const sheet = await shared(readLive(district, tahasil, code), signal);
+  if (sheet.features.length) { sheetCache.set(code, sheet); await saveSheet(code, sheet); }
+  return sheet;
 }

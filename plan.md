@@ -220,6 +220,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - kept with the public map's files on GitHub; a monthly job refreshes it at night, one village at a time, and replaces a village only when the new copy looks complete;
   - the map shows the date of the copy and has "Check 4kGeo now"; outside the copy, 4kGeo is used as before;
   - order: test GitHub to 4kGeo, make the copy, RI workspace, then the public map.
+  - status 2 Jan: GitHub reaches 4kGeo (about 8 s a village); copy tool and monthly job written in champua-map (1st of the month, midnight; not pushed); first copy being made on the Mac; RI workspace ready (not live): village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy, 4kGeo only when the copy lacks the village or cannot be reached. Full copy about 27 MB (corners kept to 1 cm).
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections

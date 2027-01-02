@@ -12,7 +12,7 @@ import {
   cachedOwners, cachedPlots, fetchRoR, loadVillageOwners, loadVillagePlots, relationLabel, totalArea,
   type Holder, type KhataOwners, type Progress, type RoRRecord, type VillageRef,
 } from '../../lib/landSearch/bhulekhIndex';
-import { areaAcres, bhulekhCodes, cleanVillageName, villageSheet, type PlotFeature } from '../../lib/landSearch/orsac';
+import { areaAcres, bhulekhCodes, cleanVillageName, liveVillageSheet, villageSheet, villageSheetInfo, type PlotFeature } from '../../lib/landSearch/orsac';
 import { landMapHref } from '../../lib/landSearch/links';
 import { ScalePrintButton } from './ScalePrintButton';
 
@@ -558,6 +558,9 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
   const [sheet, setSheet] = useState<PlotFeature[]>([]);
   const [sheetState, setSheetState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
   const [sheetTry, setSheetTry] = useState(0);
+  const [sheetFrom, setSheetFrom] = useState<{ date: string; live: boolean } | null>(null);
+  const [checking, setChecking] = useState<'busy' | 'failed' | ''>('');
+  const sheetCall = useRef<AbortController | null>(null);
   const [plot, setPlot] = useState(focusPlot ?? '');
   const [highlight, setHighlight] = useState<PlotFeature[]>([]);
   const [picked, setPicked] = useState<PlotFeature | null>(null);
@@ -618,11 +621,13 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
     setSheet([]); setHighlight([]); setPicked(null); setNote(''); clearKhata();
     if (!current) { setSheetState('idle'); return; }
     const c = new AbortController();
+    sheetCall.current = c;
+    setSheetFrom(null); setChecking('');
     setSheetState('loading');
     plotIndex(current).catch(() => undefined);
-    villageSheet(current.district, current.tahasil, current.village, c.signal).then(features => {
+    villageSheetInfo(current.district, current.tahasil, current.village, c.signal).then(({ features, date, live }) => {
       if (c.signal.aborted) return;
-      setSheet(features); setSheetState('ready');
+      setSheet(features); setSheetFrom({ date, live }); setSheetState('ready');
       if (!features.length) setNote(t('This village is not in the 4kGeo map yet.', 'ଏହି ଗ୍ରାମ 4kGeo ମାନଚିତ୍ରରେ ନାହିଁ।'));
       else if (focusKhata) void showKhata(current, focusKhata);
       else if (focusPlot) findOnSheet(features, focusPlot);
@@ -630,6 +635,20 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
     return () => c.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current?.village, sheetTry]);
+
+  /** Reads the chosen village from 4kGeo itself, e.g. after a plot was divided. The sheet on screen stays if that fails. */
+  const checkLive = async () => {
+    const signal = sheetCall.current?.signal;
+    if (!current || !signal) return;
+    setChecking('busy');
+    try {
+      const { features, date, live } = await liveVillageSheet(current.district, current.tahasil, current.village, signal);
+      if (signal.aborted) return;
+      if (!features.length) { setChecking('failed'); return; }
+      setSheet(features); setSheetFrom({ date, live }); setChecking(''); setHighlight([]); setPicked(null); clearKhata();
+      setNote(t(`Read from 4kGeo now: ${features.length} plots.`, `4kGeo ରୁ ଏବେ ପଢ଼ାଗଲା: ${features.length}ଟି ପ୍ଲଟ।`));
+    } catch (e) { if (!signal.aborted && !isAbort(e)) setChecking('failed'); }
+  };
 
   const codes = bhulekhCodes(picked?.properties.revenue_village_code);
   const circleVillage = codes && codes.district === String(Number(district)) && codes.tahasil === String(Number(tahasil))
@@ -683,6 +702,10 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
         <button type="button" className="font-semibold underline" onClick={() => setSheetTry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></span>}
       {sheetState === 'ready' && sheet.length > 0 && <span className="text-sm text-slate-700">{t(`${sheet.length} plots on the sheet`, `ନକ୍ସାରେ ${sheet.length}ଟି ପ୍ଲଟ`)}</span>}
     </SearchRow> : <p className="text-sm">{t('Select a village above to open its sheet, or tap anywhere on the map.', 'ଗ୍ରାମ ନକ୍ସା ପାଇଁ ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ମାନଚିତ୍ରରେ ଟାପ୍ କରନ୍ତୁ।')}</p>}
+    {sheetState === 'ready' && sheet.length > 0 && sheetFrom && <p className="text-sm text-slate-700">{sheetFrom.live ? t('Read from 4kGeo on', '4kGeo ରୁ ପଢ଼ା ତାରିଖ') : t('Our map copy of', 'ଆମ ନକ୍ସା ନକଲର ତାରିଖ')} {sheetFrom.date.split('-').reverse().join('.')} · {checking === 'busy'
+      ? <span role="status">{t('Checking 4kGeo… this can take a minute and a half.', '4kGeo ଯାଞ୍ଚ ହେଉଛି… ଦେଢ଼ ମିନିଟ ଲାଗିପାରେ।')}</span>
+      : <button type="button" className="font-semibold underline" onClick={() => void checkLive()}>{t('Check 4kGeo now', 'ଏବେ 4kGeo ଦେଖନ୍ତୁ')}</button>}
+      {checking === 'failed' && <span className="text-red-700" role="status"> {t('4kGeo did not answer; the map shown is unchanged.', '4kGeo ଉତ୍ତର ଦେଲା ନାହିଁ; ନକ୍ସା ପୂର୍ବ ପରି ଅଛି।')}</span>}</p>}
     {note && <p className="text-sm text-amber-800" role="status">{note}</p>}
     <div ref={mapBox} className="scroll-mt-24"><Suspense fallback={<p className="text-sm">{t('Loading map…', 'ମାନଚିତ୍ର ଆସୁଛି…')}</p>}>
       <LandMap district={district} tahasil={tahasil} sheet={sheet} highlight={highlight} khata={khata?.features ?? noPlots} language={language}

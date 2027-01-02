@@ -8,6 +8,7 @@ import { $, h, svg, type Child } from './dom';
 import { cachedPlots, fetchRoR, loadVillagePlots, totalArea, type RoRRecord, type VillageRef } from '../landSearch/bhulekhIndex';
 import { normalizeNumber } from '../../utils/bhulekhRor.js';
 import { latinHint } from '../landSearch/odiaMatch';
+import { copiedLayers, copiedPlotsIn } from '../landSearch/villageCopy';
 import { ORSAC, cleanVillageName, layersInView, type PlotFeature } from '../landSearch/orsac';
 import { parseRecordedTenants, type RecordedTenant } from '../../utils/recordedTenants';
 import { anticlockwise, boxOf, corners, gap, labelPoint, largestRing, metres, openEdge, polygons, toShape, type Shape } from './shape';
@@ -54,12 +55,16 @@ export function openPrint(input: PrintInput, onClose: () => void) {
     try {
       const round = (s: Shape) => { const [w, e] = [s.box[0] - 70, s.box[2] + 70], [so, no] = [s.box[1] - 70, s.box[3] + 70], [x0, y0] = to([0, 0]), [x1, y1] = to([1, 1]), lng = (x: number) => ((x - x0) / (x1 - x0)).toFixed(6), lat = (y: number) => ((y - y0) / (y1 - y0)).toFixed(6); return [lng(w), lat(so), lng(e), lat(no)].map(Number); };
       const boxes = open.map(round), box = boxOf(boxes.flatMap(x => [[x[0], x[1]], [x[2], x[3]]]));
-      const lists = await Promise.all(layersInView(box, 4).map(async l => {
+      const take = (features: PlotFeature[]) => { beyond = features.filter(f => f.properties.revenue_village_code !== ownCode).map(f => toShape(f, to)).filter((s): s is Shape => !!s); measure(); };
+      // Our own copy first; 4K GEO is asked only when the copy leaves part of the edge open (the tahasil's border)
+      const [copied, near] = await Promise.all([copiedLayers(), copiedPlotsIn(boxes).catch(() => [] as PlotFeature[])]); if (stop.aborted) return;
+      if (near.length) { take(near); const all = [...mains, ...touching()]; if (!open.some(m => openEdge(m, all.filter(s => s !== m)))) { edge = ''; draw(); return; } }
+      const lists = await Promise.all(layersInView(box, 4).filter(l => !near.length || !copied.includes(l.layer)).map(async l => {
         const q = new URLSearchParams({ service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: `revenue:${l.layer}`, outputFormat: 'application/json', srsName: 'EPSG:4326', maxFeatures: '1000', CQL_FILTER: boxes.map(x => `BBOX(shape_spa,${x.join(',')})`).join(' OR '), propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,shape_spa' });
         const r = await fetch(`${ORSAC}wfs?${q}`, { credentials: 'omit', signal: AbortSignal.any([stop, AbortSignal.timeout(20000)]) }); if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return ((await r.json()).features ?? []) as PlotFeature[];
       }));
-      if (stop.aborted) return; beyond = lists.flat().filter(f => f.properties.revenue_village_code !== ownCode).map(f => toShape(f, to)).filter((s): s is Shape => !!s); measure(); edge = '';
+      if (stop.aborted) return; take([...near, ...lists.flat()]); edge = '';
     } catch { if (stop.aborted) return; edge = 'failed'; }
     draw();
   }
