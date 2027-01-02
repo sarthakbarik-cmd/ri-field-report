@@ -202,6 +202,13 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - the app works out the area they enclose;
   - the printed trace shows the marked points and boundary, to scale.
   - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
+- [ ] **Highlight all plots of a khata on the map** (asked 2 Jan 2027; proposed design, not yet agreed):
+  - by khata number, as shown on Bhulekh; an owner's other khatas are not joined to it;
+  - tapped plot: "Highlight all plots of khata N" under its details; khata page: "Show all plots on map";
+  - tapped plot stays orange, the khata's other plots get a second colour, the map zooms out to fit them all;
+  - a line with the number of plots and total area, and the plot numbers that are not on the map; "Clear" removes the colour;
+  - in Land Search here first; the public map (map.shopodisha.in) has its own code, so a separate yes.
+- Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections
 **Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, in an "Office" row above the other workspaces. Draw, agree and build them one at a time. Letters is live (31 Dec).
