@@ -222,7 +222,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
 - [x] **Land Search map, small refinements** (agreed, built and live 2 Jan 2027):
   - print buttons together under the tapped plot: "Print this plot" and, when the khata has more than one plot, "Print all plots (n)";
   - only the chosen village's plots and numbers show; "Show side villages" brings back the others (lines and numbers), off again for each village. With no village chosen, all show. The print still draws the touching plots of the next village.
-- Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
+- Closed 2 Jan: the faster letter-reading settings are not needed; received letters are typed (section 7).
 
 ## 7. Office Desk replaced by four sections
 **Final (RI, 31 Dec):** Office Desk goes away. Four sections of their own on Home, as ordinary workspace cards that can be rearranged (RI, 2 Jan: no separate "Office" row). Draw, agree and build them one at a time. Letters is live (31 Dec).
@@ -240,12 +240,11 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
     - The same colours in Office diary and Calendar. Sent letters: only "Waiting for reply" where an answer is due by a date.
   - **Add received letter, final (RI, 31 Dec):** one page, letter preview beside the form (above it on a phone, with a hide button).
     - Choose a PDF or photo: the preview opens on the device, with zoom, rotate and pages. Nothing is sent just to show it. A file is optional.
-    - "Read with Gemini" fills the form, or type while looking at the letter. If reading fails, the same form stays open for typing and the file is kept.
+    - **Typed by hand, no Gemini** (RI, 2 Jan 2027; built, not pushed yet): sender (suggested from earlier letters), letter no., letter date, subject, received date, due date; category and "For information only" under "More details". The copy is kept in Google Drive as before.
     - Three dates only: letter date (optional), received date (today by default), due date. No separate meetings and hearings box here.
     - Due date: the one in the letter, otherwise 7 working days from the day after receipt, skipping Sundays, 2nd and 4th Saturdays and government holidays (optional holidays count as working days). It says when it was set automatically and can be changed.
     - "For information only": no due date, straight to Done.
     - Only the due date shows as work on the calendar; the daily received and sent counts stay.
-    - Gemini: one fixed stable Flash model (3.8 Flash suggested), a second stable one if it is busy, then typing. Compare them on made-up Odia letters first. No Pro model for now (preview, paid only).
     - The holiday list covers 2026 and 2027 only: add 2028 when it is notified.
   - Confirmed (RI, 31 Dec) and built: one search box on both lists with year, category and dates under "Filter"; changing the due date after filing; Sent list with cases waiting for a number and "Reserve a number"; Drive connection in settings, scan link buttons under "More".
 - [ ] **2. Write a letter** (ପତ୍ର ଲେଖନ୍ତୁ): blank letter, sample and prefilled letters, drafts, print and issue; no registers here.
@@ -257,7 +256,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - Counts each day: Column 2, Column 2 camp, Demarcation, Legal Heir, G Form, disaster damage, letters, office diary.
   - Not needed: pre-settlement mutation, LRMS and eDistrict forwarding. Farmer Land Share: proposed to leave out.
   - Google Calendar: later.
-- [ ] **Gemini only for received letters** (RI, 31 Dec; app and server live 31 Dec: Gemini 3.8 Flash, 3.6 Flash as backup; first test: 3.8 too slow, backup misread digits on a tilted photo; faster settings built, not deployed; model comparison on made-up Odia letters still to do): stop using it for pasted outgoing letters and for blanks in a new format; the app's own reading stays there.
+- [x] **No Gemini for letters at all** (RI, 2 Jan 2027): the 31 Dec test was too slow and misread digits. The server function readIncomingLetter stays there unused; the app no longer calls it. Delete it and its key only if the RI asks.
 - **Changing over:** Office Desk stays until its last section is ready; each old tab goes as its new section goes live. Old links open the matching new section. Saved letters, tasks and dates are not moved or deleted.
 
 ## 8. Later

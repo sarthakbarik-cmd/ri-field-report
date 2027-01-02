@@ -7,7 +7,7 @@ import { db } from '../../../lib/firebase';
 import { guardedLeave, useNavKey } from '../../../lib/navigation';
 import { dispatchDate, watchDispatch } from '../../../services/dispatchRegister';
 import type { DispatchEntry } from '../../../services/dispatchRegister';
-import { inwardLabel, readIncomingText, watchIncoming } from '../../../services/incomingLetters';
+import { knownSenders, inwardLabel, readIncomingText, watchIncoming } from '../../../services/incomingLetters';
 import type { IncomingLetter } from '../../../services/incomingLetters';
 import { watchDemarcations } from '../../../services/demarcations';
 import type { Demarcation } from '../../../services/demarcations';
@@ -120,7 +120,7 @@ export function LettersWorkspace({ language, profile, target, onHome, onWrite, o
     {settings && <DriveSettings uid={uid} drive={drive} t={t} />}
     {!settings && tab === 'received' && <DriveWarning drive={drive} t={t} onSettings={() => setSettings(true)} />}
     {drive.note && <p role="status" className="text-sm text-slate-700">{drive.note}</p>}
-    {tab === 'received' && (adding ? <AddLetter uid={uid} t={t} categories={categories} driveConnected={Boolean(drive.status?.connected)} onClose={() => guardedLeave(() => setAdding(false))} onSaved={(letter, file) => {
+    {tab === 'received' && (adding ? <AddLetter uid={uid} t={t} senders={knownSenders(letters ?? [])} categories={categories} driveConnected={Boolean(drive.status?.connected)} onClose={() => guardedLeave(() => setAdding(false))} onSaved={(letter, file) => {
       setSaved(letter);
       setAdding(false);
       drive.setNote('');

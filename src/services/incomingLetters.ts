@@ -1,6 +1,5 @@
 import { collection, doc, getDoc, onSnapshot, runTransaction, writeBatch } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
-import { app, auth, db } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import type { LetterDate } from './dispatchRegister';
 
 export type IncomingDetails = {
@@ -14,11 +13,6 @@ export type IncomingDetails = {
   nextStep?: string;
   /** What the letter is about, for filing (shared with outgoing letters and formats). */
   category?: string;
-};
-
-/** What Gemini read from a letter: register fields only (no transcription is kept). */
-export type IncomingReading = Omit<IncomingDetails, 'received' | 'nextStep'> & {
-  summary: string; language: 'or' | 'en' | 'mixed'; pages: number; unclear: boolean;
 };
 
 export type IncomingLetter = IncomingDetails & {
@@ -74,7 +68,7 @@ export async function needsPaperInward(uid: string, year: string) {
  * Saves a received letter with the next inward number. No text copy is kept: the scan goes to Google Drive.
  * Saving twice with the same id returns the first save.
  */
-export async function saveIncoming(uid: string, id: string, details: IncomingDetails, extra: { summary?: string; unclear?: boolean; dueAuto: boolean; infoOnly: boolean; today: string },
+export async function saveIncoming(uid: string, id: string, details: IncomingDetails, extra: { dueAuto: boolean; infoOnly: boolean; today: string },
   lastPaperNumber: number | null) {
   if (!details.sender.trim() || !details.subject.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(details.received)) {
     throw new Error('Enter the sender, subject and received date.');
@@ -95,7 +89,7 @@ export async function saveIncoming(uid: string, id: string, details: IncomingDet
     if (extra.infoOnly) clean.due = '';
     const record: IncomingLetter = {
       ...clean, id, inward: { year, number: last + 1 }, savedAt: new Date().toISOString(),
-      summary: extra.summary?.trim() ?? '', textSource: 'none', textLength: 0, unclear: Boolean(extra.unclear),
+      textSource: 'none', textLength: 0,
       dueAuto: extra.dueAuto && !extra.infoOnly, ...(extra.infoOnly ? { infoOnly: true, doneOn: extra.today } : {}),
     };
     transaction.set(counterRef, { lastNumber: last + 1 });
@@ -177,6 +171,16 @@ export async function readIncomingLetter(uid: string, id: string) {
   return snapshot.exists() ? { ...snapshot.data(), id } as IncomingLetter : undefined;
 }
 
+/** Offices letters came from, the most frequent first (for the sender box of a new letter). */
+export function knownSenders(rows: readonly IncomingLetter[]) {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const sender = row.sender?.replace(/\s+/g, ' ').trim();
+    if (sender) counts.set(sender, (counts.get(sender) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 60).map(([sender]) => sender);
+}
+
 /** A Drive upload started before text copies that never finished: close it with an inward number and no copy. */
 export function closePendingDriveLetter(uid: string, row: IncomingLetter, lastPaperNumber: number | null) {
   const ref = doc(incoming(uid), row.id);
@@ -193,33 +197,6 @@ export function closePendingDriveLetter(uid: string, row: IncomingLetter, lastPa
     transaction.set(counterRef, { lastNumber: last + 1 });
     transaction.update(ref, { inward: { year, number: last + 1 }, textSource: 'none', textLength: 0, savedAt: new Date().toISOString() });
   });
-}
-
-type ReadRequest = { mimeType: string; base64: string; categories?: string[] };
-const readLetter = httpsCallable<ReadRequest, unknown>(
-  getFunctions(app, 'asia-south1'), 'readIncomingLetter', { timeout: 130_000 },
-);
-
-/** Gemini's message as a plain error; a function not deployed yet or a server fault says reading is unavailable. */
-function readingError(error: unknown) {
-  const code = String((error as { code?: string }).code ?? '');
-  const message = error instanceof Error ? error.message : String(error);
-  if (code === 'functions/not-found' || (code === 'functions/internal' && /^internal$/i.test(message))) {
-    return new Error('Letter reading is not available yet. Fill in the details by hand.');
-  }
-  return new Error(message || 'The letter could not be read. Fill in the details by hand.');
-}
-
-/** Asks Gemini (through the app's Cloud Function) to read a letter. The file is not stored. */
-export async function readIncomingWithGemini(file: Blob, mimeType: string, categories: string[] = []) {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  try {
-    return (await readLetter({ mimeType, base64: btoa(binary), categories: categories.slice(0, 60) })).data as IncomingReading & { category?: string };
-  } catch (error) {
-    throw readingError(error);
-  }
 }
 
 export function matchIncomingReference(reference: string, rows: IncomingLetter[]) {

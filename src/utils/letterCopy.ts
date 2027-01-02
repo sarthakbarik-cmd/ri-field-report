@@ -154,34 +154,3 @@ export async function shrinkLetterCopy(file: File, progress?: (message: string) 
   }
   return out.save();
 }
-
-/** Letters sent for reading: up to 10 pages and 7 MB (the function's limits). */
-export const READ_MAX_PAGES = 10;
-const READ_MAX_BYTES = 7 * 1024 * 1024;
-const READ_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
-
-/**
- * Gets a received letter ready to send for reading. Small files go as they are; larger ones are redrawn at
- * 200 dpi grayscale (about 600 KB a page). Nothing here is stored.
- */
-export async function prepareLetterForReading(file: File, progress?: (message: string) => void): Promise<{ blob: Blob; mimeType: string }> {
-  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
-  if (!isPdf && !file.type.startsWith('image/')) throw new Error('Choose a PDF or a photo of the letter.');
-  if (!file.size) throw new Error('The chosen file is empty.');
-  if (isPdf) {
-    let pages: number;
-    try {
-      const pdf = await getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
-      pages = pdf.numPages;
-      await pdf.destroy();
-    } catch {
-      throw new Error('Could not read this PDF. Choose a readable PDF without a password.');
-    }
-    if (pages > READ_MAX_PAGES) throw new Error(`Choose a letter of up to ${READ_MAX_PAGES} pages.`);
-    if (file.size <= READ_MAX_BYTES) return { blob: file, mimeType: 'application/pdf' };
-  } else if (READ_TYPES.has(file.type) && file.size <= READ_MAX_BYTES) {
-    return { blob: file, mimeType: file.type };
-  }
-  const pdf = await shrinkLetterCopy(file, progress, { dpi: 200, pageBytes: 600 * 1024, maxPages: READ_MAX_PAGES });
-  return { blob: new Blob([pdf], { type: 'application/pdf' }), mimeType: 'application/pdf' };
-}

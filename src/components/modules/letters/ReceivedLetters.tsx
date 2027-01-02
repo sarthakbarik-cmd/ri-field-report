@@ -18,7 +18,7 @@ type Folder = 'all' | LetterState;
 const PAGE = 50;
 /** Letters filed before the Drive scans keep their text copy; newer ones have only the scan. */
 const hasText = (row: IncomingLetter) => Boolean(row.inward && row.textSource && row.textSource !== 'none');
-const isDemarcationLetter = (row: IncomingLetter) => /demarc|ସୀମା|ମାପ/iu.test(`${row.subject} ${row.summary ?? ''}`);
+const isDemarcationLetter = (row: IncomingLetter) => /demarc|ସୀମା|ମାପ/iu.test(`${row.subject} ${row.category ?? ''} ${row.summary ?? ''}`);
 
 const look: Record<LetterState, { row: string; word: string }> = {
   overdue: { row: 'border-l-rose-600 bg-rose-50', word: 'text-rose-800' },
