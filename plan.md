@@ -240,7 +240,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
     - The same colours in Office diary and Calendar. Sent letters: only "Waiting for reply" where an answer is due by a date.
   - **Add received letter, final (RI, 31 Dec):** one page, letter preview beside the form (above it on a phone, with a hide button).
     - Choose a PDF or photo: the preview opens on the device, with zoom, rotate and pages. Nothing is sent just to show it. A file is optional.
-    - **Typed by hand, no Gemini** (RI, 2 Jan 2027; built, not pushed yet): sender (suggested from earlier letters), letter no., letter date, subject, received date, due date; category and "For information only" under "More details". The copy is kept in Google Drive as before.
+    - **Typed by hand, no Gemini** (RI, 2 Jan 2027; live 2 Jan): sender (suggested from earlier letters), letter no., letter date, subject, received date, due date; category and "For information only" under "More details". The copy is kept in Google Drive as before.
     - Three dates only: letter date (optional), received date (today by default), due date. No separate meetings and hearings box here.
     - Due date: the one in the letter, otherwise 7 working days from the day after receipt, skipping Sundays, 2nd and 4th Saturdays and government holidays (optional holidays count as working days). It says when it was set automatically and can be changed.
     - "For information only": no due date, straight to Done.
