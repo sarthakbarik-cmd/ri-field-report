@@ -7,12 +7,14 @@ import { ORSAC, layersInView, plotAt, tahasilBox, type PlotFeature } from '../..
 const PLOT_ZOOM = 15;
 
 /** Satellite / street map with 4kGeo plot outlines. A chosen village's sheet is drawn on top and can be tapped. */
-export default function LandMap({ district, tahasil, sheet, highlight, onPick, language }: {
+export default function LandMap({ district, tahasil, sheet, highlight, khata, onPick, language }: {
   district: string; tahasil: string; language: 'en' | 'or';
   /** All plots of the chosen village (drawn bright, tappable). */
   sheet: PlotFeature[];
   /** Plot(s) to outline in yellow and zoom to. */
   highlight: PlotFeature[];
+  /** All plots of one khata, in blue under the chosen plot. */
+  khata: PlotFeature[];
   onPick: (feature: PlotFeature | null) => void;
 }) {
   const t = (en: string, or: string) => language === 'or' ? or : en;
@@ -20,6 +22,7 @@ export default function LandMap({ district, tahasil, sheet, highlight, onPick, l
   const map = useRef<L.Map | null>(null);
   const sheetLayer = useRef<L.GeoJSON | null>(null);
   const highlightLayer = useRef<L.GeoJSON | null>(null);
+  const khataLayer = useRef<L.GeoJSON | null>(null);
   const plotsLayer = useRef<L.TileLayer.WMS | null>(null);
   const you = useRef<L.CircleMarker | null>(null);
   const bases = useRef<{ satellite: L.TileLayer; street: L.TileLayer } | null>(null);
@@ -94,7 +97,9 @@ export default function LandMap({ district, tahasil, sheet, highlight, onPick, l
       style: { color: '#fde047', weight: 1.2, fillOpacity: 0.04, fillColor: '#fde047' },
       onEachFeature: (feature, layer) => layer.on('click', event => { L.DomEvent.stopPropagation(event); onPickRef.current(feature as unknown as PlotFeature); }),
     }).addTo(m);
-    if (!highlight.length) m.fitBounds(sheetLayer.current.getBounds(), { padding: [20, 20] });
+    khataLayer.current?.bringToFront();
+    highlightLayer.current?.bringToFront();
+    if (!highlight.length && !khata.length) m.fitBounds(sheetLayer.current.getBounds(), { padding: [20, 20] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet]);
 
@@ -105,8 +110,22 @@ export default function LandMap({ district, tahasil, sheet, highlight, onPick, l
     highlightLayer.current = null;
     if (!highlight.length) return;
     highlightLayer.current = L.geoJSON(highlight as never, { interactive: false, style: { color: '#f97316', weight: 4, fillColor: '#f97316', fillOpacity: 0.2 } }).addTo(m);
-    m.fitBounds(highlightLayer.current.getBounds(), { maxZoom: 18, padding: [40, 40] });
+    // While a khata is shown, tapping a plot already in view must not zoom away from the rest of it.
+    const bounds = highlightLayer.current.getBounds();
+    if (!khata.length || !m.getBounds().contains(bounds)) m.fitBounds(bounds, { maxZoom: 18, padding: [40, 40] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlight]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!m) return;
+    khataLayer.current?.remove();
+    khataLayer.current = null;
+    if (!khata.length) return;
+    khataLayer.current = L.geoJSON(khata as never, { interactive: false, style: { color: '#38bdf8', weight: 3, fillColor: '#2563eb', fillOpacity: 0.4 } }).addTo(m);
+    highlightLayer.current?.bringToFront();
+    m.fitBounds(khataLayer.current.getBounds(), { maxZoom: 18, padding: [40, 40] });
+  }, [khata]);
 
   useEffect(() => {
     if (!map.current || !bases.current) return;

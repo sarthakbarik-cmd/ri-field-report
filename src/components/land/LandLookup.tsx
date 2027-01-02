@@ -1,7 +1,7 @@
 // The one land lookup used across the site: Land Search page and every module that needs Bhulekh.
 // Tabs: 1 Khata · 2 Plot · 3 Village · 4 Owner name · 5 Map. Every tab ends in a khata, shown in one result card.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink, Hash, Map as MapIcon, MapPin, RefreshCw, Search, Square, UserSearch, FileText } from 'lucide-react';
+import { ExternalLink, Hash, Highlighter, Map as MapIcon, MapPin, RefreshCw, Search, Square, UserSearch, FileText } from 'lucide-react';
 import type { RecordedTenant, RIProfile } from '../../types';
 import { fetchBhulekhKhatas } from '../../utils/bhulekhLocations.js';
 import { readBhulekhTenants } from '../../utils/bhulekhCorrection';
@@ -105,7 +105,7 @@ export function LandLookup(props: LandLookupProps) {
   const [tab, setTab] = useState<LandTab>(props.initialTab ?? (purpose === 'verifiedPlot' ? 'plot' : 'khata'));
   // The khata to show in the result card, from whichever tab found it.
   const [chosen, setChosen] = useState<{ village: string; khata: string; plot?: string; auto: boolean } | null>(null);
-  const [mapFocus, setMapFocus] = useState<{ village: string; plot?: string } | null>(initialPlot && village ? { village, plot: initialPlot } : null);
+  const [mapFocus, setMapFocus] = useState<{ village: string; plot?: string; khata?: RoRRecord } | null>(initialPlot && village ? { village, plot: initialPlot } : null);
 
   if (!jurisdiction) return <div className="rounded-xl border bg-white/80 p-3 text-sm">
     {onProfile ? <button type="button" className="font-semibold underline" onClick={onProfile}>{t('Set your RI circle in Profile Settings to search land', 'ଜମି ଖୋଜିବାକୁ ପ୍ରୋଫାଇଲରେ ରାଜସ୍ୱ ମଣ୍ଡଳ ବାଛନ୍ତୁ')}</button>
@@ -119,6 +119,8 @@ export function LandLookup(props: LandLookupProps) {
     if (page) { setVillage(code); setMapFocus({ village: code, plot }); setTab('map'); }
     else window.open(landMapHref({ district: jurisdiction.districtCode, tahasil: jurisdiction.tahasilCode, village: code, plot }), '_blank', 'noopener');
   };
+
+  const showKhataOnMap = (code: string, khata: RoRRecord) => { setVillage(code); setMapFocus({ village: code, khata }); setTab('map'); };
 
   const tabs: [LandTab, string, typeof Search][] = [
     ['khata', t('Khata', 'ଖତିୟାନ'), FileText], ['plot', t('Plot', 'ପ୍ଲଟ'), Hash], ['village', t('Village', 'ଗ୍ରାମ'), MapPin],
@@ -145,12 +147,12 @@ export function LandLookup(props: LandLookupProps) {
     </div>
 
     <div role="tabpanel">
-      {tab === 'khata' && <KhataTab {...props} current={current} chosen={chosen} initialKhata={initialKhata} showOnMap={showOnMap} />}
+      {tab === 'khata' && <KhataTab {...props} current={current} chosen={chosen} initialKhata={initialKhata} showOnMap={showOnMap} showKhataOnMap={showKhataOnMap} />}
       {tab === 'plot' && <PlotTab current={current} language={language} initialPlot={initialPlot} autoFocus={props.focusPlot && !!village} onChoose={choose} onPending={purpose === 'verifiedPlot' ? props.onPending : undefined} />}
       {tab === 'village' && <VillageTab villages={villages} language={language} onPick={code => { setVillage(code); setChosen(null); setTab('khata'); }} />}
       {tab === 'owner' && <OwnerTab current={current} circle={villages.map(v => ref(v.code))} language={language} onChoose={choose} />}
       {tab === 'map' && <MapTab district={jurisdiction.districtCode} tahasil={jurisdiction.tahasilCode} current={current} circle={villages} profile={profile}
-        focusPlot={mapFocus && mapFocus.village === village ? mapFocus.plot : undefined} language={language} onChoose={choose} />}
+        focusPlot={mapFocus?.village === village ? mapFocus.plot : undefined} focusKhata={mapFocus?.village === village ? mapFocus.khata : undefined} language={language} onChoose={choose} />}
     </div>
   </div>;
 }
@@ -159,6 +161,7 @@ export function LandLookup(props: LandLookupProps) {
 function KhataTab(props: LandLookupProps & {
   current: VillageRef | null; chosen: { village: string; khata: string; plot?: string; auto: boolean } | null; initialKhata: string;
   showOnMap: (village: string, plot?: string) => void;
+  showKhataOnMap: (village: string, khata: RoRRecord) => void;
 }) {
   const { current, chosen, language, purpose } = props;
   const t = useT(language);
@@ -249,6 +252,7 @@ function KhataTab(props: LandLookupProps & {
 function ResultCard(props: LandLookupProps & {
   village: VillageRef; record: RoRRecord; highlightPlot?: string; pending: boolean; onRefresh: () => void;
   showOnMap: (village: string, plot?: string) => void;
+  showKhataOnMap: (village: string, khata: RoRRecord) => void;
 }) {
   const { village, record, highlightPlot, language, purpose, profile } = props;
   const t = useT(language);
@@ -367,7 +371,8 @@ function ResultCard(props: LandLookupProps & {
     {area && <p className="text-sm">{t('Total of plot rows (acres)', 'ପ୍ଲଟଗୁଡ଼ିକର ମୋଟ ରକବା (ଏକର)')} · {area}</p>}
     {props.page && record.rows.length > 0 && <div className="flex flex-wrap gap-2">
       <ScalePrintButton profile={profile} language={language} village={village} plots={[...new Set(record.rows.map(row => row.plot))]} khata={{ no: record.khata, record }}
-        label={t('Print all plots of this khata', 'ଏହି ଖତିୟାନର ସମସ୍ତ ପ୍ଲଟ ପ୍ରିଣ୍ଟ')} className={secondary} /></div>}
+        label={t('Print all plots of this khata', 'ଏହି ଖତିୟାନର ସମସ୍ତ ପ୍ଲଟ ପ୍ରିଣ୍ଟ')} className={secondary} />
+      <button type="button" className={secondary} onClick={() => props.showKhataOnMap(village.village, record)}><MapIcon aria-hidden="true" className="h-3.5 w-3.5" />{t('Show all plots on map', 'ସମସ୍ତ ପ୍ଲଟ ମାନଚିତ୍ରରେ ଦେଖନ୍ତୁ')}</button></div>}
     {plotUse && !record.rows.length && <p className="text-sm text-amber-800" role="status">{t('The plot rows (kisam and area) could not be read from Bhulekh just now. Press Refresh to try again.', 'ପ୍ଲଟ ବିବରଣୀ (କିସମ ଓ ରକବା) ବର୍ତ୍ତମାନ ଭୂଲେଖରୁ ପଢ଼ିହେଲା ନାହିଁ। ପୁଣି ଆଣନ୍ତୁ ଦବାନ୍ତୁ।')}</p>}
     {!record.complete && record.rows.length > 0 && <p className="text-sm text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
     {message && <p className="text-sm text-emerald-900" role="status">{message}</p>}
@@ -541,8 +546,12 @@ function OwnerTab({ current, circle, language, onChoose }: {
  *  when its sheet opens, so later taps only need one RoR read. */
 type PlotIndex = { plots: Map<string, string[]>; failed: string[] };
 type PlotDetail = { khata: string; record: RoRRecord; row?: Plot; rows: number };
-function MapTab({ district, tahasil, current, circle, profile, focusPlot, language, onChoose }: {
-  profile: RIProfile; district: string; tahasil: string; current: VillageRef | null; circle: { code: string; name: string }[]; focusPlot?: string; language: Lang;
+type KhataOnMap = { village: VillageRef; record: RoRRecord; features: PlotFeature[]; state: 'loading' | 'ready' | 'error' };
+const noPlots: PlotFeature[] = [];
+const sameVillage = (a: VillageRef, b: VillageRef) => a.district === b.district && a.tahasil === b.tahasil && a.village === b.village;
+const plotNumbers = (record: RoRRecord) => [...new Set(record.rows.map(row => row.plot))];
+function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusKhata, language, onChoose }: {
+  profile: RIProfile; district: string; tahasil: string; current: VillageRef | null; circle: { code: string; name: string }[]; focusPlot?: string; focusKhata?: RoRRecord; language: Lang;
   onChoose: (village: string, khata: string, plot: string) => void;
 }) {
   const t = useT(language);
@@ -551,6 +560,9 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
   const [plot, setPlot] = useState(focusPlot ?? '');
   const [highlight, setHighlight] = useState<PlotFeature[]>([]);
   const [picked, setPicked] = useState<PlotFeature | null>(null);
+  const [khata, setKhata] = useState<KhataOnMap | null>(null);
+  const khataCall = useRef(0);
+  const mapBox = useRef<HTMLDivElement>(null);
   const [indexProgress, setIndexProgress] = useState<(Progress & { village: string }) | null>(null);
   const [details, setDetails] = useState<{ state: 'loading' | 'ready' | 'error'; items: PlotDetail[]; message?: string } | null>(null);
   const [retry, setRetry] = useState(0);
@@ -559,7 +571,11 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
   const loads = useRef(new Map<string, Promise<PlotIndex>>());
   const rorCache = useRef(new Map<string, RoRRecord>());
   const life = useRef(new AbortController());
-  useEffect(() => () => life.current.abort(), []);
+  useEffect(() => {
+    // React's development double mount stops the first controller; start a fresh one.
+    if (life.current.signal.aborted) life.current = new AbortController();
+    return () => life.current.abort();
+  }, []);
 
   const plotIndex = (v: VillageRef): Promise<PlotIndex> => {
     const cached = cachedPlots(v);
@@ -582,8 +598,23 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
     setNote(hits.length ? '' : t(`Plot ${wanted} is not on this village sheet.`, `ପ୍ଲଟ ${wanted} ଏହି ଗ୍ରାମ ନକ୍ସାରେ ନାହିଁ।`));
   };
 
+  const clearKhata = () => { khataCall.current++; setKhata(null); };
+  /** Colours every plot of a khata. The plot may be in a village whose sheet is not open yet, so its sheet is read here. */
+  const showKhata = async (v: VillageRef, record: RoRRecord) => {
+    const call = ++khataCall.current;
+    const show = (state: KhataOnMap['state'], features = noPlots) => {
+      if (call === khataCall.current && !life.current.signal.aborted) setKhata({ village: v, record, features, state });
+    };
+    show('loading');
+    mapBox.current?.scrollIntoView({ block: 'nearest' });
+    try {
+      const wanted = new Set(plotNumbers(record));
+      show('ready', (await villageSheet(v.district, v.tahasil, v.village, life.current.signal)).filter(f => wanted.has(f.properties.revenue_plot ?? '')));
+    } catch { show('error'); }
+  };
+
   useEffect(() => {
-    setSheet([]); setHighlight([]); setPicked(null); setNote('');
+    setSheet([]); setHighlight([]); setPicked(null); setNote(''); clearKhata();
     if (!current) { setSheetState('idle'); return; }
     const c = new AbortController();
     setSheetState('loading');
@@ -592,6 +623,7 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
       if (c.signal.aborted) return;
       setSheet(features); setSheetState('ready');
       if (!features.length) setNote(t('This village is not in the 4kGeo map yet.', 'ଏହି ଗ୍ରାମ 4kGeo ମାନଚିତ୍ରରେ ନାହିଁ।'));
+      else if (focusKhata) void showKhata(current, focusKhata);
       else if (focusPlot) findOnSheet(features, focusPlot);
     }).catch(e => { if (!isAbort(e)) { setSheetState('error'); setNote(t('The village sheet could not be loaded from 4kGeo.', '4kGeo ରୁ ଗ୍ରାମ ନକ୍ସା ଆସିଲା ନାହିଁ।')); } });
     return () => c.abort();
@@ -649,10 +681,11 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
       {sheetState === 'ready' && sheet.length > 0 && <span className="text-sm text-slate-700">{t(`${sheet.length} plots on the sheet`, `ନକ୍ସାରେ ${sheet.length}ଟି ପ୍ଲଟ`)}</span>}
     </SearchRow> : <p className="text-sm">{t('Select a village above to open its sheet, or tap anywhere on the map.', 'ଗ୍ରାମ ନକ୍ସା ପାଇଁ ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ମାନଚିତ୍ରରେ ଟାପ୍ କରନ୍ତୁ।')}</p>}
     {note && <p className="text-sm text-amber-800" role="status">{note}</p>}
-    <Suspense fallback={<p className="text-sm">{t('Loading map…', 'ମାନଚିତ୍ର ଆସୁଛି…')}</p>}>
-      <LandMap district={district} tahasil={tahasil} sheet={sheet} highlight={highlight} language={language}
+    <div ref={mapBox} className="scroll-mt-24"><Suspense fallback={<p className="text-sm">{t('Loading map…', 'ମାନଚିତ୍ର ଆସୁଛି…')}</p>}>
+      <LandMap district={district} tahasil={tahasil} sheet={sheet} highlight={highlight} khata={khata?.features ?? noPlots} language={language}
         onPick={feature => { setPicked(feature); setHighlight(feature ? [feature] : []); setNote(''); }} />
-    </Suspense>
+    </Suspense></div>
+    {khata && <KhataOnMapCard khata={khata} profile={profile} language={language} onClear={clearKhata} onRetry={() => void showKhata(khata.village, khata.record)} />}
     {p && <div className="space-y-3 rounded-xl border-2 border-emerald-600 bg-white p-3 text-sm" aria-live="polite">
       <div>
         <p className="text-base font-bold">{t('Plot', 'ପ୍ଲଟ')} {p.revenue_plot} · {villageRef ? <span lang="or">{villageRef.villageName}</span> : cleanVillageName(p.revenue_village_name)}</p>
@@ -668,7 +701,9 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
         : details?.state === 'error' ? <p className="text-red-700" role="status">{details.message}{' '}
           <button type="button" className="font-semibold underline" onClick={() => setRetry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>
         : details?.items.map(item => <PlotKhataDetail key={item.khata} item={item} village={villageRef} plot={plotNo} language={language} many={details.items.length > 1}
-          onOpen={() => onChoose(villageRef.village, item.khata, plotNo)} />)}
+          onOpen={() => onChoose(villageRef.village, item.khata, plotNo)}
+          shown={khata?.record.khata === item.khata && sameVillage(khata.village, villageRef)}
+          onHighlight={() => void showKhata(villageRef, item.record)} onClear={clearKhata} />)}
       {villageRef && plotNo && picked && details && details.state !== 'loading' && <div className="flex flex-wrap gap-2 border-t pt-3">
         <ScalePrintButton profile={profile} language={language} village={villageRef} plots={picked} known={details.items}
           label={t('Print to scale', 'ସ୍କେଲରେ ପ୍ରିଣ୍ଟ')} className={primary} /></div>}
@@ -676,8 +711,43 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, langua
   </div>;
 }
 
-function PlotKhataDetail({ item, village, plot, language, many, onOpen }: {
+/** What the blue plots are: the khata, its count and area, and the plots the map does not have. */
+function KhataOnMapCard({ khata: { village, record, features, state }, profile, language, onClear, onRetry }: {
+  khata: KhataOnMap; profile: RIProfile; language: Lang; onClear: () => void; onRetry: () => void;
+}) {
+  const t = useT(language);
+  const numbers = plotNumbers(record);
+  const onMap = new Set(features.map(f => f.properties.revenue_plot));
+  const missing = numbers.filter(number => !onMap.has(number));
+  const found = numbers.length - missing.length;
+  const area = totalArea(record);
+  return <div className="space-y-2 rounded-xl border-2 border-sky-500 bg-white p-3 text-sm" data-khata-map>
+    <p className="text-base font-bold"><span aria-hidden="true" className="mr-2 inline-block h-3.5 w-3.5 rounded-sm border-2 border-sky-400 bg-blue-600/50 align-[-1px]" />
+      {t('Khata', 'ଖତିୟାନ')} {record.khata} · <span lang="or">{village.villageName}</span></p>
+    <p>{t(`${numbers.length} plot${numbers.length === 1 ? '' : 's'} in the RoR`, `ଖତିୟାନରେ ${numbers.length}ଟି ପ୍ଲଟ`)}{area && ` · ${area} ${t('acres', 'ଏକର')}`}</p>
+    <div role="status">
+      {state === 'loading' ? <p>{t('Loading the village sheet…', 'ଗ୍ରାମ ନକ୍ସା ଆସୁଛି…')}</p>
+        : state === 'error' ? <p className="text-red-700">{t('The village sheet could not be loaded from 4kGeo.', '4kGeo ରୁ ଗ୍ରାମ ନକ୍ସା ଆସିଲା ନାହିଁ।')}{' '}
+          <button type="button" className="font-semibold underline" onClick={onRetry}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></p>
+        : <>
+          <p>{found ? t(`${found} shown in blue on the map.`, `${found}ଟି ମାନଚିତ୍ରରେ ନୀଳ ରଙ୍ଗରେ ଅଛି।`) : t('None of the plots of this khata are on the 4kGeo map.', 'ଏହି ଖତିୟାନର କୌଣସି ପ୍ଲଟ 4kGeo ମାନଚିତ୍ରରେ ନାହିଁ।')}</p>
+          {found > 0 && missing.length > 0 && <p className="text-amber-800">{t('Not on the map: ', 'ମାନଚିତ୍ରରେ ନାହିଁ: ')}{missing.slice(0, 30).join(', ')}
+            {missing.length > 30 && t(` and ${missing.length - 30} more`, ` ଓ ଆଉ ${missing.length - 30}ଟି`)}</p>}
+        </>}
+    </div>
+    {!record.complete && <p className="text-amber-800">{t('Check the official RoR for any missing plot particulars.', 'ଅନୁପଲବ୍ଧ ପ୍ଲଟ ବିବରଣୀ ପାଇଁ ସରକାରୀ ଖତିୟାନ ଦେଖନ୍ତୁ।')}</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={secondary} onClick={onClear}>{t('Clear highlight', 'ରଙ୍ଗ ହଟାନ୍ତୁ')}</button>
+      {found > 0 && <ScalePrintButton profile={profile} language={language} village={village} plots={numbers} khata={{ no: record.khata, record }}
+        label={t('Print all plots of this khata', 'ଏହି ଖତିୟାନର ସମସ୍ତ ପ୍ଲଟ ପ୍ରିଣ୍ଟ')} className={secondary} />}
+    </div>
+  </div>;
+}
+
+function PlotKhataDetail({ item, village, plot, language, many, onOpen, shown, onHighlight, onClear }: {
   item: PlotDetail; village: VillageRef; plot: string; language: Lang; many: boolean; onOpen: () => void; key?: string;
+  /** This khata is the one coloured on the map. */
+  shown: boolean; onHighlight: () => void; onClear: () => void;
 }) {
   const t = useT(language);
   const tenants = useMemo(() => readBhulekhTenants(item.record.recordedTenantsText ?? '', village.villageName ?? ''), [item.record, village.villageName]);
@@ -691,6 +761,9 @@ function PlotKhataDetail({ item, village, plot, language, many, onOpen }: {
         <button type="button" className={secondary} onClick={onOpen}><FileText aria-hidden="true" className="h-3.5 w-3.5" />{t(`All ${item.record.rows.length} plots of this khata`, `ଏହି ଖତିୟାନର ସମସ୍ତ ${item.record.rows.length}ଟି ପ୍ଲଟ`)}</button>
       </div>
     </div>
+    {plotNumbers(item.record).length > 1 && <button type="button" className={secondary} onClick={shown ? onClear : onHighlight}>
+      <Highlighter aria-hidden="true" className="h-3.5 w-3.5 text-blue-700" />{shown ? t('Clear highlight', 'ରଙ୍ଗ ହଟାନ୍ତୁ')
+        : t(`Highlight all plots of khata ${item.khata} on the map`, `ଖତିୟାନ ${item.khata}ର ସମସ୍ତ ପ୍ଲଟ ମାନଚିତ୍ରରେ ଦେଖାନ୍ତୁ`)}</button>}
     <div>
       <p className="font-semibold">{t('Recorded tenant (RT)', 'ଖାତା ରୟତ')}</p>
       {tenants.length ? <>{tenants.slice(0, 3).map(owner)}
