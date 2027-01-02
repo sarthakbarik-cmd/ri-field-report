@@ -213,10 +213,13 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - now waits 45 s and tries a second time by itself; Retry button if it still fails;
   - each village's plot outlines (no owner names) are kept in the browser for 30 days, so it opens at once next time; an older copy is used if the service is down;
   - the public map (map.shopodisha.in) still has the old 20 s single try: a separate yes.
-- [ ] **Our own copy of the village maps** (asked 2 Jan 2027; being discussed, nothing agreed). Estimates from a sample of 20 of 310 map layers and 2 villages:
-  - whole Odisha: about 44 million plots; about 50 GB as 4kGeo sends it, about 3.5 GB in our own small format;
-  - Champua: 202,008 plots; about 230 MB as sent, about 16 MB in the small format.
-  - Suggested: Champua only, kept on our own site. Khata and owners still come live from Bhulekh.
+- [ ] **Our own copy of the village maps, Champua first** (agreed 2 Jan 2027; RI confirms a public copy of the 4K GEO outlines, refreshed monthly, is allowed):
+  - why: 4kGeo is down or slow most of the time;
+  - Champua is 202,008 plots, about 16 MB in our small format (all Odisha: about 44 million plots, about 3.5 GB, would need Cloudflare R2 instead of GitHub);
+  - plot outlines, numbers and village names only, no owner names; khata and owners still come live from Bhulekh;
+  - kept with the public map's files on GitHub; a monthly job refreshes it at night, one village at a time, and replaces a village only when the new copy looks complete;
+  - the map shows the date of the copy and has "Check 4kGeo now"; outside the copy, 4kGeo is used as before;
+  - order: test GitHub to 4kGeo, make the copy, RI workspace, then the public map.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections
