@@ -202,7 +202,7 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - the app works out the area they enclose;
   - the printed trace shows the marked points and boundary, to scale.
   - To decide: whether points can also come from the field visit's GPS readings or typed coordinates, whether they snap to plot corners, and whether the marking is saved on the demarcation case.
-- [x] **Highlight all plots of a khata on the map** (agreed and built 2 Jan 2027; not live yet):
+- [x] **Highlight all plots of a khata on the map** (live 2 Jan 2027):
   - by khata number, as shown on Bhulekh; an owner's other khatas are not joined to it;
   - tapped plot: "Highlight all plots of khata N" under its details; khata page: "Show all plots on map";
   - tapped plot stays orange, the khata's other plots get a second colour, the map zooms out to fit them all;
