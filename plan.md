@@ -212,18 +212,13 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
 - [x] **"The village sheet could not be loaded from 4kGeo"** (reported, fixed and live 2 Jan 2027). Cause: the government map service is busy on and off (the same village took over 20 s, then 1–3 s a few minutes later), and the app gave up after one 20 s try.
   - now waits 45 s and tries a second time by itself; Retry button if it still fails;
   - each village's plot outlines (no owner names) are kept in the browser for 30 days, so it opens at once next time; an older copy is used if the service is down;
-  - the public map (map.shopodisha.in) still has the old 20 s single try: a separate yes.
-- [ ] **Our own copy of the village maps, Champua first** (agreed 2 Jan 2027; RI confirms a public copy of the 4K GEO outlines, refreshed monthly, is allowed):
-  - why: 4kGeo is down or slow most of the time;
-  - Champua is 202,008 plots, about 16 MB in our small format (all Odisha: about 44 million plots, about 3.5 GB, would need Cloudflare R2 instead of GitHub);
-  - plot outlines, numbers and village names only, no owner names; khata and owners still come live from Bhulekh;
-  - kept with the public map's files on GitHub; a monthly job refreshes it at night, one village at a time, and replaces a village only when the new copy looks complete;
-  - the map shows the date of the copy and has "Check 4kGeo now"; outside the copy, 4kGeo is used as before;
-  - order: test GitHub to 4kGeo, make the copy, RI workspace, then the public map.
-  - [x] copy made and live 2 Jan: 150 villages, 201,998 of 202,008 plots, about 18 MB to download in all, 0.1-0.4 MB a village (0703198 has no plots on 4K GEO itself);
-  - [x] monthly job live (night of the 1st, India time) and proved with one village;
-  - [x] RI workspace live 2 Jan: village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy; 4kGeo only when the copy lacks the village or cannot be reached;
-  - [ ] public map (map.shopodisha.in) still reads 4kGeo directly: next.
+  - the public map (map.shopodisha.in) still has the old 20 s single try.
+- [x] **Our own copy of the village maps, Champua** (agreed, built and live 2 Jan 2027; RI confirms a copy of the 4K GEO outlines, refreshed monthly, is allowed):
+  - **RI workspace only** (RI, 2 Jan): kept in `public/plots` on revenue.shopodisha.in. The public map (map.shopodisha.in) keeps reading 4kGeo directly;
+  - 150 villages, 201,998 of 202,008 plots, about 18 MB to download in all (0703198 has no plots on 4K GEO itself); outlines, plot numbers, village and GP names, no owner names;
+  - village sheets, taps, nearby outlines and plot numbers, and the print's village edge come from the copy; 4kGeo only when the copy lacks the village or cannot be reached; the map shows the copy's date and "Check 4kGeo now";
+  - refreshed on the night of the 1st by `.github/workflows/plots.yml` (`tools/copy_plots.mjs`); a village is replaced only by a complete answer. Pull before working in the repo: the job commits to main.
+  - All Odisha would be about 44 million plots, about 3.5 GB: too big for GitHub, not planned.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections
