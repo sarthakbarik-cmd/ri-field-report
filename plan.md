@@ -209,6 +209,10 @@ Checked 30 Dec: the seven points were already live since 14–15 Dec (24f4a4d, d
   - a line with the number of plots and total area, and the plot numbers that are not on the map; "Clear" removes the colour;
   - in Land Search here first; the public map (map.shopodisha.in) has its own code, so a separate yes.
 - [x] **Print all plots of this khata** on the tapped plot too, as on the public map (live 2 Jan 2027). One khata at a time is enough (RI, 2 Jan): no joining of an owner's several khatas.
+- [x] **"The village sheet could not be loaded from 4kGeo"** (reported and fixed 2 Jan 2027; not live yet). Cause: the government map service is busy on and off (the same village took over 20 s, then 1–3 s a few minutes later), and the app gave up after one 20 s try.
+  - now waits 45 s and tries a second time by itself; Retry button if it still fails;
+  - each village's plot outlines (no owner names) are kept in the browser for 30 days, so it opens at once next time; an older copy is used if the service is down;
+  - the public map (map.shopodisha.in) still has the old 20 s single try: a separate yes.
 - Parked 2 Jan (RI: discuss after the khata highlight): put the faster letter-reading settings on the server and rerun the three test letters.
 
 ## 7. Office Desk replaced by four sections

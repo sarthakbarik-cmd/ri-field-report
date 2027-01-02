@@ -557,6 +557,7 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
   const t = useT(language);
   const [sheet, setSheet] = useState<PlotFeature[]>([]);
   const [sheetState, setSheetState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [sheetTry, setSheetTry] = useState(0);
   const [plot, setPlot] = useState(focusPlot ?? '');
   const [highlight, setHighlight] = useState<PlotFeature[]>([]);
   const [picked, setPicked] = useState<PlotFeature | null>(null);
@@ -625,10 +626,10 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
       if (!features.length) setNote(t('This village is not in the 4kGeo map yet.', 'ଏହି ଗ୍ରାମ 4kGeo ମାନଚିତ୍ରରେ ନାହିଁ।'));
       else if (focusKhata) void showKhata(current, focusKhata);
       else if (focusPlot) findOnSheet(features, focusPlot);
-    }).catch(e => { if (!isAbort(e)) { setSheetState('error'); setNote(t('The village sheet could not be loaded from 4kGeo.', '4kGeo ରୁ ଗ୍ରାମ ନକ୍ସା ଆସିଲା ନାହିଁ।')); } });
+    }).catch(e => { if (!isAbort(e)) setSheetState('error'); });
     return () => c.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [current?.village]);
+  }, [current?.village, sheetTry]);
 
   const codes = bhulekhCodes(picked?.properties.revenue_village_code);
   const circleVillage = codes && codes.district === String(Number(district)) && codes.tahasil === String(Number(tahasil))
@@ -677,7 +678,9 @@ function MapTab({ district, tahasil, current, circle, profile, focusPlot, focusK
       <label className="text-sm font-semibold">{t('Plot on this village sheet', 'ଏହି ଗ୍ରାମ ନକ୍ସାରେ ପ୍ଲଟ')}
         <input className={field} inputMode="numeric" value={plot} onChange={e => setPlot(e.target.value)} placeholder="125" /></label>
       <button type="button" className={primary} disabled={sheetState !== 'ready' || !sheet.length || !plot.trim()} onClick={() => findOnSheet(sheet, plot)}><Search aria-hidden="true" className="h-4 w-4" />{t('Show plot', 'ପ୍ଲଟ ଦେଖନ୍ତୁ')}</button>
-      {sheetState === 'loading' && <span className="text-sm text-slate-700" role="status">{t('Loading the village sheet…', 'ଗ୍ରାମ ନକ୍ସା ଆସୁଛି…')}</span>}
+      {sheetState === 'loading' && <span className="text-sm text-slate-700" role="status">{t('Loading the village sheet… The map service is sometimes busy; this can take up to a minute and a half.', 'ଗ୍ରାମ ନକ୍ସା ଆସୁଛି… ମାନଚିତ୍ର ସେବା ବେଳେବେଳେ ବ୍ୟସ୍ତ ଥାଏ; ଦେଢ଼ ମିନିଟ ପର୍ଯ୍ୟନ୍ତ ଲାଗିପାରେ।')}</span>}
+      {sheetState === 'error' && <span className="text-sm text-red-700" role="status">{t('The map service (4kGeo) is not answering just now, so the village sheet could not be loaded.', 'ମାନଚିତ୍ର ସେବା (4kGeo) ବର୍ତ୍ତମାନ ଉତ୍ତର ଦେଉନାହିଁ, ତେଣୁ ଗ୍ରାମ ନକ୍ସା ଆସିଲା ନାହିଁ।')}{' '}
+        <button type="button" className="font-semibold underline" onClick={() => setSheetTry(n => n + 1)}>{t('Retry', 'ପୁଣି ଚେଷ୍ଟା')}</button></span>}
       {sheetState === 'ready' && sheet.length > 0 && <span className="text-sm text-slate-700">{t(`${sheet.length} plots on the sheet`, `ନକ୍ସାରେ ${sheet.length}ଟି ପ୍ଲଟ`)}</span>}
     </SearchRow> : <p className="text-sm">{t('Select a village above to open its sheet, or tap anywhere on the map.', 'ଗ୍ରାମ ନକ୍ସା ପାଇଁ ଉପରେ ମୌଜା ବାଛନ୍ତୁ, କିମ୍ବା ମାନଚିତ୍ରରେ ଟାପ୍ କରନ୍ତୁ।')}</p>}
     {note && <p className="text-sm text-amber-800" role="status">{note}</p>}

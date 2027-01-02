@@ -51,8 +51,8 @@ export function bhulekhCodes(villageCode = '') {
 /** 4kGeo village names look like "G_Kamanda(Ka)_17"; this returns "Kamanda (Ka)". */
 export const cleanVillageName = (name = '') => name.replace(/^G_/, '').replace(/_\d+$/, '').replace(/_/g, ' ').replace(/\(/g, ' (').replace(/\s+/g, ' ').trim();
 
-async function getJson(url: string, signal?: AbortSignal) {
-  const response = await fetch(url, { credentials: 'omit', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000) });
+async function getJson(url: string, signal?: AbortSignal, wait = 20000) {
+  const response = await fetch(url, { credentials: 'omit', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(wait)]) : AbortSignal.timeout(wait) });
   if (!response.ok) throw new Error(`The map service returned HTTP ${response.status}.`);
   return response.json();
 }
@@ -110,20 +110,71 @@ export function areaAcres(feature: PlotFeature) {
 }
 
 const sheetCache = new Map<string, PlotFeature[]>();
+const sheetLoads = new Map<string, Promise<PlotFeature[]>>();
 
-/** Every plot outline of one village (its "village sheet"), cached for the session. About 1–2 MB per village. */
-export async function villageSheet(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<PlotFeature[]> {
-  const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
-  if (sheetCache.has(code)) return sheetCache.get(code) as PlotFeature[];
-  for (const layer of searchLayers(district, tahasil)) {
-    const query = new URLSearchParams({
-      service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'revenue:' + layer.layer, outputFormat: 'application/json',
-      srsName: 'EPSG:4326', CQL_FILTER: `revenue_village_code='${code}'`,
-      propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_name,district_name,grampanchayat_name,shape_spa',
-    });
-    const features = ((await getJson(`${ORSAC}wfs?${query}`, signal)).features ?? []) as PlotFeature[];
-    if (features.length) { sheetCache.set(code, features); return features; }
+// The map service is often too busy to answer for a minute or so. A village's outlines (no owner names) are therefore
+// kept in this browser once read, and used without asking again for a month; an older copy still serves if the service fails.
+const SHEET_STORE = 'land-village-sheets-v1';
+const SHEET_FRESH = 30 * 24 * 60 * 60 * 1000;
+const sheetKey = (code: string) => `/village-sheet/${code}`;
+
+async function savedSheet(code: string): Promise<{ features: PlotFeature[]; savedAt: number } | null> {
+  try {
+    const value = await (await (await caches.open(SHEET_STORE)).match(sheetKey(code)))?.json();
+    return Array.isArray(value?.features) && value.features.length && Number.isFinite(value.savedAt) ? value : null;
+  } catch { return null; }   // storage is off (private browsing) or full
+}
+async function saveSheet(code: string, features: PlotFeature[]) {
+  try { await (await caches.open(SHEET_STORE)).put(sheetKey(code), Response.json({ features, savedAt: Date.now() })); } catch { /* it is read again next time */ }
+}
+
+/** A large request to a service that is busy on and off: wait longer, and ask once more. */
+async function getSheetJson(url: string) {
+  try { return await getJson(url, undefined, 45000); } catch {
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    return getJson(url, undefined, 45000);
   }
-  sheetCache.set(code, []);
+}
+
+async function readSheet(district: string, tahasil: string, code: string): Promise<PlotFeature[]> {
+  const saved = await savedSheet(code);
+  if (saved && Date.now() - saved.savedAt < SHEET_FRESH) return saved.features;
+  try {
+    for (const layer of searchLayers(district, tahasil)) {
+      const query = new URLSearchParams({
+        service: 'WFS', version: '1.0.0', request: 'GetFeature', typeName: 'revenue:' + layer.layer, outputFormat: 'application/json',
+        srsName: 'EPSG:4326', CQL_FILTER: `revenue_village_code='${code}'`,
+        propertyName: 'revenue_plot,revenue_village_code,revenue_village_name,tehsil_name,district_name,grampanchayat_name,shape_spa',
+      });
+      const features = ((await getSheetJson(`${ORSAC}wfs?${query}`)).features ?? []) as PlotFeature[];
+      if (features.length) { await saveSheet(code, features); return features; }
+    }
+  } catch (error) {
+    if (saved) return saved.features;
+    throw error;
+  }
   return [];
+}
+
+/** Every plot outline of one village (its "village sheet"). About 1–2 MB per village. Screens asking for the same village
+ *  share one request, which carries on when a screen closes so that the next one finds it ready. */
+export async function villageSheet(district: string, tahasil: string, village: string, signal?: AbortSignal): Promise<PlotFeature[]> {
+  signal?.throwIfAborted();
+  const code = tahasilCode(district, tahasil) + village.padStart(3, '0');
+  const ready = sheetCache.get(code);
+  if (ready) return ready;
+  let load = sheetLoads.get(code);
+  if (!load) {
+    load = readSheet(district, tahasil, code).then(features => { sheetCache.set(code, features); return features; })
+      .finally(() => sheetLoads.delete(code));
+    load.catch(() => undefined);   // the screen that asked may have closed
+    sheetLoads.set(code, load);
+  }
+  if (!signal) return load;
+  const running = load;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(signal.reason);
+    signal.addEventListener('abort', stop, { once: true });
+    running.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
 }
